@@ -13,3 +13,13 @@ The Lithuania map is the main surface. A weather summary sits alongside it on de
 | Layout | Desktop map and current conditions, mobile single column |
 
 Daylight uses cool blue-grey, golden hour uses sand, overcast uses slate, rain uses blue-grey, snow uses ice blue, storm uses deep slate, and night uses ink blue. The central map has a stable dark base to keep labels legible through theme changes. Layer controls use accent color and position to indicate selection. Ambient weather changes crossfade over 1.2 seconds. Reduced motion removes ambient movement and transitions.
+
+## Map fields
+
+| Layer | Encoding |
+| --- | --- |
+| Temperature | Fixed scale −20 to 30 °C, denser stops between −10 and 10 °C; terraced bands per isotherm step (1, 2 or 5° by spread); isotherm labels; 0 °C line in white |
+| Rain | mm in the hour, log scale 0.1 → 10: light cyan, blue, indigo, violet, magenta; falling streaks |
+| Snow | cm in the hour, pale ice wash under rain, drifting flecks, dashed 0.1 cm edge |
+
+Rain and snow differ by texture and motion as well as colour. The legend sits inside the map on desktop and below it on phones so it never covers the country.
