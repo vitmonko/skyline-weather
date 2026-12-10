@@ -555,3 +555,10 @@ footer { flex-wrap:wrap; align-items:baseline; }
 .app[data-theme="dark"] .season-card.spring .season-gain strong { color:#8fd19e; } .app[data-theme="dark"] .season-card.summer .season-gain strong { color:#ffc56b; }
 @media(max-width:1100px) and (min-width:761px){ .season-card{grid-template-columns:auto minmax(0,1fr)} .season-gain{grid-column:1/-1;text-align:left;display:flex;gap:10px;align-items:baseline} }
 @media(max-width:760px){ .season-card{grid-template-columns:auto minmax(0,1fr)} .season-gain{grid-column:1/-1;text-align:left;display:flex;flex-wrap:wrap;gap:4px 10px;align-items:baseline} }
+/* Sea cards: let long labels wrap instead of pushing values out of the card */
+.sea-point dl div { flex-wrap:wrap; row-gap:1px; }
+.sea-point dd { white-space:normal; text-align:right; margin-left:auto; }
+.sea-point dt { min-width:0; }
+.sea-threshold-label { paint-order:stroke; stroke:var(--sheet); stroke-width:4px; stroke-linejoin:round; }
+.data-table tbody th { white-space:normal; min-width:0; }
+.data-table tbody th small { line-height:1.3; }
