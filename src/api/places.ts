@@ -13,8 +13,14 @@ export const cities: Place[] = [
   {id:'birzai',name:'Biržai',lat:56.2,lon:24.75},
   {id:'rokiskis',name:'Rokiškis',lat:55.9587,lon:25.5892},
 ];
-export const outline = [[22.731099,54.327537],[22.651052,54.582741],[22.757764,54.856574],[22.315724,55.015299],[21.268449,55.190482],[21.0558,56.031076],[22.201157,56.337802],[23.878264,56.273671],[24.860684,56.372528],[25.000934,56.164531],[25.533047,56.100297],[26.494331,55.615107],[26.588279,55.167176],[25.768433,54.846963],[25.536354,54.282423],[24.450684,53.905702],[23.484128,53.912498],[23.243987,54.220567]];
-export const project = (lon: number, lat: number) => [(lon - 20.25) * 112, (56.85 - lat) * 192];
+import {lithuania} from './geo';
+/** Lithuania as polygons: [0] mainland, [1] Curonian Spit (Natural Earth 1:10m). */
+export const outlineParts = lithuania;
+export const outline = lithuania[0];
+/** Equirectangular projection true to scale at 55.3°N (Lithuania's middle latitude), in 800×600 map units. */
+export const LON_SCALE = 112, LAT_SCALE = 112 / Math.cos(55.3 * Math.PI / 180), MAP_LON0 = 20.25, MAP_LAT0 = 56.84;
+export const project = (lon: number, lat: number) => [(lon - MAP_LON0) * LON_SCALE, (MAP_LAT0 - lat) * LAT_SCALE];
+export const unproject = (x: number, y: number) => ({lon: x / LON_SCALE + MAP_LON0, lat: MAP_LAT0 - y / LAT_SCALE});
 const normalize = (value:string) => value.normalize('NFD').replace(/\p{Diacritic}/gu,'').toLowerCase();
 export function localPlaces(query: string) { return cities.filter(city => normalize(city.name).includes(normalize(query.trim()))); }
 export async function searchPlaces(query: string, signal: AbortSignal): Promise<Place[]> {

@@ -43,6 +43,10 @@ Skyline combines three independent sources, each labelled where it appears:
 
 api.meteo.lt does not send CORS headers, so browsers cannot call it directly; the scheduled build is what makes the official observations usable on a static site. If that fetch fails, the deploy still goes ahead and the panel says observations are unavailable. The service worker loads `data/` network-first so the snapshot is never served stale while online.
 
+## Map geography
+
+Borders, coastline, the Curonian Spit and Lagoon, lakes (including Kaunas Reservoir) and the surrounding countries come from [Natural Earth](https://www.naturalearthdata.com/) 1:10m (public domain). `scripts/make-geo.py` simplifies them (about 100 m for Lithuania, 0.5–2 km for neighbours), clips them to the map frame and writes `src/api/geo.ts`. The map uses an equirectangular projection true to scale at 55.3°N.
+
 ## Links and state
 
 The selected place and map layer are kept in the URL, so a view can be shared or bookmarked: `?city=kaunas&layer=wind` (layers: `live`, `temperature`, `precipitation`, `wind`). Searched and tapped places add `name`, `lat` and `lon`. A link overrides the saved city for that visit only.

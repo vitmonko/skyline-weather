@@ -129,11 +129,11 @@ export class FieldRenderer {
   /** Time spent building the last field frame, in ms. Exposed for performance checks. */
   lastBuildMs = 0;
 
-  constructor(private canvas: HTMLCanvasElement, private outline: [number, number][]) {
+  constructor(private canvas: HTMLCanvasElement, private outline: [number, number][][]) {
     this.ctx = canvas.getContext('2d')!;
     this.grid.width = GW; this.grid.height = GH;
     const probe = tile(1, () => {}).getContext('2d')!, country = this.countryPath;
-    outline.forEach(([x, y], i) => i ? country.lineTo(x, y) : country.moveTo(x, y)); country.closePath();
+    for (const part of outline) { part.forEach(([x, y], i) => i ? country.lineTo(x, y) : country.moveTo(x, y)); country.closePath(); }
     for (let n = 0; n < GW * GH; n++) this.inside[n] = probe.isPointInPath(country, (n % GW + .5) * CELL, (Math.floor(n / GW) + .5) * CELL) ? 1 : 0;
     // Deterministic particle seeds: [x, y, speed factor] in map units.
     let seed = 7; const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
@@ -226,7 +226,7 @@ export class FieldRenderer {
     this.weightCache.set(key, {weights: this.weights, local: this.local});
   }
   private clipCountry(ctx: CanvasRenderingContext2D) {
-    ctx.beginPath(); this.outline.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)); ctx.closePath(); ctx.clip();
+    ctx.clip(this.countryPath);
   }
   /** Recompute the grids and redraw the static (non-moving) field into `base`. */
   private build(contours = true) {

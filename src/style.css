@@ -457,3 +457,11 @@ footer { flex-wrap:wrap; align-items:baseline; }
 .map-body>.sea-badge { left:22px; top:46%; }
 @media(max-width:1000px){ .map-body>.sea-badge { left:12px; top:auto; bottom:110px; } }
 @media(max-width:760px){ .map-body>.sea-badge { top:calc(min(75vw,62dvh) - 34px); bottom:auto; left:8px; } }
+/* Precise geography: neighbours as muted land, so the Baltic and the Curonian Lagoon read as water */
+.map-body { background:radial-gradient(ellipse at 30% 50%,#163548,#102a39 60%,#0e2330); }
+.neighbour-land { fill:#1e3440; stroke:#5d7f8c; stroke-opacity:.55; stroke-width:.9; stroke-linejoin:round; }
+.lakes { fill:#123246; fill-opacity:.85; stroke:#8fc4d8; stroke-opacity:.55; stroke-width:.7; }
+/* Let surrounding geography draw past the 4:3 frame; the map body clips it */
+.map-shell .terrain { overflow:visible; }
+.geo-labels .sea-label { fill:#7fb3cf; letter-spacing:.32em; }
+.map-viewport { overflow:hidden; }
