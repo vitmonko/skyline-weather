@@ -1,0 +1,64 @@
+import {cities, type Place} from './places';
+
+export type Condition = 'clear' | 'cloud' | 'fog' | 'rain' | 'snow' | 'storm';
+export function weather(code: number): {kind:Condition;label:string} {
+  if(code >= 95) return {kind:'storm',label:'Thunderstorms'};
+  if([71,73,75,77,85,86].includes(code)) return {kind:'snow',label:'Snow'};
+  if(code >= 51) return {kind:'rain',label:code < 60 ? 'Drizzle' : [66,67].includes(code) ? 'Freezing rain' : 'Rain'};
+  if(code >= 45) return {kind:'fog',label:'Fog'};
+  if(code >= 1) return {kind:'cloud',label:['','Mostly clear','Partly cloudy','Overcast'][code] ?? 'Cloudy'};
+  return {kind:'clear',label:'Clear'};
+}
+export interface Hour { time:number; temp:number; rain:number; snow:number; pop:number; code:number; }
+export interface Day { time:number; min:number; max:number; pop:number; code:number; sunrise:number; sunset:number; uv:number; }
+export interface Current { time:number; temp:number; feels:number; code:number; day:boolean; wind:number; direction:number; humidity:number; pressure:number; visibility:number; }
+export interface Forecast { current:Current; hours:Hour[]; days:Day[]; }
+export type Country = Record<string, Forecast>;
+export type Cache<T> = {data:T; updated:number};
+interface RawForecast {
+  current:{time:number;temperature_2m:number;apparent_temperature:number;weather_code:number;is_day:number;wind_speed_10m:number;wind_direction_10m:number;relative_humidity_2m:number;pressure_msl:number};
+  hourly:{time:number[];temperature_2m:number[];rain:number[];showers:number[];snowfall:number[];precipitation_probability:number[];weather_code:number[];visibility:number[]};
+  daily:{time:number[];temperature_2m_min:number[];temperature_2m_max:number[];precipitation_probability_max:number[];weather_code:number[];sunrise:number[];sunset:number[];uv_index_max:number[]};
+}
+function decode(raw:RawForecast):Forecast {
+  const {current:c,hourly:h,daily:d}=raw;
+  const index=Math.max(0,h.time.findIndex(time=>time===c.time-c.time%3600));
+  return {
+    current:{time:c.time,temp:c.temperature_2m,feels:c.apparent_temperature,code:c.weather_code,day:c.is_day===1,wind:c.wind_speed_10m,direction:c.wind_direction_10m,humidity:c.relative_humidity_2m,pressure:c.pressure_msl,visibility:h.visibility[index]},
+    hours:h.time.map((time,i)=>({time,temp:h.temperature_2m[i],rain:(h.rain[i]??0)+(h.showers[i]??0),snow:h.snowfall[i]??0,pop:h.precipitation_probability[i],code:h.weather_code[i]})),
+    days:d.time.map((time,i)=>({time,min:d.temperature_2m_min[i],max:d.temperature_2m_max[i],pop:d.precipitation_probability_max[i],code:d.weather_code[i],sunrise:d.sunrise[i],sunset:d.sunset[i],uv:d.uv_index_max[i]}))
+  };
+}
+async function request(places:Place[],signal:AbortSignal):Promise<Forecast[]> {
+  const params=new URLSearchParams({
+    latitude:places.map(p=>p.lat).join(','),longitude:places.map(p=>p.lon).join(','),
+    timezone:'Europe/Vilnius',timeformat:'unixtime',forecast_days:'10',
+    current:'temperature_2m,apparent_temperature,weather_code,is_day,wind_speed_10m,wind_direction_10m,relative_humidity_2m,pressure_msl',
+    hourly:'temperature_2m,rain,showers,snowfall,precipitation_probability,weather_code,visibility',
+    daily:'temperature_2m_min,temperature_2m_max,precipitation_probability_max,weather_code,sunrise,sunset,uv_index_max'
+  });
+  const response=await fetch('https://api.open-meteo.com/v1/forecast?'+params,{signal});
+  if(!response.ok) throw new Error('Forecast request failed');
+  const payload=await response.json() as RawForecast | RawForecast[];
+  const results=Array.isArray(payload)?payload:[payload];
+  if(results.length!==places.length) throw new Error('Incomplete forecast');
+  return results.map(decode);
+}
+export async function fetchCountry(signal:AbortSignal):Promise<Country>{
+  const forecasts=await request(cities,signal);
+  return Object.fromEntries(cities.map((city,i)=>[city.id,forecasts[i]]));
+}
+export async function fetchPlace(place:Place,signal:AbortSignal):Promise<Forecast>{
+  return (await request([place],signal))[0];
+}
+export async function fetchAir(place:Place,signal:AbortSignal):Promise<number|null>{
+  const query=new URLSearchParams({latitude:String(place.lat),longitude:String(place.lon),current:'european_aqi'});
+  const response=await fetch('https://air-quality-api.open-meteo.com/v1/air-quality?'+query,{signal});
+  if(!response.ok) return null;
+  const value=(await response.json()).current?.european_aqi;
+  return typeof value==='number'?value:null;
+}
+export function nextHours(forecast:Forecast,count=36) {
+  const start=Math.floor(forecast.current.time/3600)*3600;
+  return forecast.hours.filter(hour=>hour.time>=start).slice(0,count);
+}
