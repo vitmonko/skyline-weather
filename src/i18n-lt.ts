@@ -308,4 +308,7 @@ export const lt:Record<string,string>={
   'Latest':'Naujausi',
   'Main roads':'Pagrindiniai keliai',
   'A roads (motorways and main national roads)':'Magistraliniai A keliai',
+  'Now|section':'Dabar','Hours':'Valandos','Days':'Dienos','Coast':'Pajūris','Details':'Detalės','Page sections':'Puslapio skyriai','Map':'Žemėlapis',
+  'Measured {time} · {station}, {n} km':'Išmatuota {time} · {station}, {n} km','forecast {temp}':'prognozė {temp}',
+  '1 weather warning in force or coming in the next 24 hours. Show details':'Galioja arba per 24 val. įsigalios orų įspėjimas. Rodyti išsamiau',
 };

@@ -1,3 +1,4 @@
+import {SectionNav} from './components/SectionNav';
 import {useCallback,useEffect,useMemo,useRef,useState,type CSSProperties} from 'react';
 import {createRoot} from 'react-dom/client';
 import {MotionConfig,motion} from 'framer-motion';
@@ -185,19 +186,20 @@ function App(){
           <h2 className="section-heading">{t('Forecast for {name}',{name:selected.name})}</h2>
           {saved.length>0&&<div className="saved-strip" aria-label={t('Saved locations')}>{saved.map(place=><button key={place.id} aria-pressed={selected.id===place.id} onClick={()=>choose(place)}>{place.name}</button>)}</div>}
         </div>
-        <Today place={selected} forecast={forecast} nowcast={demo?sampleNowcast(nowSeconds,demo):nowcastState.cache?.data} warnings={placeWarnings} county={county} warningsReady={Boolean(warningState.cache)} settings={settings} now={nowSeconds||Math.floor(minutes/1000)} onAdvice={()=>setAdviceOpen(true)} saved={savedSelected} toggleSave={toggleSave} stale={stale}/>
-        <section className="page-section" aria-labelledby="now-heading">
+        <SectionNav/>
+        <Today place={selected} forecast={forecast} nowcast={demo?sampleNowcast(nowSeconds,demo):nowcastState.cache?.data} warnings={placeWarnings} county={county} warningsReady={Boolean(warningState.cache)} settings={settings} now={nowSeconds||Math.floor(minutes/1000)} onAdvice={()=>setAdviceOpen(true)} saved={savedSelected} toggleSave={toggleSave} stale={stale} observations={observations}/>
+        <section className="page-section" id="now" aria-labelledby="now-heading">
           <h3 className="section-label" id="now-heading">{t('Right now')}</h3>
           <div className="row-2">
             <ObservedPanel set={observations} phase={demo?'ready':observationState.phase} place={selected} forecast={forecast} settings={settings} now={nowSeconds}/>
             <NationalPanel set={observations} phase={demo?'ready':observationState.phase} settings={settings} now={nowSeconds}/>
           </div>
         </section>
-        <section className="page-section" aria-labelledby="hours-heading">
+        <section className="page-section" id="hours" aria-labelledby="hours-heading">
           <h3 className="section-label" id="hours-heading">{t('Next 48 hours')}</h3>
           <HourlyStrip forecast={forecast} settings={settings} now={now} band={modelBand}/>
         </section>
-        <section className="page-section" aria-labelledby="days-heading">
+        <section className="page-section" id="days" aria-labelledby="days-heading">
           <h3 className="section-label" id="days-heading">{t('Coming days')}</h3>
           <div className="row-3">
             <DailyList forecast={forecast} settings={settings}/>
@@ -205,7 +207,7 @@ function App(){
             <ClimatePanel climate={climate.id===selected.id?climate.data:undefined} phase={climate.phase} forecast={forecast} settings={settings}/>
           </div>
         </section>
-        <section className="page-section" aria-labelledby="seasons-heading">
+        <section className="page-section" id="seasons" aria-labelledby="seasons-heading">
           <h3 className="section-label" id="seasons-heading">{t('Seasons')}</h3>
           <Seasons place={selected} now={nowSeconds||Math.floor(minutes/1000)} todayLength={forecast?.days[0]?.daylight} settings={settings}/>
         </section>
@@ -213,7 +215,7 @@ function App(){
           <h3 className="section-label" id="sea-heading">{t('Baltic coast')}</h3>
           <SeaPanel sea={sea} phase={demo?'ready':marineState.phase} settings={settings} now={nowSeconds} coastWind={coastWind}/>
         </section>
-        <section className="page-section" aria-labelledby="details-heading">
+        <section className="page-section" id="details" aria-labelledby="details-heading">
           <h3 className="section-label" id="details-heading">{t('All details')} · {selected.name}</h3>
           <Details forecast={forecast} settings={settings} air={air.id===selected.id?air.value:null} now={now} place={selected}/>
         </section>

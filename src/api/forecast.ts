@@ -65,6 +65,18 @@ export function nextHours(forecast:Forecast,count=36,now?:number) {
   return forecast.hours.filter(hour=>hour.time>=start).slice(0,count);
 }
 
+/** Today's row as it stands now: chance and condition from the hours still to come, so the morning's snow does not
+ *  outlive itself in the 10-day list. Temperatures keep the whole day's range. */
+export function restOfToday(forecast:Forecast,now?:number):Day|undefined{
+  const day=forecast.days[0];if(!day)return undefined;
+  const start=Math.floor(Math.max(forecast.current.time,now??0)/3600)*3600,end=forecast.days[1]?.time??day.time+86400;
+  const left=forecast.hours.filter(h=>h.time>=start&&h.time<end);
+  if(!left.length)return day;
+  const wet=left.filter(h=>h.code>=51);
+  const code=wet.length?Math.max(...wet.map(h=>h.code)):Math.round(left.reduce((a,h)=>a+Math.min(3,h.code),0)/left.length);
+  return {...day,pop:Math.max(...left.map(h=>h.pop??0)),code};
+}
+
 /** Plain-language outlook for the next `span` hours, used beside current conditions. */
 const wetKinds:Condition[]=['rain','snow','storm'];
 export function outlook(hours:Hour[],clockLabel:(unix:number)=>string,span=12,currentCode?:number):string {

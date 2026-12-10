@@ -1,6 +1,6 @@
 import {motion} from 'framer-motion';
 import type {Day,Forecast} from '../api/forecast';
-import {nextHours,outlook,weather} from '../api/forecast';
+import {nextHours,outlook,restOfToday,weather} from '../api/forecast';
 import {amount,aqiBand,clock,compass,date,percent,round,speed,temp,uvBand} from '../format';
 import type {Settings} from '../hooks/useSettings';
 import {Icon} from './Icon';
@@ -49,7 +49,8 @@ export function RangeBar({day,low,high,todayTemp}:{day:Day;low:number;high:numbe
   return <span className="range-track" aria-hidden="true"><span className="range-segment" style={{left:(day.min-low)/range*100+'%',width:(day.max-day.min)/range*100+'%'}}/>{todayTemp!==undefined&&<i style={{left:Math.max(0,Math.min(100,(todayTemp-low)/range*100))+'%'}}/>}</span>;
 }
 export function DailyList({forecast,settings}:{forecast?:Forecast;settings:Settings}){
-  const days=forecast?.days??[];
+  const today=forecast?restOfToday(forecast):undefined;
+  const days=forecast?forecast.days.map((d,i)=>i===0&&today?today:d):[];
   const low=Math.min(...days.map(day=>day.min)),high=Math.max(...days.map(day=>day.max));
   return <section className="panel forecast-panel" aria-labelledby="daily-title">
     <div className="section-title"><Icon name="calendar" size={19}/><h3 id="daily-title">{t('10-day forecast')}</h3></div>

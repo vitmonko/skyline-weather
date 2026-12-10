@@ -1,7 +1,7 @@
 import {useCallback,useEffect,useMemo,useRef,useState,type ReactNode} from 'react';
 import {cities,outlineParts,project,unproject,type Place} from '../api/places';
 import {lakes,neighbours} from '../api/geo';
-import {nextHours,weather,type Country,type Forecast,type Hour} from '../api/forecast';
+import {nextHours,weather,type Country,type Day,type Forecast,type Hour} from '../api/forecast';
 import {stationName,type ObservationSet,type Observation,type Station} from '../api/observations';
 import {hourAt,type Sea} from '../api/marine';
 import {amount,clock,compass,date,speed,temp} from '../format';
@@ -203,58 +203,51 @@ function summarize(readings:Reading[],layer:Layer,settings:Settings){
 }
 
 /* ---------- Swipeable timeline (Flowx-style), slider semantics for keyboard and screen readers ---------- */
-const CELL=52;
-interface TimelineCell { time:number; temp?:number; precip?:number; }
-function Timeline({cells,index,onIndex,playing,setPlaying,settings,mode,motion}:{cells:TimelineCell[];index:number;onIndex:(i:number)=>void;playing:boolean;setPlaying:(p:boolean)=>void;settings:Settings;mode:'Observed'|'Forecast';motion:boolean}){
+interface TimelineCell { time:number; temp?:number; precip?:number; snow?:number; }
+/** The whole range at a glance: a temperature curve, precipitation bars and night shading across the full width.
+ *  Drag, click or use the arrow keys to pick a time; the map follows. */
+function Timeline({cells,index,onIndex,playing,setPlaying,settings,mode,days}:{cells:TimelineCell[];index:number;onIndex:(i:number)=>void;playing:boolean;setPlaying:(p:boolean)=>void;settings:Settings;mode:'Observed'|'Forecast';days?:Day[]}){
   const nowIndex=mode==='Observed'?cells.length-1:0;
-  const track=useRef<HTMLDivElement>(null);
-  const programmatic=useRef(0);
-  const frame=useRef(0);
-  const drag=useRef<{x:number;left:number}|null>(null);
-  const [dragging,setDragging]=useState(false);
+  const strip=useRef<HTMLDivElement>(null);
+  const pressed=useRef(false);
   const count=cells.length;
-  // Keep the strip centred on the selected hour when it changes elsewhere (play, keys, layer switch).
-  useEffect(()=>{
-    const el=track.current;if(!el||!count)return;
-    if(Math.round(el.scrollLeft/CELL)===index)return;
-    programmatic.current=Date.now();
-    el.scrollTo({left:index*CELL,behavior:motion&&!playing?'smooth':'auto'});
-  },[index,count,motion,playing]);
-  function onScroll(){
-    cancelAnimationFrame(frame.current);
-    frame.current=requestAnimationFrame(()=>{
-      const el=track.current;if(!el)return;
-      if(Date.now()-programmatic.current<450)return;
-      const i=Math.max(0,Math.min(count-1,Math.round(el.scrollLeft/CELL)));
-      if(i!==index){setPlaying(false);onIndex(i);}
-    });
-  }
-  useEffect(()=>{
-    const el=track.current;if(!el)return;
-    // A vertical mouse wheel scrubs through time instead of doing nothing.
-    const wheel=(event:WheelEvent)=>{if(Math.abs(event.deltaY)>Math.abs(event.deltaX)){event.preventDefault();el.scrollLeft+=event.deltaY;}};
-    el.addEventListener('wheel',wheel,{passive:false});
-    return ()=>el.removeEventListener('wheel',wheel);
-  },[]);
+  const go=(i:number)=>{const j=Math.max(0,Math.min(count-1,i));setPlaying(false);if(j!==index)onIndex(j);};
+  const pick=(clientX:number)=>{const r=strip.current?.getBoundingClientRect();if(r&&r.width)go(Math.floor((clientX-r.left)/r.width*count));};
   function key(event:React.KeyboardEvent){
     const step={ArrowRight:1,ArrowLeft:-1,PageUp:6,PageDown:-6,ArrowUp:1,ArrowDown:-1}[event.key];
-    if(step!==undefined){event.preventDefault();setPlaying(false);onIndex(Math.max(0,Math.min(count-1,index+step)));}
-    else if(event.key==='Home'){event.preventDefault();setPlaying(false);onIndex(0);}
-    else if(event.key==='End'){event.preventDefault();setPlaying(false);onIndex(count-1);}
+    if(step!==undefined){event.preventDefault();go(index+step);}
+    else if(event.key==='Home'){event.preventDefault();go(0);}
+    else if(event.key==='End'){event.preventDefault();go(count-1);}
     else if(event.key===' '||event.key==='k'){event.preventDefault();setPlaying(!playing);}
   }
   const time=cells[index]?.time;
   const first=cells[0]?.time;
-  // Labels depend only on the cells, not on the selected index, so changing hour re-renders cheaply.
-  const meta=useMemo(()=>{
+  // Geometry depends only on the cells, so moving the selection re-renders cheaply.
+  const geo=useMemo(()=>{
+    const n=Math.max(1,cells.length),x=(i:number)=>(i+.5)/n*1000;
     const temps=cells.map(c=>c.temp).filter((v):v is number=>v!==undefined);
-    const lo=Math.min(...temps),hi=Math.max(...temps);
-    return cells.map((c,i)=>({time:c.time,
-      day:i>0&&date(c.time,{day:'numeric'})!==date(cells[i-1].time,{day:'numeric'})?date(c.time,{weekday:'short'}):'',
-      h:c.temp!==undefined?8+(c.temp-lo)/((hi-lo)||1)*16:0,temp:c.temp!==undefined?temp(c.temp,settings.temperature):'',
-      precip:c.precip!==undefined&&c.precip>=0.05?Math.min(10,2+c.precip*4):0,hour:c.time%3600?':'+clock(c.time,'24').slice(3,5):clock(c.time,'24').slice(0,2)}));
-  },[cells,settings.temperature]);
+    const lo=Math.min(...temps),hi=Math.max(...temps),span=(hi-lo)||1;
+    const y=(v:number)=>50-(v-lo)/span*30;
+    const pts=cells.map((c,i)=>c.temp!==undefined?[x(i),y(c.temp)]:null);
+    const line=pts.filter((p):p is number[]=>p!==null).map((p,i)=>(i?'L':'M')+p[0].toFixed(1)+' '+p[1].toFixed(1)).join('');
+    const dayKey=(u:number)=>date(u,{day:'numeric',month:'numeric'});const byDay=new Map((days??[]).map(d=>[dayKey(d.time),d]));const sun=(u:number)=>byDay.get(dayKey(u));
+    const night=cells.map(c=>{const d=sun(c.time);return d?c.time+1800<d.sunrise||c.time+1800>d.sunset:false;});
+    const runs:[number,number][]=[];night.forEach((v,i)=>{if(!v)return;const last=runs[runs.length-1];if(last&&last[1]===i)last[1]=i+1;else runs.push([i,i+1]);});
+    const hourly=n>12;
+    const labels=cells.map((c,i)=>{
+      const h=+clock(c.time,'24').slice(0,2),m=c.time%3600;
+      const dayBreak=i>0&&date(c.time,{day:'numeric'})!==date(cells[i-1].time,{day:'numeric'});
+      return {left:(i+.5)/n*100,edge:i/n*100,dayBreak,day:dayBreak?capital(date(c.time,{weekday:'short'})):'',
+        hour:hourly?(m?'':String(h).padStart(2,'0')):clock(c.time,settings.clock),
+        tier:!hourly||h%6===0?6:h%3===0?3:0,
+        temp:c.temp!==undefined?temp(c.temp,settings.temperature):'',tempTier:!hourly?6:h%6===0?6:h%3===0?3:0,
+        ty:c.temp!==undefined?y(c.temp):0,
+        bar:c.precip!==undefined&&c.precip>=0.05?Math.min(24,3+c.precip*6):0,snow:(c.snow??0)>=0.02&&(c.snow??0)*7>=(c.precip??0)};
+    });
+    return {x,line,runs,n,labels};
+  },[cells,days,settings.temperature,settings.clock]);
   const valueText=time?t(mode)+' '+date(time,{weekday:'long'})+' '+clock(time,settings.clock):t('Unavailable');
+  const sel=geo.labels[index];
   return <div className="timeline">
     <button className="play icon-button" aria-label={playing?t('Pause'):t('Play through time')} disabled={count<2} onClick={()=>setPlaying(!playing)}><Icon name={playing?'pause':'play'} size={18}/></button>
     <div className="tl-readout" aria-hidden="true">
@@ -262,25 +255,24 @@ function Timeline({cells,index,onIndex,playing,setPlaying,settings,mode,motion}:
       <strong>{time?clock(time,settings.clock):'—'}</strong>
       <span>{time?(first&&date(time,{day:'numeric'})===date(first,{day:'numeric'})&&mode==='Forecast'?t('Today'):capital(date(time,{weekday:'short',day:'numeric',month:'short'}))):''}</span>
     </div>
-    <span className="tl-now-slot">{index!==nowIndex&&cells.length>1&&<button className="tl-now" onClick={()=>{setPlaying(false);onIndex(nowIndex);}}>{t(mode==='Observed'?'Latest':'Now')}</button>}</span>
+    <span className="tl-now-slot">{index!==nowIndex&&cells.length>1&&<button className="tl-now" onClick={()=>go(nowIndex)}>{t(mode==='Observed'?'Latest':'Now')}</button>}</span>
     <div className="tl-window">
-      <div ref={track} className={'tl-track'+(dragging?' dragging':'')} role="slider" tabIndex={0} aria-label={mode==='Observed'?t('Observation time'):t('Forecast time')}
+      <div ref={strip} className={'tl-strip'+(count<=12?' few':'')} role="slider" tabIndex={0} aria-label={mode==='Observed'?t('Observation time'):t('Forecast time')}
         aria-valuemin={0} aria-valuemax={Math.max(0,count-1)} aria-valuenow={index} aria-valuetext={valueText} aria-keyshortcuts="ArrowLeft ArrowRight Home End Space"
-        onScroll={onScroll} onKeyDown={key}
-        onPointerDown={event=>{if(event.pointerType!=='mouse'||!track.current)return;drag.current={x:event.clientX,left:track.current.scrollLeft};setDragging(true);track.current.setPointerCapture(event.pointerId);}}
-        onPointerMove={event=>{if(drag.current&&track.current)track.current.scrollLeft=drag.current.left-(event.clientX-drag.current.x);}}
-        onPointerUp={()=>{if(!drag.current||!track.current)return;drag.current=null;setDragging(false);const i=Math.round(track.current.scrollLeft/CELL);track.current.scrollTo({left:i*CELL,behavior:'smooth'});}}>
-        <div className="tl-cells" style={{width:count*CELL}}>
-          {meta.map((m,i)=><div key={m.time} aria-hidden="true" className={'tl-cell'+(i===index?' active':'')+(m.day?' new-day':'')} onClick={()=>{setPlaying(false);onIndex(i);}}>
-            {m.day&&<span className="tl-day">{m.day}</span>}
-            <span className="tl-temp" style={{bottom:m.h+34}}>{i%3===0||i===index?m.temp:''}</span>
-            <i className="tl-dot" style={{bottom:m.h+28}}/>
-            {m.precip>0&&<i className="tl-precip" style={{height:m.precip}}/>}
-            <span className="tl-hour">{m.hour}</span>
-          </div>)}
-        </div>
+        onKeyDown={key}
+        onPointerDown={event=>{if(event.button>0)return;pressed.current=true;event.currentTarget.setPointerCapture(event.pointerId);pick(event.clientX);}}
+        onPointerMove={event=>{if(pressed.current)pick(event.clientX);}}
+        onPointerUp={()=>{pressed.current=false;}} onPointerCancel={()=>{pressed.current=false;}}>
+        <svg className="tl-chart" viewBox="0 0 1000 80" preserveAspectRatio="none" aria-hidden="true">
+          {geo.runs.map(([a,b])=><rect key={a} className="tl-night" x={a/geo.n*1000} width={(b-a)/geo.n*1000} y="0" height="80"/>)}
+          {geo.labels.map((l,i)=>l.dayBreak&&<line key={'d'+i} className="tl-daybreak" x1={l.edge*10} x2={l.edge*10} y1="0" y2="80"/>)}
+          {geo.labels.map((l,i)=>l.bar>0&&<rect key={'p'+i} className={'tl-bar'+(l.snow?' snow':'')} x={geo.x(i)-Math.min(9,380/geo.n)} width={Math.min(18,760/geo.n)} y={78-l.bar} height={l.bar} rx="1.5"/>)}
+          {geo.line&&<path className="tl-line" d={geo.line}/>}
+        </svg>
+        {geo.labels.map((l,i)=>l.temp&&l.tempTier>0&&<span key={'t'+i} aria-hidden="true" className={'tl-t tier-'+l.tempTier} style={{left:l.left+'%',top:l.ty/80*100+'%'}}>{l.temp}</span>)}
+        {sel&&<><i className="tl-sel" aria-hidden="true" style={{left:sel.left+'%'}}/>{sel.temp&&<i className="tl-knob" aria-hidden="true" style={{left:sel.left+'%',top:sel.ty/80*100+'%'}}/>}</>}
       </div>
-      <i className="tl-cursor" aria-hidden="true"/>
+      <div className="tl-hours" aria-hidden="true">{geo.labels.map((l,i)=>l.day?<span key={i} className="tl-wd tier-6" style={{left:l.left+'%'}}>{l.day}</span>:l.hour&&l.tier>0&&<span key={i} className={'tier-'+l.tier+(i===index?' on':'')} style={{left:l.left+'%'}}>{l.hour}</span>)}</div>
     </div>
   </div>;
 }
@@ -336,7 +328,7 @@ function OptionsMenu({options,setOptions,systemReduced}:{options:MapOptions;setO
   },[open]);
   const row=(key:keyof MapOptions,label:string,note?:string,disabled=false)=><label className="option-row"><input type="checkbox" checked={options[key]!==false&&!disabled} disabled={disabled} onChange={event=>setOptions({...options,[key]:event.target.checked})}/><span>{t(label)}{note&&<small>{t(note)}</small>}</span></label>;
   return <div className="options" ref={root}>
-    <button className="icon-button map-icon-button" aria-label={t('Map options')} aria-expanded={open} onClick={()=>setOpen(!open)}><Icon name="settings" size={18}/></button>
+    <button className="map-options-button" aria-label={t('Map options')} aria-expanded={open} onClick={()=>setOpen(!open)}><Icon name="layers" size={17}/><span>{t('Map')}</span></button>
     {open&&<div className="options-panel" role="group" aria-label={t('Map options')}>
       {row('values','Values on the map','City readings beside each marker')}
       {row('labels','Contour labels','Values on isotherms and wind lines')}
@@ -365,6 +357,11 @@ export function WeatherMap({country,observations,sea,forecast,settings,selected,
   const systemMotion=usePrefersMotion();
   const motion=systemMotion&&options.animate;
   const isPhone=usePhone();
+  // On narrow screens the layer row scrolls; a fade at an edge says there is more.
+  const bar=useRef<HTMLDivElement>(null);
+  const [fade,setFade]=useState('');
+  const edges=useCallback(()=>{const el=bar.current;if(!el)return;const more=el.scrollWidth-el.clientWidth>2;setFade(!more?'':(el.scrollLeft>2?' fade-l':'')+(el.scrollLeft<el.scrollWidth-el.clientWidth-2?' fade-r':''));},[]);
+  useEffect(()=>{edges();window.addEventListener('resize',edges);return ()=>window.removeEventListener('resize',edges);},[edges]);
   const [legendOpen,setLegendOpen]=useState(false);
   const nowSec=now??Math.floor(Date.now()/1000);
   const tint=useMemo(()=>countyLevels(warnings,nowSec),[warnings,nowSec]);
@@ -421,7 +418,7 @@ export function WeatherMap({country,observations,sea,forecast,settings,selected,
   const cells=useMemo<TimelineCell[]>(()=>times.map(t=>{
     if(layer==='radar'||layer==='roads')return {time:t};
     if(layer==='live'){const s=liveForSelected?.station;const o=s?.obs.find(x=>x.t===t);return {time:t,temp:o?.temp??undefined,precip:o?.precip??undefined};}
-    const h=forecast?.hours.find(x=>x.time===t);return {time:t,temp:h?.temp,precip:h?h.rain+h.snow:undefined};
+    const h=forecast?.hours.find(x=>x.time===t);return {time:t,temp:h?.temp,precip:h?h.rain+h.snow:undefined,snow:h?.snow};
   }),[times,layer,forecast,liveForSelected]);
   const [sx,sy]=project(selected.lon,selected.lat);
   const isCity=cities.some(c=>c.id===selected.id);
@@ -438,11 +435,11 @@ export function WeatherMap({country,observations,sea,forecast,settings,selected,
   const seaHour=sea&&current?(()=>{const p=sea.points.find(x=>x.id==='klaipeda');return p?hourAt(p,current):undefined;})():undefined;
   const seaNow=seaHour&&seaHour.sst!==null&&seaHour.wave!==null?{water:amount(settings.temperature==='F'?Math.round(seaHour.sst*1.8+32):Math.round(seaHour.sst*10)/10,'')+'°',wave:amount(seaHour.wave,'m')}:null;
   // On phones the timeline sits right under the map, so scrubbing and the map stay on screen together.
-  const timeline=<Timeline cells={cells} index={index} onIndex={setIndex} playing={playing} setPlaying={setPlaying} settings={settings} mode={observedLayer(layer)?'Observed':'Forecast'} motion={motion}/>;
+  const timeline=<Timeline cells={cells} index={index} onIndex={setIndex} playing={playing} setPlaying={setPlaying} settings={settings} mode={observedLayer(layer)?'Observed':'Forecast'} days={forecast?.days}/>;
   return <section className="map-shell" aria-labelledby="map-title">
     <h1 id="map-title" className="sr-only">{t('Lithuania weather map')}</h1>
     <div className="map-toolbar">
-      <div className="layer-bar" role="group" aria-label={t('Map layer')}>
+      <div className={'layer-bar'+fade} role="group" aria-label={t('Map layer')} ref={bar} onScroll={edges}>
         {(['Live','Forecast'] as const).map(group=><div key={group} className="layer-group">
           <span className="group-label">{t(group)}</span>
           {layers.filter(l=>l.group===group).map(l=><button key={l.id} aria-pressed={layer===l.id} aria-label={l.group==='Live'?t('Live')+': '+t(l.label):t('Forecast')+': '+t(l.label)} onClick={event=>{onLayer(l.id);event.currentTarget.scrollIntoView({block:'nearest',inline:'nearest'});}} disabled={(l.id==='live'&&!observations)||(l.id==='radar'&&!radar)||(l.id==='roads'&&!roads)}><Icon name={l.icon} size={15}/><span className="lbl-full">{t(l.full)}</span><span className="lbl-short">{t(l.short)}</span></button>)}
@@ -500,7 +497,7 @@ export function WeatherMap({country,observations,sea,forecast,settings,selected,
         </div>
       </div>
       {isPhone&&timeline}
-      {activeWarnings.length>0&&(()=>{const top=activeWarnings[0];const kind=warningKinds[top.type];return <a className={'warn-badge level-'+top.level} href="#today" aria-label={t('{n} weather warnings in force or coming in the next 24 hours. Show details',{n:activeWarnings.length})}>
+      {activeWarnings.length>0&&(()=>{const top=activeWarnings[0];const kind=warningKinds[top.type];return <a className={'warn-badge level-'+top.level} href="#today" aria-label={activeWarnings.length===1?t('1 weather warning in force or coming in the next 24 hours. Show details'):t('{n} weather warnings in force or coming in the next 24 hours. Show details',{n:activeWarnings.length})}>
         <Icon name={kind?.icon??'spark'} size={14}/><span><strong>{t(levelName[top.level])}</strong> · {t(kind?.label??'Warning')}</span>{activeWarnings.length>1&&<span className="warn-more">+{activeWarnings.length-1}</span>}
       </a>;})()}
       {seaNow&&<a className="sea-badge" href="#sea" aria-label={t('Baltic Sea off Klaipėda: water {w}, waves {h}. Open the Baltic coast section',{w:seaNow.water,h:seaNow.wave})}>
