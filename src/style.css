@@ -56,14 +56,16 @@ h1,h2,h3,p { margin:0; }
 .map-stage { position:relative; aspect-ratio:800/600; container-type:inline-size; background:radial-gradient(ellipse at 42% 42%,#234656,#182f3e 68%,#142a36); }
 .terrain { display:block; width:100%; height:100%; }
 .geo-labels,.compass { font-size:12px; letter-spacing:.22em; fill:#9bb8c4; color:#b0cad1; opacity:.85; }
-.map-city { position:absolute; border:0; padding:0; display:flex; align-items:flex-start; gap:5px; background:none; color:#ecf6f5; text-align:left; transform:translate(-4px,-5px); z-index:1; white-space:nowrap; }
+.map-city { --dot:14px; position:absolute; border:0; padding:0; display:flex; align-items:flex-start; gap:6px; background:none; color:#ecf6f5; text-align:left; transform:translate(calc(var(--dot) / -2),calc(var(--dot) / -2)); z-index:1; white-space:nowrap; }
 .map-city.selected { z-index:2; }
-.city-dot { width:8px; height:8px; flex-shrink:0; margin-top:1px; border:1.5px solid #e0fcf8; background:#254951; border-radius:50%; }
+.city-dot { width:var(--dot); height:var(--dot); flex-shrink:0; border-radius:50%; background:#f4fffc; border:3px solid #1d3b44; box-shadow:0 0 0 1.5px rgba(244,255,252,.55),0 2px 6px rgba(0,0,0,.32); transition:transform .18s ease,box-shadow .18s ease; }
+.map-city:hover .city-dot,.map-city:focus-visible .city-dot { transform:scale(1.15); box-shadow:0 0 0 4px rgba(185,250,235,.22),0 2px 8px rgba(0,0,0,.4); }
 .city-info { display:flex; flex-direction:column; gap:1px; font-size:clamp(9px,1.52cqw,14px); font-weight:650; line-height:1.12; color:#f1faf8; text-shadow:0 1px 3px #14262c,0 1px 2px #14262c; }
 .city-info strong { font-size:1.16em; font-weight:650; }
-.map-city.selected .city-dot { background:#b9faeb; outline:3px solid #285556; }
+.map-city.selected .city-dot { background:#b9faeb; border-color:#0f3236; box-shadow:0 0 0 2px #f4fffc,0 0 0 6px rgba(185,250,235,.22),0 2px 8px rgba(0,0,0,.35); }
+@media(prefers-reduced-motion:reduce){ .city-dot{transition:none} .map-city:hover .city-dot{transform:none} }
 .map-city.selected .city-info,.map-city:hover .city-info { color:#c8fff2; }
-.map-city.coastal { flex-direction:row-reverse; text-align:right; transform:translate(calc(-100% + 4px),-5px); }
+.map-city.coastal { flex-direction:row-reverse; text-align:right; transform:translate(calc(-100% + var(--dot) / 2),calc(var(--dot) / -2)); }
 .map-key { display:grid; position:absolute; bottom:20px; left:24px; gap:7px; min-width:141px; color:#d5e7e9; }
 .key-title { font-size:10px; font-weight:650; }
 .map-timeline { display:flex; align-items:center; gap:16px; padding:12px 23px 15px; border-top:1px solid var(--hair); background:#172d39; }
@@ -140,7 +142,7 @@ footer { display:flex; justify-content:space-between; gap:14px; padding:25px 1px
 .pull-status { position:fixed; top:8px; left:50%; translate:-50%; z-index:5; border-radius:12px; padding:8px 12px; background:var(--sheet); font-size:13px; }
 .sr-only { position:absolute; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }
 @media(max-width:1000px){.top-bar,.dashboard{width:calc(100% - 40px)}.hero{padding:18px}.map-header h1{font-size:35px}.map-header{top:17px;left:18px;right:17px}.map-key{bottom:14px;left:17px}.hero-head{margin-bottom:13px}.hero-center>svg{width:48px;margin-right:0}.hero-summary{margin-top:18px}}
-@media(max-width:760px){.top-bar,.dashboard{width:min(calc(100% - 28px),490px)}.top-bar{height:67px}.top-grid,.bottom-grid{grid-template-columns:1fr;gap:12px}.context-row{min-height:53px}.hero{padding:19px;min-height:0}.hero-center{padding-top:12px}.hero-center>svg{width:57px;margin-right:16px}.temperature{font-size:92px}.forecast-panel{margin-top:12px;padding:15px}.bottom-grid .forecast-panel+.forecast-panel{margin-top:0}.map-header h1{font-size:32px}.map-header{top:13px;left:14px;right:13px}.segmented button{padding:6px;font-size:11px}.map-kicker{font-size:9px}.map-stage{margin-top:55px}.map-panel{background:#1b3441}.map-header{height:46px}.map-key{bottom:9px;left:11px;gap:4px;min-width:110px}.map-timeline{padding:9px 12px;gap:10px}.city-info{font-size:clamp(8px,2.35cqw,11px)}.map-city[aria-label^="Telšiai"],.map-city[aria-label^="Tauragė"],.map-city[aria-label^="Marijampolė"],.map-city[aria-label^="Utena"]{display:none}.map-city[aria-pressed="true"]{display:flex}}
+@media(max-width:760px){.top-bar,.dashboard{width:min(calc(100% - 28px),490px)}.top-bar{height:67px}.top-grid,.bottom-grid{grid-template-columns:1fr;gap:12px}.context-row{min-height:53px}.hero{padding:19px;min-height:0}.hero-center{padding-top:12px}.hero-center>svg{width:57px;margin-right:16px}.temperature{font-size:92px}.forecast-panel{margin-top:12px;padding:15px}.bottom-grid .forecast-panel+.forecast-panel{margin-top:0}.map-header h1{font-size:32px}.map-header{top:13px;left:14px;right:13px}.segmented button{padding:6px;font-size:11px}.map-kicker{font-size:9px}.map-stage{margin-top:55px}.map-panel{background:#1b3441}.map-header{height:46px}.map-key{bottom:9px;left:11px;gap:4px;min-width:110px}.map-timeline{padding:9px 12px;gap:10px}.city-info{font-size:clamp(8px,2.35cqw,11px)}.map-city[aria-label^="Telšiai"],.map-city[aria-label^="Tauragė"],.map-city[aria-label^="Marijampolė"],.map-city[aria-label^="Utena"]{display:none}.map-city[aria-pressed="true"]{display:flex}.map-city{--dot:12px}}
 @media(max-width:370px){.segmented button{gap:2px;padding:6px 4px;font-size:10px}.segmented button svg{width:13px}.map-header h1{font-size:27px}.country-context,.status{font-size:11px}.daily-list li{grid-template-columns:45px 23px 32px 25px minmax(25px,1fr) 25px;gap:5px}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;transition-duration:.01ms!important}}
 
