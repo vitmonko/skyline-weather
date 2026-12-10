@@ -23,7 +23,7 @@ import {models} from './ensemble';
 
 /** Four model runs that scatter around the sample forecast, widening with lead time. */
 export function sampleEnsemble(forecast:Forecast):Ensemble{
-  return {models:models.map((m,k)=>({id:m.id,hours:forecast.hours.map((h,i)=>({time:h.time,temp:h.temp+Math.sin(i/5+k*1.7)*(0.4+i*0.035)+(k-1.5)*0.3,precip:Math.max(0,h.rain+h.snow*0.7+(k===2?0.2:k===3?-0.15:0)*Math.sin(i/3))}))}))};
+  return {models:models.map((m,k)=>({id:m.id,hours:forecast.hours.map((h,i)=>({time:h.time,temp:h.temp+Math.sin(i/5+k*1.7)*(0.4+i*0.035)+(k-1.5)*0.3,precip:Math.max(0,h.rain+h.snow*10/7+(k===2?0.2:k===3?-0.15:0)*Math.sin(i/3))}))}))};
 }
 export function sampleClimate():Climate{
   const days=Array.from({length:366},(_,d)=>{

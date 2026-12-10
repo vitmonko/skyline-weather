@@ -1,4 +1,5 @@
 import {SectionNav} from './components/SectionNav';
+import {BestTime} from './components/BestTime';
 import {useCallback,useEffect,useMemo,useRef,useState,type CSSProperties} from 'react';
 import {createRoot} from 'react-dom/client';
 import {MotionConfig,motion} from 'framer-motion';
@@ -51,6 +52,8 @@ const layerParam=initialParams.get('layer');
 const urlLayer:Layer|null=(['precipitation','temperature','wind','live','radar','roads'] as const).find(l=>l===layerParam)??null;
 
 const urlLang=initialParams.get('lang');
+const atParam=Number(initialParams.get('at'));
+const urlTime=Number.isFinite(atParam)&&atParam>1e9?Math.floor(atParam/600)*600:null;
 function App(){
   const [settings,setSettings]=useSettings();
   // Language: ?lang= overrides once, otherwise the stored setting (defaults to the browser language).
@@ -68,6 +71,7 @@ function App(){
   const [airport,setAirport]=useState<Airport|null>(null);
   // Choosing a place on the map selects it; recommendations are one tap away on the place and Today cards.
   const pick=choose;
+  const [mapTime,setMapTime]=useState<number|null>(urlTime);
   const [layer,setLayer]=useState<Layer>(urlLayer??(demo==='rain'?'precipitation':'temperature'));
   const [saved,setSaved]=useStored<Place[]>(demo?'demo-favorites':'favorites',[]);
   const [refresh,setRefresh]=useState(0);
@@ -140,14 +144,15 @@ function App(){
   },[retry]);
   useEffect(()=>{
     const params=new URLSearchParams(location.search);
-    for(const key of ['city','name','lat','lon','layer','lang'])params.delete(key);
+    for(const key of ['city','name','lat','lon','layer','lang','at'])params.delete(key);
     if(lang!==(settings.lang??'en'))params.set('lang',lang);
     if(selected.id!==cities[0].id||urlPlace)params.set('city',selected.id);
     if(!cities.some(city=>city.id===selected.id)){params.set('name',selected.name);params.set('lat',String(selected.lat));params.set('lon',String(selected.lon));}
     if(layer!=='temperature')params.set('layer',layer);
+    if(mapTime!==null)params.set('at',String(mapTime));
     const query=params.toString();
     history.replaceState(null,'',location.pathname+(query?'?'+query:'')+location.hash);
-  },[selected,layer,lang,settings.lang]);
+  },[selected,layer,lang,settings.lang,mapTime]);
   useEffect(()=>{
     if(demo){setClimate({id:selected.id,data:sampleClimate(),phase:'ready'});return;}
     const controller=new AbortController();
@@ -176,7 +181,7 @@ function App(){
         <div className="top-actions"><button className="search-trigger" aria-label={t('Find a city')} onClick={()=>setSheet('search')}><Icon name="search" size={19}/><span>{t('Find a city')}</span></button><div className="lang-switch" role="group" aria-label={t('Language')}>{(['en','lt'] as const).map(code=><button key={code} lang={code} aria-pressed={lang===code} aria-label={code==='en'?'English':'Lietuvių'} onClick={()=>setLanguage(code)}>{code.toUpperCase()}</button>)}</div><button className="icon-button settings-trigger" aria-label={t('Settings')} onClick={()=>setSheet('settings')}><Icon name="settings" size={21}/></button></div>
       </header>
       <motion.div initial={{opacity:0}} animate={{opacity:1}} transition={{duration:.3}}>
-        <WeatherMap country={country} observations={observations} sea={sea} forecast={forecast} settings={settings} selected={selected} onSelect={pick} onAdvice={()=>setAdviceOpen(true)} onAirport={setAirport} warnings={warningState.cache?.data} radar={radarState.cache?.data} roads={roadState.cache?.data} layer={layer} onLayer={setLayer} now={now}
+        <WeatherMap country={country} observations={observations} sea={sea} forecast={forecast} settings={settings} selected={selected} onSelect={pick} onAdvice={()=>setAdviceOpen(true)} onAirport={setAirport} warnings={warningState.cache?.data} radar={radarState.cache?.data} roads={roadState.cache?.data} layer={layer} onLayer={setLayer} time={mapTime} onTime={setMapTime} now={now}
           options={mapOptions} setOptions={setMapOptions} saved={savedSelected} toggleSave={toggleSave}
           status={<div className="status" role="status"><span className={'status-dot '+(!online||countryError||placeError||stale?'warning':'')}/><span className="status-text">{status}</span><button className="icon-button refresh map-icon-button" aria-label={t('Refresh forecast')} onClick={retry} disabled={Boolean(demo)}><Icon name="refresh" size={17}/></button></div>}
           notice={!demo&&(!online||countryError||placeError||stale)?<div className="notice" role="status"><span>{stale?t('This forecast was last updated {age} and may be out of date.',{age:ago(age)})+' ':''}{!online?t('You’re offline.')+' ':''}{(countryError||!online)&&country?t('Showing the last saved map forecast.')+' ':''}{(countryError||!online)&&!country?t('The Lithuania forecast is unavailable.')+' ':''}{placeError?(forecast?t('Showing the last saved forecast: {name}.',{name:selected.name}):t('Forecast unavailable: {name}.',{name:selected.name})):''}</span><button onClick={retry}>{t('Retry')}</button></div>:undefined}/>
@@ -187,7 +192,11 @@ function App(){
           {saved.length>0&&<div className="saved-strip" aria-label={t('Saved locations')}>{saved.map(place=><button key={place.id} aria-pressed={selected.id===place.id} onClick={()=>choose(place)}>{place.name}</button>)}</div>}
         </div>
         <SectionNav/>
-        <Today place={selected} forecast={forecast} nowcast={demo?sampleNowcast(nowSeconds,demo):nowcastState.cache?.data} warnings={placeWarnings} county={county} warningsReady={Boolean(warningState.cache)} settings={settings} now={nowSeconds||Math.floor(minutes/1000)} onAdvice={()=>setAdviceOpen(true)} saved={savedSelected} toggleSave={toggleSave} stale={stale} observations={observations}/>
+        <Today place={selected} forecast={forecast} nowcast={demo?sampleNowcast(nowSeconds,demo):nowcastState.cache?.data} warnings={placeWarnings} county={county} warningsReady={Boolean(warningState.cache)} warningsAt={warningState.cache?.data.fetched} settings={settings} now={nowSeconds||Math.floor(minutes/1000)} onAdvice={()=>setAdviceOpen(true)} saved={savedSelected} toggleSave={toggleSave} stale={stale} observations={observations}/>
+        <section className="page-section" id="plan" aria-labelledby="plan-heading">
+          <h3 className="section-label" id="plan-heading">{t('Plan')}</h3>
+          <BestTime forecast={forecast} now={nowSeconds||Math.floor(minutes/1000)} settings={settings}/>
+        </section>
         <section className="page-section" id="now" aria-labelledby="now-heading">
           <h3 className="section-label" id="now-heading">{t('Right now')}</h3>
           <div className="row-national">

@@ -27,6 +27,17 @@ jobs:
           node-version: '22'
       - name: Install dependencies
         run: npm install --no-audit --no-fund
+      - name: Keep the last published data snapshots
+        # Each file carries its own `fetched` time. Starting from the live copies means a failed fetch below
+        # leaves the previous snapshot in place (shown with its age) instead of publishing a site without it.
+        continue-on-error: true
+        timeout-minutes: 2
+        run: |
+          mkdir -p public/data
+          base="https://${GITHUB_REPOSITORY_OWNER}.github.io/${GITHUB_REPOSITORY#*/}/data"
+          for f in lhmt-observations metar warnings roads; do
+            curl -fsS --max-time 20 -o "public/data/$f.json" "$base/$f.json" || rm -f "public/data/$f.json"
+          done
       - name: Fetch LHMT station observations
         # A failed fetch must not block a deploy: the app shows observations as unavailable instead.
         continue-on-error: true

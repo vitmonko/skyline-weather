@@ -6,6 +6,9 @@ import type {Settings} from '../hooks/useSettings';
 import {capital,genitive,lang,t} from '../i18n';
 import {Icon} from './Icon';
 import {Glyph} from './AdvicePopup';
+import {useState} from 'react';
+import {changes} from '../api/plan';
+import {STALE_FEED} from '../format';
 import {StationStrip} from './InsightPanels';
 import {latest,nearestStation,stationName,type ObservationSet} from '../api/observations';
 
@@ -31,9 +34,9 @@ function nowcastText(steps:NowcastStep[],now:number,setting:Settings['clock']){
   return {text:t('{kind} from about {time} (in {n} min)',{kind:kind(ahead[first]),time:clock(ahead[first].time,setting),n:mins}),ahead};
 }
 
-export function Today({place,forecast,nowcast,warnings,county,warningsReady,settings,now,onAdvice,saved,toggleSave,stale,observations}:{
+export function Today({place,forecast,nowcast,warnings,county,warningsReady,settings,now,onAdvice,saved,toggleSave,stale,observations,warningsAt}:{
   place:Place;forecast?:Forecast;nowcast?:NowcastStep[];warnings:Warning[];county?:string;warningsReady:boolean;settings:Settings;now:number;onAdvice:()=>void;
-  saved:boolean;toggleSave:()=>void;stale?:boolean;observations?:ObservationSet;
+  saved:boolean;toggleSave:()=>void;stale?:boolean;observations?:ObservationSet;warningsAt?:number;
 }){
   const hours=forecast?nextHours(forecast,24,now):[];
   const current=forecast?.current;
@@ -52,12 +55,30 @@ export function Today({place,forecast,nowcast,warnings,county,warningsReady,sett
   const maxBar=Math.max(0.5,...(cast?.ahead.map(s=>s.precip)??[0]));
   const text=(w:Warning)=>lang()==='lt'&&w.lt?w.lt:w.en;
   const area=county?countyName(county):undefined;
+  // A warnings snapshot that is hours old cannot vouch for "no warnings".
+  const warningsStale=warningsAt!==undefined&&now-warningsAt>STALE_FEED;
+  const trend=forecast?changes(forecast,observations,place):[];
+  const trendText=trend.map(n=>t(n.key,{...n.vars,...(n.vars?.day!==undefined?{day:capital(date(n.vars.day as number,{weekday:'long'}))}:{}),...(n.vars?.temp!==undefined?{temp:temp(n.vars.temp as number,settings.temperature)}:{})}));
+  const [shared,setShared]=useState('');
+  async function share(){
+    const url=location.href;
+    try{
+      if(navigator.share){await navigator.share({title:t('Skyline weather: {name}',{name:place.name}),url});return;}
+      await navigator.clipboard.writeText(url);setShared(t('Link copied'));
+    }catch(error){if((error as Error).name!=='AbortError')setShared(t('Copy the address from the browser bar to share'));}
+    window.setTimeout(()=>setShared(''),2600);
+  }
   return <section className="panel today" id="today" aria-labelledby="today-title">
     <div className="today-main">
       <div className="today-head">
         <div><p className="eyebrow">{t('Today')}</p><h3 id="today-title">{current?capital(date(current.time,{weekday:'long',day:'numeric',month:'long'})):t('Today')}</h3>{stale&&current&&<p className="today-date">{t('last reported {time}',{time:clock(current.time,settings.clock)})}</p>}</div>
-        <button className="icon-button favorite" aria-label={saved?t('Remove saved location'):t('Save location')} aria-pressed={saved} onClick={toggleSave}><Icon name="star" size={17} filled={saved}/></button>
+        <div className="today-actions">
+          <button className="icon-button" aria-label={t('Share this forecast')} onClick={share}><Icon name="share" size={17}/></button>
+          <button className="icon-button favorite" aria-label={saved?t('Remove saved location'):t('Save location')} aria-pressed={saved} onClick={toggleSave}><Icon name="star" size={17} filled={saved}/></button>
+          <span className="share-note" role="status">{shared}</span>
+        </div>
       </div>
+      {trendText.length>0&&<p className="today-trend">{trendText.join(' · ')}</p>}
       {forecast&&cond&&current?<>
         <div className="today-now">
           <Icon name={!current.day&&cond.kind==='clear'?'moon':cond.kind} size={46}/>
@@ -89,9 +110,10 @@ export function Today({place,forecast,nowcast,warnings,county,warningsReady,sett
           {tx.instruction&&<p className="warning-do">{tx.instruction}</p>}
         </details>
       </li>;})}</ul>
+      :warningsReady&&warningsStale?<p className="no-warnings stale"><Icon name="clock" size={16}/>{t('No warnings in the last data, from {time}. It may be out of date.',{time:capital(date(warningsAt!,{weekday:'short'}))+' '+clock(warningsAt!,settings.clock)})}</p>
       :warningsReady?<p className="no-warnings"><Glyph name="check" size={16}/>{area?t('No weather warnings for {county} county',{county:genitive(area)}):t('No weather warnings for this place')}</p>
       :<p className="no-warnings muted">{t('Weather warnings unavailable')}</p>}
-      <p className="warning-source">{t('Warnings: LHMT via')} <a href="https://meteoalarm.org/en/live/region/LT" target="_blank" rel="noreferrer">MeteoAlarm</a></p>
+      <p className="warning-source">{t('Warnings: LHMT via')} <a href="https://meteoalarm.org/en/live/region/LT" target="_blank" rel="noreferrer">MeteoAlarm</a>{warningsAt!==undefined&&<> · <span className={warningsStale?'feed-stale':''}>{t('checked {time}',{time:(sameDay(warningsAt,now)?'':capital(date(warningsAt,{weekday:'short'}))+' ')+clock(warningsAt,settings.clock)})}</span></>}</p>
     </div>
     <StationStrip set={observations} place={place} settings={settings} now={now}/>
   </section>;
