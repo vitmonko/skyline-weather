@@ -1,5 +1,5 @@
 import type {Forecast} from '../api/forecast';
-import {nextHours} from '../api/forecast';
+import {nextHours,waterTotal} from '../api/forecast';
 import type {Place} from '../api/places';
 import type {Agreement} from '../api/ensemble';
 import {climatePeriod,dayOfYear,type Climate} from '../api/climate';
@@ -58,7 +58,7 @@ export function StationStrip({set,place,settings,now}:{set?:ObservationSet;place
 
 export function ModelsPanel({agreement,phase,forecast,settings}:{agreement:Agreement|null;phase:Phase;forecast?:Forecast;settings:Settings}){
   const ours=forecast?nextHours(forecast,24):[];
-  const ourPrecip=ours.reduce((s,h)=>s+h.rain+h.snow*0.7,0);
+  const ourPrecip=ours.reduce((s,h)=>s+waterTotal(h),0);
   return <section className="panel forecast-panel insight-panel" aria-labelledby="models-title">
     <div className="section-title"><Icon name="gauge" size={19}/><h3 id="models-title">{t('Model agreement')}</h3><span>{t('Next 24 h')}</span></div>
     {!agreement?<PanelState phase={phase} what="Model comparisons"/>:<>

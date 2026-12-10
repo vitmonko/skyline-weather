@@ -19,6 +19,8 @@ const numberFormats=new Map<string,Intl.NumberFormat>();
 const numberFormat=()=>{const loc=locale();let f=numberFormats.get(loc);if(!f){f=new Intl.NumberFormat(loc,{maximumFractionDigits:1});numberFormats.set(loc,f);}return f;};
 export const amount=(n:number,unit:string)=>numberFormat().format(n).replace('-','−')+(unit?' '+t(unit):'');
 export const staleAfterMinutes=180;
+/** A published data snapshot (warnings, roads, stations) older than this, in seconds, is flagged as possibly out of date. */
+export const STALE_FEED=3*3600;
 export function ago(minutes:number){
   if(minutes<1)return t('just now');
   if(minutes<60)return t('{n} min ago',{n:minutes});

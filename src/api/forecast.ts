@@ -10,6 +10,10 @@ export function weather(code: number): {kind:Condition;label:string} {
   if(code >= 1) return {kind:'cloud',label:t(['','Mostly clear','Partly cloudy','Overcast'][code] ?? 'Cloudy')};
   return {kind:'clear',label:t('Clear')};
 }
+/** Open-Meteo snowfall is in cm of fresh snow; 7 cm is about 10 mm of water. */
+export const snowWater=(cm:number)=>cm*10/7;
+/** Rain plus snow as liquid water, mm: the only honest way to add them. */
+export const waterTotal=(h:{rain:number;snow:number})=>h.rain+snowWater(h.snow);
 export interface Hour { time:number; temp:number; rain:number; snow:number; pop:number; code:number; gust?:number; wind?:number; windDir?:number; dew?:number; cloud?:number; snowDepth?:number; pressure?:number; }
 export interface Day { time:number; min:number; max:number; pop:number; code:number; sunrise:number; sunset:number; uv:number; sunshine?:number; daylight?:number; precipSum?:number; gustMax?:number; }
 export interface Current { time:number; temp:number; feels:number; code:number; day:boolean; wind:number; direction:number; humidity:number; pressure:number; visibility:number; }

@@ -1,7 +1,7 @@
 import {useEffect,useState} from 'react';
 import {t} from '../i18n';
 
-const sections=[['today','Today'],['now','Now|section'],['hours','Hours'],['days','Days'],['seasons','Seasons'],['sea','Coast'],['details','Details']] as const;
+const sections=[['today','Today'],['plan','Plan'],['now','Now|section'],['hours','Hours'],['days','Days'],['seasons','Seasons'],['sea','Coast'],['details','Details']] as const;
 const OFFSET=96;
 
 /** Sticky jump links for the long forecast page; the section being read is marked as current. */

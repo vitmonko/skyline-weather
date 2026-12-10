@@ -1,0 +1,53 @@
+import {useMemo} from 'react';
+import {waterTotal,type Forecast} from '../api/forecast';
+import {feelsLike} from '../api/advice';
+import {activities,level,plan,type Activity} from '../api/plan';
+import {amount,clock,date,speed,temp} from '../format';
+import type {Settings} from '../hooks/useSettings';
+import {useStored} from '../hooks/useSettings';
+import {capital,t} from '../i18n';
+import {Glyph} from './AdvicePopup';
+import {Icon} from './Icon';
+
+const names:Record<Activity,string>={walk:'Walk',run:'Run',bike:'Bike',drive:'Drive'};
+const glyph:Record<Activity,string>={walk:'walk',run:'run',bike:'bike',drive:'car'};
+const levelText={good:'Good|advice',fair:'Fair|advice',poor:'Poor|advice'} as const;
+
+/** Best two-hour window in the next 36 hours for a chosen activity, with the reasons behind it. */
+export function BestTime({forecast,now,settings}:{forecast?:Forecast;now:number;settings:Settings}){
+  const [activity,setActivity]=useStored<Activity>('plan-activity','walk');
+  const result=useMemo(()=>forecast?plan(forecast,now,activity):null,[forecast,now,activity]);
+  const when=(u:number)=>(date(u,{day:'numeric'})===date(now,{day:'numeric'})?t('today'):date(u,{day:'numeric'})===date(now+86400,{day:'numeric'})?t('tomorrow'):capital(date(u,{weekday:'long'})))+' '+clock(u,settings.clock);
+  const best=result?.best;
+  const bestHours=best&&result?result.hours.filter(h=>h.time>=best.from&&h.time<best.to):[];
+  const reasons:string[]=[];
+  if(bestHours.length){
+    const wet=bestHours.reduce((s,h)=>s+waterTotal(h.hour),0);
+    reasons.push(wet<0.1?t('Dry'):t('{mm} of rain or snow',{mm:amount(Math.round(wet*10)/10,'mm')}));
+    const f=Math.min(...bestHours.map(h=>feelsLike(h.hour.temp,h.hour.wind)));
+    reasons.push(t('feels like {temp}',{temp:temp(f,settings.temperature)}));
+    const w=Math.max(...bestHours.map(h=>h.hour.wind??0));
+    reasons.push(t('wind {v}',{v:speed(w,settings.wind)}));
+    if(bestHours.some(h=>h.dark))reasons.push(t('after dark'));
+  }
+  const lvl=best?level(best.score):'poor';
+  return <section className="panel forecast-panel best-time" aria-labelledby="best-title">
+    <div className="section-title"><Icon name="clock" size={19}/><h3 id="best-title">{t('Best time to go out')}</h3><span>{t('Next 36 hours')}</span></div>
+    <div className="bt-activities" role="group" aria-label={t('Activity')}>
+      {activities.map(a=><button key={a} aria-pressed={activity===a} onClick={()=>setActivity(a)}><Glyph name={glyph[a]} size={17}/>{t(names[a])}</button>)}
+    </div>
+    {!result||!result.hours.length?<div className="skeleton skeleton-chart"/>:<>
+      <div className="bt-answer" aria-live="polite">
+        {best?<><span className={'adv-chip '+lvl}><i aria-hidden="true"/>{t(levelText[lvl])}</span><strong>{capital(when(best.from))}–{clock(best.to,settings.clock)}</strong><p>{capital(reasons.join(' · '))}</p></>:<strong>{t('No good window in the next 36 hours')}</strong>}
+        {result.avoid&&<p className="bt-avoid">{t('Avoid {from}–{to}: rain or snow',{from:when(result.avoid.from),to:clock(result.avoid.to,settings.clock)})}</p>}
+      </div>
+      <div className="bt-bars" aria-hidden="true">
+        {result.hours.map((h,i)=>{const on=best&&h.time>=best.from&&h.time<best.to;const newDay=i>0&&date(h.time,{day:'numeric'})!==date(result.hours[i-1].time,{day:'numeric'});
+          return <span key={h.time} className={'bt-bar '+level(h.score)+(on?' on':'')+(h.dark?' dark':'')+(newDay?' day-start':'')} title={clock(h.time,settings.clock)+' · '+Math.round(h.score)}>
+            <i style={{height:Math.max(6,h.score*0.44)+'px'}}/>{(i%6===0||newDay)&&<b>{newDay?capital(date(h.time,{weekday:'short'})):clock(h.time,settings.clock)}</b>}
+          </span>;})}
+      </div>
+      <p className="bt-note">{t('Scores weigh rain and snow, feels-like temperature, wind, ice risk and darkness for the chosen activity. Shaded hours are dark.')}</p>
+    </>}
+  </section>;
+}
