@@ -9,7 +9,7 @@ import {fetchMarine} from './api/marine';
 import {agreement,fetchEnsemble} from './api/ensemble';
 import {fetchClimate,type Climate} from './api/climate';
 import {fetchObservations} from './api/observations';
-import {ClimatePanel,ModelsPanel,NationalPanel,ObservedPanel,SeaPanel} from './components/InsightPanels';
+import {ClimatePanel,ModelsPanel,NationalPanel,SeaPanel} from './components/InsightPanels';
 import {nextHours} from './api/forecast';
 import {setLang,t,type Lang} from './i18n';
 import {pointName} from './components/WeatherMap';
@@ -190,8 +190,7 @@ function App(){
         <Today place={selected} forecast={forecast} nowcast={demo?sampleNowcast(nowSeconds,demo):nowcastState.cache?.data} warnings={placeWarnings} county={county} warningsReady={Boolean(warningState.cache)} settings={settings} now={nowSeconds||Math.floor(minutes/1000)} onAdvice={()=>setAdviceOpen(true)} saved={savedSelected} toggleSave={toggleSave} stale={stale} observations={observations}/>
         <section className="page-section" id="now" aria-labelledby="now-heading">
           <h3 className="section-label" id="now-heading">{t('Right now')}</h3>
-          <div className="row-2">
-            <ObservedPanel set={observations} phase={demo?'ready':observationState.phase} place={selected} forecast={forecast} settings={settings} now={nowSeconds}/>
+          <div className="row-national">
             <NationalPanel set={observations} phase={demo?'ready':observationState.phase} settings={settings} now={nowSeconds}/>
           </div>
         </section>

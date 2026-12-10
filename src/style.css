@@ -919,7 +919,7 @@ footer { flex-wrap:wrap; align-items:baseline; }
   .place-card .pc-foot { display:none; }
   /* Airports keep clear of the city labels, which sit to the right of their dots. */
   .map-airport.ap-kun { --dx:-24; --dy:-14; }
-  .map-airport.ap-vno { --dx:-26; --dy:16; }
+  .map-airport.ap-vno { --dx:-22; --dy:-20; }
   .map-airport .airport-code { display:none; }
 }
 
@@ -930,7 +930,51 @@ footer { flex-wrap:wrap; align-items:baseline; }
 .section-nav a:hover { color:var(--ink); background:var(--soft); }
 .section-nav a[aria-current] { color:var(--ink); background:var(--soft); border-color:color-mix(in srgb,var(--ink) 35%,transparent); }
 .section-nav a:focus-visible { outline:2px solid currentColor; outline-offset:1px; }
-#today,#now,#hours,#days,#sea,#details { scroll-margin-top:60px; }
+#today,#now,#hours,#days,#seasons,#sea,#details { scroll-margin-top:60px; }
 .today-measured { color:var(--muted); }
 @media(max-width:760px){ .place-card .pc-main>svg { width:26px; height:26px; } .section-nav { margin:10px -12px 0; padding:8px 12px; } }
 @media(max-width:760px){ .map-options-button { padding:0 10px; } .map-options-button span { display:none; } .section-nav { -webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 28px),transparent); mask-image:linear-gradient(90deg,#000 calc(100% - 28px),transparent); } }
+
+/* Today: the nearest station's report sits under the card instead of repeating it in a second card. */
+.today-station { grid-column:1/-1; display:grid; gap:8px; padding-top:16px; border-top:1px solid var(--hair); }
+.today-station .eyebrow { display:flex; align-items:center; gap:6px; margin:0; }
+.today-station .mini-grid { grid-template-columns:repeat(6,minmax(0,1fr)); }
+.today-station .attribution { margin:0; }
+@media(max-width:1000px){ .today-station .mini-grid { grid-template-columns:repeat(3,minmax(0,1fr)); } }
+@media(max-width:520px){ .today-station .mini-grid { grid-template-columns:1fr 1fr; } }
+/* Across Lithuania on its own: spread on the left, extremes on the right. */
+@media(min-width:900px){
+  .row-national>.panel { display:grid; grid-template-columns:minmax(0,1.5fr) minmax(0,1fr); column-gap:36px; align-items:start; }
+  .row-national>.panel>* { grid-column:1/-1; }
+  .row-national>.panel>.source-line { grid-column:1; grid-row:2; }
+  .row-national>.panel>.spread { grid-column:1; grid-row:3; }
+  .row-national>.panel>.national { grid-column:2; grid-row:2/4; align-self:center; }
+}
+.row-national>.panel { margin-top:0; }
+
+/* Hourly forecast as a table: labelled rows, scrolling hours, day breaks. */
+.met-scroll { overflow-x:auto; margin:0 -4px; padding:0 4px 6px; scrollbar-width:thin; scrollbar-color:var(--hair) transparent; }
+.met-scroll:focus-visible { outline:2px solid currentColor; outline-offset:2px; border-radius:8px; }
+.met { border-collapse:separate; border-spacing:0; font-size:12.5px; font-variant-numeric:tabular-nums; }
+.met th,.met td { min-width:52px; height:30px; padding:0 4px; text-align:center; white-space:nowrap; color:var(--ink); font-weight:500; }
+.met th[scope="row"] { position:sticky; left:0; z-index:1; min-width:96px; padding:0 12px 0 0; text-align:left; font-size:11.5px; font-weight:650; color:var(--muted); background:color-mix(in srgb,var(--sheet) 88%,transparent); -webkit-backdrop-filter:blur(8px); backdrop-filter:blur(8px); }
+.met thead th { height:38px; vertical-align:bottom; padding-bottom:6px; font-size:12px; font-weight:650; color:var(--muted); }
+.met thead th b { display:block; font-size:10px; letter-spacing:.06em; text-transform:uppercase; color:var(--ink); }
+.met .day-start { border-left:1px solid color-mix(in srgb,var(--ink) 30%,transparent); }
+.met tbody tr:not(:last-child) td,.met tbody tr:not(:last-child) th { border-bottom:1px solid var(--hair); }
+.met-icons td { height:34px; }
+.met-temp td { font-size:14px; font-weight:700; }
+.met-temp td.low { color:#245d94; } .met-temp td.high { color:#9a4510; }
+.app[data-theme="dark"] .met-temp td.low { color:#8cc4ff; } .app[data-theme="dark"] .met-temp td.high { color:#ffb27a; }
+.met-feels td { color:var(--muted); }
+.met-wet td { position:relative; height:40px; vertical-align:bottom; padding-bottom:4px; color:var(--muted); }
+.met-wet td i { position:absolute; left:50%; bottom:20px; width:14px; margin-left:-7px; border-radius:2px 2px 0 0; background:#4b9bd1; }
+.met-wet td.snow i { background:#9fb8cc; }
+.met-wet td.rain span,.met-wet td.snow span { color:var(--ink); font-weight:650; }
+.met-pop td { color:var(--muted); } .met-pop td.likely { color:#245d94; font-weight:650; }
+.app[data-theme="dark"] .met-pop td.likely { color:#8cc4ff; }
+.met-arrow { display:inline-block; margin-right:3px; font-style:normal; color:var(--muted); }
+.met-gust td.strong { color:#8a3a00; font-weight:750; background:rgba(239,125,38,.16); }
+.app[data-theme="dark"] .met-gust td.strong { color:#ffc08a; background:rgba(239,125,38,.2); }
+.met-note { margin-top:8px; font-size:12px; color:var(--muted); }
+@media(max-width:520px){ .met th[scope="row"] { min-width:78px; padding-right:8px; font-size:11px; } .met th,.met td { min-width:46px; } }
