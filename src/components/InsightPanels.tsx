@@ -197,16 +197,27 @@ function StationSpread({set,settings}:{set:ObservationSet;settings:Settings}){
   if(values.length<3)return null;
   const lo=Math.floor(values[0]),hi=Math.ceil(values[values.length-1]),span=Math.max(1,hi-lo);
   const median=values[Math.floor(values.length/2)],belowZero=values.filter(v=>v<0).length;
-  const W=300,x=(v:number)=>8+(v-lo)/span*(W-16);
-  // Stack dots that share a 0.5° bin so each station stays visible.
-  const bins=new Map<number,number>();
-  const dots=values.map(v=>{const b=Math.round(v*2);const k=bins.get(b)??0;bins.set(b,k+1);return {v,cx:x(v),cy:40-k*7};});
+  // Dot plot that always fits its box: one column per dot width; when a column is tall,
+  // dots shrink and pack closer so the tallest stack still fits above the axis.
+  const W=300,H=78,AXIS=60,TOP=4,x=(v:number)=>10+(v-lo)/span*(W-20);
+  // Half-degree bins; two dots per row when bins are wide enough, so crowded bins keep full-size dots.
+  const binPx=(W-20)/(span*2),perRow=binPx>=14?2:1,columns=new Map<number,number[]>();
+  values.forEach(v=>{const c=Math.floor(v*2);columns.set(c,[...(columns.get(c)??[]),v]);});
+  const tallest=Math.max(...[...columns.values()].map(c=>Math.ceil(c.length/perRow)));
+  const step=Math.min(7,(AXIS-TOP-4)/tallest),r=Math.max(1.4,Math.min(3,step*.46));
+  const dots=[...columns.entries()].flatMap(([c,vs])=>vs.map((v,k)=>{
+    const centre=x((c+.5)/2),offset=perRow===2?(k%2?1:-1)*(r+.6):0;
+    return {v,cx:Math.max(10,Math.min(W-10,centre+offset)),cy:AXIS-4-r-Math.floor(k/perRow)*step};
+  }));
   return <div className="spread">
-    <svg viewBox={'0 0 '+W+' 62'} role="img" aria-label={'Station temperatures from '+temp(values[0],settings.temperature)+' to '+temp(values[values.length-1],settings.temperature)+', median '+temp(median,settings.temperature)}>
-      <line x1="8" x2={W-8} y1="46" y2="46" className="spread-axis"/>
-      {lo<0&&hi>0&&<line x1={x(0)} x2={x(0)} y1="4" y2="50" className="spread-zero"/>}
-      {dots.map((d,i)=><circle key={i} cx={d.cx} cy={d.cy} r="3" style={{fill:'rgb('+tempColor(d.v).map(Math.round).join(',')+')'}}/>)}
-      <text x="8" y="60">{temp(lo,settings.temperature)}</text><text x={W-8} y="60" textAnchor="end">{temp(hi,settings.temperature)}</text>
+    <svg viewBox={'0 0 '+W+' '+H} role="img" aria-label={'Latest temperatures at '+values.length+' stations, from '+temp(values[0],settings.temperature)+' to '+temp(values[values.length-1],settings.temperature)+', median '+temp(median,settings.temperature)}>
+      <line x1="10" x2={W-10} y1={AXIS} y2={AXIS} className="spread-axis"/>
+      {lo<0&&hi>0&&<line x1={x(0)} x2={x(0)} y1={TOP} y2={AXIS+4} className="spread-zero"/>}
+      <line x1={x(median)} x2={x(median)} y1={AXIS-2} y2={AXIS+6} className="spread-median"/>
+      {dots.map((d,i)=><circle key={i} cx={d.cx} cy={d.cy} r={r} style={{fill:'rgb('+tempColor(d.v).map(Math.round).join(',')+')'}}/>)}
+      <text x="10" y={H-2}>{temp(lo,settings.temperature)}</text>
+      {lo<0&&hi>0&&x(0)>40&&x(0)<W-40&&<text x={x(0)} y={H-2} textAnchor="middle">{settings.temperature==='F'?'32°':'0°'}</text>}
+      <text x={W-10} y={H-2} textAnchor="end">{temp(hi,settings.temperature)}</text>
     </svg>
     <p className="muted-line">Median <strong>{temp(median,settings.temperature)}</strong>{belowZero>0&&<> · {belowZero} of {values.length} stations below {settings.temperature==='F'?'32°F':'0°C'}</>}</p>
   </div>;
