@@ -15,7 +15,7 @@ export type Layer='live'|'temperature'|'precipitation'|'wind';
 export interface MapOptions { values:boolean; labels:boolean; animate:boolean; }
 export const defaultMapOptions:MapOptions={values:true,labels:true,animate:true};
 type Props={
-  country?:Country;observations?:ObservationSet;sea?:Sea;forecast?:Forecast;settings:Settings;selected:Place;onSelect:(place:Place)=>void;
+  country?:Country;observations?:ObservationSet;sea?:Sea;forecast?:Forecast;settings:Settings;selected:Place;onSelect:(place:Place)=>void;onAdvice:()=>void;
   layer:Layer;onLayer:(layer:Layer)=>void;now?:number;options:MapOptions;setOptions:(options:MapOptions)=>void;
   saved:boolean;toggleSave:()=>void;status:ReactNode;notice?:ReactNode;
 };
@@ -212,7 +212,7 @@ function Timeline({cells,index,onIndex,playing,setPlaying,settings,mode,motion}:
 }
 
 /* ---------- Compact place card (Windy-style) ---------- */
-function PlaceCard({place,forecast,layer,time,live,settings,saved,toggleSave}:{place:Place;forecast?:Forecast;layer:Layer;time?:number;live?:{station:Station;obs:Observation;distance:number};settings:Settings;saved:boolean;toggleSave:()=>void}){
+function PlaceCard({place,forecast,layer,time,live,settings,saved,toggleSave,onAdvice}:{place:Place;forecast?:Forecast;layer:Layer;time?:number;live?:{station:Station;obs:Observation;distance:number};settings:Settings;saved:boolean;toggleSave:()=>void;onAdvice:()=>void}){
   const hour=forecast&&time?forecast.hours.find(h=>h.time===time):undefined;
   const day=forecast&&time?forecast.days.find(d=>date(d.time,{day:'numeric',month:'numeric'})===date(time,{day:'numeric',month:'numeric'})):undefined;
   const condition=hour?weather(hour.code):undefined;
@@ -242,6 +242,7 @@ function PlaceCard({place,forecast,layer,time,live,settings,saved,toggleSave}:{p
     </svg>}
     <div className="pc-foot">
       {day&&<span>{t('High {a} · Low {b}',{a:temp(day.max,settings.temperature),b:temp(day.min,settings.temperature)})}</span>}
+      <button className="pc-advice" onClick={onAdvice}><Icon name="spark" size={15}/>{t('Recommendations')}</button>
       <a href="#forecast" className="text-button">{t('Full forecast')}</a>
     </div>
   </aside>;
@@ -270,7 +271,7 @@ function OptionsMenu({options,setOptions,systemReduced}:{options:MapOptions;setO
 }
 
 /* ---------- The map explorer ---------- */
-export function WeatherMap({country,observations,sea,forecast,settings,selected,onSelect,layer,onLayer,now,options,setOptions,saved,toggleSave,status,notice}:Props){
+export function WeatherMap({country,observations,sea,forecast,settings,selected,onSelect,onAdvice,layer,onLayer,now,options,setOptions,saved,toggleSave,status,notice}:Props){
   const systemMotion=usePrefersMotion();
   const motion=systemMotion&&options.animate;
   const [time,setTime]=useState<number|null>(null);
@@ -381,7 +382,7 @@ export function WeatherMap({country,observations,sea,forecast,settings,selected,
       {seaNow&&<a className="sea-badge" href="#sea" aria-label={t('Baltic Sea off Klaipėda: water {w}, waves {h}. Open the Baltic coast section',{w:seaNow.water,h:seaNow.wave})}>
         <Icon name="wave" size={14}/><span><strong>{seaNow.water}</strong> {t('water')}</span><span><strong>{seaNow.wave}</strong> {t('waves')}</span>
       </a>}
-      <PlaceCard place={selected} forecast={forecast} layer={layer} time={current} live={liveForSelected} settings={settings} saved={saved} toggleSave={toggleSave}/>
+      <PlaceCard place={selected} forecast={forecast} layer={layer} time={current} live={liveForSelected} settings={settings} saved={saved} toggleSave={toggleSave} onAdvice={onAdvice}/>
       <Legend layer={layer} settings={settings}/>
       <p className="map-hint" aria-hidden="true">{t('Tap anywhere for a point forecast')}</p>
     </div>
