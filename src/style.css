@@ -465,3 +465,5 @@ footer { flex-wrap:wrap; align-items:baseline; }
 .map-shell .terrain { overflow:visible; }
 .geo-labels .sea-label { fill:#7fb3cf; letter-spacing:.32em; }
 .map-viewport { overflow:hidden; }
+.spread svg { overflow:hidden; }
+.spread-median { stroke:var(--ink); stroke-width:2; stroke-linecap:round; }
