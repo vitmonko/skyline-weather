@@ -4,7 +4,7 @@ import {useCallback,useEffect,useMemo,useRef,useState,type CSSProperties} from '
 import {createRoot} from 'react-dom/client';
 import {MotionConfig,motion} from 'framer-motion';
 import {fetchAir,fetchCountry,fetchNowcast,fetchPlace} from './api/forecast';
-import {cities,type Place} from './api/places';
+import {cities,inLithuania,placeZone,type Place} from './api/places';
 import {sampleClimate,sampleCountry,sampleEnsemble,sampleObservations,sampleSea,sampleNowcast} from './api/sample';
 import {fetchMarine} from './api/marine';
 import {agreement,fetchEnsemble} from './api/ensemble';
@@ -27,7 +27,7 @@ import {Details,DailyList,HourlyStrip} from './components/ForecastPanels';
 import {Icon} from './components/Icon';
 import {SearchSheet,SettingsSheet} from './components/SearchSheet';
 import {WeatherMap,defaultMapOptions,type Layer,type MapOptions} from './components/WeatherMap';
-import {ago,staleAfterMinutes} from './format';
+import {ago,setZone,staleAfterMinutes,zone} from './format';
 import {useForecast} from './hooks/useForecast';
 import {useSettings,useStored} from './hooks/useSettings';
 import {atmospheres,getAtmosphere,isDark} from './theme/atmospheres';
@@ -43,8 +43,9 @@ function placeFromUrl(params:URLSearchParams):Place|null{
   if(!id)return null;
   const mapped=cities.find(city=>city.id===id);
   if(mapped)return mapped;
-  const name=params.get('name'),lat=Number(params.get('lat')),lon=Number(params.get('lon'));
-  return name&&Number.isFinite(lat)&&Number.isFinite(lon)&&lat>53&&lat<57&&lon>20&&lon<27.5?{id,name,lat,lon}:null;
+  const name=params.get('name'),lat=Number(params.get('lat')),lon=Number(params.get('lon')),tz=params.get('tz');
+  if(!name||!Number.isFinite(lat)||!Number.isFinite(lon)||Math.abs(lat)>90||Math.abs(lon)>180)return null;
+  return {id,name,lat,lon,...(tz&&!inLithuania({lat,lon})?{tz,country:params.get('country')??undefined}:{})};
 }
 const initialParams=new URLSearchParams(location.search);
 const urlPlace=placeFromUrl(initialParams);
@@ -66,6 +67,9 @@ function App(){
   const rawSelected=urlOverride??storedSelected;
   // Tapped points keep their distance/bearing so their name follows the language.
   const selected=useMemo(()=>rawSelected.rel?{...rawSelected,name:pointName(rawSelected.rel)}:rawSelected,[rawSelected,lang]);
+  // Every time on the page is in the selected place's own time zone (Lithuania for Lithuanian places).
+  setZone(placeZone(selected));
+  const covered=inLithuania(selected);
   const choose=useCallback((place:Place)=>{setUrlOverride(null);setSelected(place);},[setSelected]);
   const [adviceOpen,setAdviceOpen]=useState(false);
   const [airport,setAirport]=useState<Airport|null>(null);
@@ -102,7 +106,7 @@ function App(){
   const forecast=isMapped?country?.[selected.id]:local.cache?.data;
   const ensemble=demo?(forecast?sampleEnsemble(forecast):undefined):ensembleState.cache?.data;
   const nowSeconds=demo?(forecast?.current.time??0):Math.floor(minutes/1000);
-  const county=useMemo(()=>countyAt(selected.lat,selected.lon),[selected]);
+  const county=useMemo(()=>covered?countyAt(selected.lat,selected.lon):undefined,[selected,covered]);
   // Coastal (Klaipėda county) places also show the Baltic Sea and Curonian Lagoon warnings.
   const placeWarnings=useMemo(()=>{
     const at=nowSeconds||Math.floor(minutes/1000), set=warningState.cache?.data;
@@ -144,10 +148,10 @@ function App(){
   },[retry]);
   useEffect(()=>{
     const params=new URLSearchParams(location.search);
-    for(const key of ['city','name','lat','lon','layer','lang','at'])params.delete(key);
+    for(const key of ['city','name','lat','lon','tz','country','layer','lang','at'])params.delete(key);
     if(lang!==(settings.lang??'en'))params.set('lang',lang);
     if(selected.id!==cities[0].id||urlPlace)params.set('city',selected.id);
-    if(!cities.some(city=>city.id===selected.id)){params.set('name',selected.name);params.set('lat',String(selected.lat));params.set('lon',String(selected.lon));}
+    if(!cities.some(city=>city.id===selected.id)){params.set('name',selected.name);params.set('lat',String(selected.lat));params.set('lon',String(selected.lon));if(selected.tz){params.set('tz',selected.tz);if(selected.country)params.set('country',selected.country);}}
     if(layer!=='temperature')params.set('layer',layer);
     if(mapTime!==null)params.set('at',String(mapTime));
     const query=params.toString();
@@ -191,8 +195,8 @@ function App(){
           <h2 className="section-heading">{t('Forecast for {name}',{name:selected.name})}</h2>
           {saved.length>0&&<div className="saved-strip" aria-label={t('Saved locations')}>{saved.map(place=><button key={place.id} aria-pressed={selected.id===place.id} onClick={()=>choose(place)}>{place.name}</button>)}</div>}
         </div>
-        <SectionNav/>
-        <Today place={selected} forecast={forecast} nowcast={demo?sampleNowcast(nowSeconds,demo):nowcastState.cache?.data} warnings={placeWarnings} county={county} warningsReady={Boolean(warningState.cache)} warningsAt={warningState.cache?.data.fetched} settings={settings} now={nowSeconds||Math.floor(minutes/1000)} onAdvice={()=>setAdviceOpen(true)} saved={savedSelected} toggleSave={toggleSave} stale={stale} observations={observations}/>
+        <SectionNav hide={selected.lat<0?['seasons']:[]}/>
+        <Today place={selected} forecast={forecast} nowcast={demo?sampleNowcast(nowSeconds,demo):nowcastState.cache?.data} warnings={placeWarnings} county={county} covered={covered} warningsReady={Boolean(warningState.cache)} warningsAt={warningState.cache?.data.fetched} settings={settings} now={nowSeconds||Math.floor(minutes/1000)} onAdvice={()=>setAdviceOpen(true)} saved={savedSelected} toggleSave={toggleSave} stale={stale} observations={observations}/>
         <section className="page-section" id="plan" aria-labelledby="plan-heading">
           <h3 className="section-label" id="plan-heading">{t('Plan')}</h3>
           <BestTime forecast={forecast} now={nowSeconds||Math.floor(minutes/1000)} settings={settings}/>
@@ -215,10 +219,10 @@ function App(){
             <ClimatePanel climate={climate.id===selected.id?climate.data:undefined} phase={climate.phase} forecast={forecast} settings={settings}/>
           </div>
         </section>
-        <section className="page-section" id="seasons" aria-labelledby="seasons-heading">
+        {selected.lat>=0&&<section className="page-section" id="seasons" aria-labelledby="seasons-heading">
           <h3 className="section-label" id="seasons-heading">{t('Seasons')}</h3>
           <Seasons place={selected} now={nowSeconds||Math.floor(minutes/1000)} todayLength={forecast?.days[0]?.daylight} settings={settings}/>
-        </section>
+        </section>}
         <section className="page-section" id="sea" aria-labelledby="sea-heading">
           <h3 className="section-label" id="sea-heading">{t('Baltic coast')}</h3>
           <SeaPanel sea={sea} phase={demo?'ready':marineState.phase} settings={settings} now={nowSeconds} coastWind={coastWind}/>
@@ -229,7 +233,7 @@ function App(){
         </section>
         <footer>
           <span>{t('Forecasts:')} <a href="https://open-meteo.com/">Open-Meteo</a> {t('(best match; ECMWF, DWD ICON, NOAA GFS and MET Norway for comparison)')} · {t('Observations:')} <a href="https://www.meteo.lt/">LHMT</a>, CC BY-SA 4.0 · {t('Marine:')} Open-Meteo Marine · {t('Climate:')} {t('ERA5 via Open-Meteo')}</span>
-          <span>{t('Times in Europe/Vilnius')}</span>
+          <span>{t('Times in {zone}',{zone:zone.replace(/_/g,' ')})}</span>
           <span className="credit">{t('Designed & developed by')} <strong>Opus Meum</strong></span>
         </footer>
       </main>

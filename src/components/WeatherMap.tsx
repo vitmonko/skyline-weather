@@ -1,5 +1,5 @@
 import {useCallback,useEffect,useMemo,useRef,useState,type ReactNode} from 'react';
-import {cities,outlineParts,project,unproject,type Place} from '../api/places';
+import {cities,inLithuania,outlineParts,project,unproject,type Place} from '../api/places';
 import {lakes,neighbours} from '../api/geo';
 import {nextHours,snowWater,waterTotal,weather,type Country,type Day,type Forecast,type Hour} from '../api/forecast';
 import {stationName,type ObservationSet,type Observation,type Station} from '../api/observations';
@@ -291,7 +291,7 @@ function decisionText(forecast:Forecast,now:number,settings:Settings){
 }
 
 /* ---------- Compact place card (Windy-style) ---------- */
-function PlaceCard({place,forecast,layer,time,live,road,settings,saved,toggleSave,onAdvice,now}:{place:Place;forecast?:Forecast;layer:Layer;time?:number;live?:{station:Station;obs:Observation;distance:number};road?:ReturnType<typeof nearestRoad>;settings:Settings;saved:boolean;toggleSave:()=>void;onAdvice:()=>void;now:number}){
+function PlaceCard({place,forecast,layer,time,live,road,settings,saved,toggleSave,onAdvice,now,covered}:{covered:boolean;place:Place;forecast?:Forecast;layer:Layer;time?:number;live?:{station:Station;obs:Observation;distance:number};road?:ReturnType<typeof nearestRoad>;settings:Settings;saved:boolean;toggleSave:()=>void;onAdvice:()=>void;now:number}){
   const line=forecast?decisionText(forecast,now,settings):null;
   const hour=forecast&&time?forecast.hours.find(h=>h.time===time):undefined;
   const day=forecast&&time?forecast.days.find(d=>date(d.time,{day:'numeric',month:'numeric'})===date(time,{day:'numeric',month:'numeric'})):undefined;
@@ -300,7 +300,8 @@ function PlaceCard({place,forecast,layer,time,live,road,settings,saved,toggleSav
   const lo=Math.min(...series.map(h=>h.temp)),hi=Math.max(...series.map(h=>h.temp));
   const pts=series.map((h,i)=>[i*(220/Math.max(1,series.length-1)),36-(h.temp-lo)/((hi-lo)||1)*28]);
   let big='—',caption='';
-  if(layer==='live'){big=live?.obs.temp!=null?temp(live.obs.temp,settings.temperature):'—';caption=live?t('Observed at {s} · {n} km',{s:stationName(live.station),n:Math.round(live.distance)}):t('No station data');}
+  if(!covered&&observedLayer(layer)){big='—';caption=t('Live data covers Lithuania only');}
+  else if(layer==='live'){big=live?.obs.temp!=null?temp(live.obs.temp,settings.temperature):'—';caption=live?t('Observed at {s} · {n} km',{s:stationName(live.station),n:Math.round(live.distance)}):t('No station data');}
   else if(layer==='roads'){const r=road?.station;big=r?.surface!=null?temp(r.surface,settings.temperature):'—';caption=r?t('{cond} · {name}, {n} km',{cond:t(roadLabel(r.cat)),name:r.name,n:Math.round(road!.distance)})+(r.friction!=null?' · '+t(gripLabel(r.friction)):''):t('No road station within 35 km');}
   else if(layer==='radar'){big=t('Radar');caption=time?t('Precipitation observed at {time}',{time:clock(time,settings.clock)}):t('Radar unavailable');}
   else if(hour){
@@ -310,7 +311,7 @@ function PlaceCard({place,forecast,layer,time,live,road,settings,saved,toggleSav
   }
   return <aside className="place-card" aria-label={t('Forecast: {name}',{name:place.name})}>
     <div className="pc-head">
-      <div><h2>{place.name}</h2><p>{t(place.region??'Lithuania')} · {time?capital(date(time,{weekday:'short'}))+' '+clock(time,settings.clock):'—'}</p></div>
+      <div><h2>{place.name}</h2><p>{place.tz?place.region??place.country:t(place.region??'Lithuania')} · {time?capital(date(time,{weekday:'short'}))+' '+clock(time,settings.clock):'—'}</p></div>
       <button className="icon-button favorite" aria-label={saved?t('Remove saved location'):t('Save location')} aria-pressed={saved} onClick={toggleSave}><Icon name="star" size={17} filled={saved}/></button>
     </div>
     <div className="pc-main">
@@ -422,8 +423,9 @@ export function WeatherMap({country,observations,sea,forecast,settings,selected,
     for(const r of readings){const p=unproject(r.x,r.y);const d=km(city,p);if(d<bestD){best=r;bestD=d;}}
     return best;
   };
+  const covered=inLithuania(selected);
   const liveForSelected=useMemo(()=>{
-    if(!observations)return undefined;
+    if(!observations||!covered)return undefined;
     let best:{station:Station;obs:Observation;distance:number}|undefined;
     for(const s of observations.stations){const o=s.obs.find(x=>x.t===current);if(!o||o.temp===null)continue;const d=km(selected,s);if(!best||d<best.distance)best={station:s,obs:o,distance:d};}
     return best;
@@ -492,7 +494,7 @@ export function WeatherMap({country,observations,sea,forecast,settings,selected,
             <g className="geo-labels"><text x="458" y="58">{t('LATVIA')}</text><text x="658" y="435">{t('BELARUS')}</text><text x="207" y="544">{t('POLAND')}</text><text x="44" y="372" transform="rotate(-90 44 372)" className="sea-label">{t('BALTIC SEA')}</text><text x="117" y="494">{t('KALININGRAD')}</text></g>
             {(options.roads!==false||layer==='roads')&&<g className="road-shields">{roadShields.map(r=><g key={r.ref+r.x} transform={`translate(${r.x} ${r.y})`}><rect x={-r.ref.length*3.6-4} y="-7" width={r.ref.length*7.2+8} height="14" rx="3"/><text textAnchor="middle" y="3.6">{r.ref}</text></g>)}</g>}
             <g className="compass" transform="translate(760 560)"><text textAnchor="middle" y="-19">{t('N')}</text><path d="m0-10 7 19-7-4-7 4Z" fill="none" stroke="currentColor"/><path d="m0-10 0 15-7 4Z" fill="currentColor"/></g>
-            {!isCity&&<g className="map-pin" transform={`translate(${sx} ${sy})`}><path d="M0 0C-7-10-11-15-11-21a11 11 0 0 1 22 0c0 6-4 11-11 21Z"/><circle cy="-21" r="4"/></g>}
+            {!isCity&&covered&&<g className="map-pin" transform={`translate(${sx} ${sy})`}><path d="M0 0C-7-10-11-15-11-21a11 11 0 0 1 22 0c0 6-4 11-11 21Z"/><circle cy="-21" r="4"/></g>}
           </svg>
           {cities.map(city=>{
             const [x,y]=project(city.lon,city.lat);
@@ -513,13 +515,14 @@ export function WeatherMap({country,observations,sea,forecast,settings,selected,
         </div>
       </div>
       {isPhone&&timeline}
+      {!covered&&<a className="outside-note" href="#forecast">{t('{name} is outside the map. Its forecast is below',{name:selected.name})} ↓</a>}
       {activeWarnings.length>0&&(()=>{const top=activeWarnings[0];const kind=warningKinds[top.type];return <a className={'warn-badge level-'+top.level} href="#today" aria-label={activeWarnings.length===1?t('1 weather warning in force or coming in the next 24 hours. Show details'):t('{n} weather warnings in force or coming in the next 24 hours. Show details',{n:activeWarnings.length})}>
         <Icon name={kind?.icon??'spark'} size={14}/><span><strong>{t(levelName[top.level])}</strong> · {t(kind?.label??'Warning')}</span>{activeWarnings.length>1&&<span className="warn-more">+{activeWarnings.length-1}</span>}
       </a>;})()}
       {seaNow&&<a className="sea-badge" href="#sea" aria-label={t('Baltic Sea off Klaipėda: water {w}, waves {h}. Open the Baltic coast section',{w:seaNow.water,h:seaNow.wave})}>
         <Icon name="wave" size={14}/><span><strong>{seaNow.water}</strong> {t('water')}</span><span><strong>{seaNow.wave}</strong> {t('waves')}</span>
       </a>}
-      <PlaceCard now={nowSec} place={selected} forecast={forecast} layer={layer} time={current} live={liveForSelected} road={roadForSelected} settings={settings} saved={saved} toggleSave={toggleSave} onAdvice={onAdvice}/>
+      <PlaceCard covered={covered} now={nowSec} place={selected} forecast={forecast} layer={layer} time={current} live={liveForSelected} road={roadForSelected} settings={settings} saved={saved} toggleSave={toggleSave} onAdvice={onAdvice}/>
       {isPhone?<details className="legend-chip" open={legendOpen} onToggle={event=>setLegendOpen((event.currentTarget as HTMLDetailsElement).open)}>
         <summary>{t('Legend')}</summary>{legend}
       </details>:legend}

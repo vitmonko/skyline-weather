@@ -1,4 +1,4 @@
-import {cities, type Place} from './places';
+import {cities,placeZone,type Place} from './places';
 import {capital as cap,t} from '../i18n';
 
 export type Condition = 'clear' | 'cloud' | 'fog' | 'rain' | 'snow' | 'storm';
@@ -34,10 +34,10 @@ function decode(raw:RawForecast):Forecast {
     days:d.time.map((time,i)=>({time,min:d.temperature_2m_min[i],max:d.temperature_2m_max[i],pop:d.precipitation_probability_max[i],code:d.weather_code[i],sunrise:d.sunrise[i],sunset:d.sunset[i],uv:d.uv_index_max[i],sunshine:d.sunshine_duration?.[i],daylight:d.daylight_duration?.[i],precipSum:d.precipitation_sum?.[i],gustMax:d.wind_gusts_10m_max?.[i]}))
   };
 }
-async function request(places:Place[],signal:AbortSignal):Promise<Forecast[]> {
+async function request(places:Place[],signal:AbortSignal,tz='Europe/Vilnius'):Promise<Forecast[]> {
   const params=new URLSearchParams({
     latitude:places.map(p=>p.lat).join(','),longitude:places.map(p=>p.lon).join(','),
-    timezone:'Europe/Vilnius',timeformat:'unixtime',forecast_days:'10',
+    timezone:tz,timeformat:'unixtime',forecast_days:'10',
     current:'temperature_2m,apparent_temperature,weather_code,is_day,wind_speed_10m,wind_direction_10m,relative_humidity_2m,pressure_msl',
     hourly:'temperature_2m,rain,showers,snowfall,precipitation_probability,weather_code,visibility,wind_gusts_10m,wind_speed_10m,wind_direction_10m,dew_point_2m,cloud_cover,snow_depth,pressure_msl',
     daily:'temperature_2m_min,temperature_2m_max,precipitation_probability_max,weather_code,sunrise,sunset,uv_index_max,sunshine_duration,daylight_duration,precipitation_sum,wind_gusts_10m_max'
@@ -54,7 +54,8 @@ export async function fetchCountry(signal:AbortSignal):Promise<Country>{
   return Object.fromEntries(cities.map((city,i)=>[city.id,forecasts[i]]));
 }
 export async function fetchPlace(place:Place,signal:AbortSignal):Promise<Forecast>{
-  return (await request([place],signal))[0];
+  // Days (today, sunrise, highs and lows) follow the place's own calendar.
+  return (await request([place],signal,placeZone(place)))[0];
 }
 export async function fetchAir(place:Place,signal:AbortSignal):Promise<number|null>{
   const query=new URLSearchParams({latitude:String(place.lat),longitude:String(place.lon),current:'european_aqi'});
@@ -101,7 +102,7 @@ export function outlook(hours:Hour[],clockLabel:(unix:number)=>string,span=12,cu
 /** 15-minute precipitation for the next 2 hours (Open-Meteo minutely_15). `rain` is liquid mm, `snow` cm per 15 min. */
 export interface NowcastStep { time:number; precip:number; snow:number; code:number; }
 export async function fetchNowcast(place:Place,signal:AbortSignal):Promise<NowcastStep[]>{
-  const params=new URLSearchParams({latitude:String(place.lat),longitude:String(place.lon),timezone:'Europe/Vilnius',timeformat:'unixtime',
+  const params=new URLSearchParams({latitude:String(place.lat),longitude:String(place.lon),timezone:placeZone(place),timeformat:'unixtime',
     minutely_15:'precipitation,snowfall,weather_code',forecast_minutely_15:'12',past_minutely_15:'1'});
   const response=await fetch('https://api.open-meteo.com/v1/forecast?'+params,{signal});
   if(!response.ok)throw new Error('Nowcast request failed');

@@ -7,6 +7,8 @@ import {feelsLike} from './advice';
 import type {ObservationSet} from './observations';
 import {latest,nearestStation} from './observations';
 import type {Place} from './places';
+import {date} from '../format';
+const dayKey=(u:number)=>date(u,{year:'numeric',month:'numeric',day:'numeric'});
 
 export type Activity='walk'|'run'|'bike'|'drive';
 export const activities:Activity[]=['walk','run','bike','drive'];
@@ -17,8 +19,9 @@ const isSnow=(h:Hour)=>snowWater(h.snow)>=h.rain&&h.snow>=0.02;
 const freezing=(h:Hour)=>[56,57,66,67].includes(h.code);
 const foggy=(h:Hour)=>h.code===45||h.code===48;
 function dark(forecast:Forecast,time:number){
-  const key=new Date(time*1000).toDateString();
-  const day=forecast.days.find(d=>new Date(d.time*1000).toDateString()===key);
+  // Calendar days in the display zone, which is the place's own.
+  const key=dayKey(time);
+  const day=forecast.days.find(d=>dayKey(d.time)===key);
   return day?time+1800<day.sunrise||time+1800>day.sunset:false;
 }
 

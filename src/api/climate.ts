@@ -1,4 +1,4 @@
-import type {Place} from './places';
+import {placeZone,type Place} from './places';
 import {load,save} from '../hooks/useSettings';
 
 /** 30 complete years of ERA5 reanalysis, the baseline for "normal" and records. */
@@ -16,7 +16,7 @@ export async function fetchClimate(place:Place,signal:AbortSignal):Promise<Clima
   const params=new URLSearchParams({
     latitude:String(place.lat),longitude:String(place.lon),
     start_date:climatePeriod.start+'-01-01',end_date:climatePeriod.end+'-12-31',
-    daily:'temperature_2m_max,temperature_2m_min,precipitation_sum',timezone:'Europe/Vilnius',
+    daily:'temperature_2m_max,temperature_2m_min,precipitation_sum',timezone:placeZone(place),
   });
   const response=await fetch('https://archive-api.open-meteo.com/v1/archive?'+params,{signal});
   if(!response.ok)throw new Error('Climate data unavailable');
