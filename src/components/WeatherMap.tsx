@@ -4,7 +4,11 @@ import {lakes,neighbours} from '../api/geo';
 import {nextHours,snowWater,waterTotal,weather,type Country,type Day,type Forecast,type Hour} from '../api/forecast';
 import {stationName,type ObservationSet,type Observation,type Station} from '../api/observations';
 import {hourAt,type Sea} from '../api/marine';
-import {amount,clock,compass,date,speed,STALE_FEED,temp} from '../format';
+import {amount,compass,speed,STALE_FEED,temp,clock as clockIn,date as dateIn,HOME_ZONE} from '../format';
+/** This file shows Lithuanian data (map, airports): its times are always Lithuanian time. */
+const clock=(unix:number,setting:'12'|'24')=>clockIn(unix,setting,HOME_ZONE);
+const date=(unix:number,options:Intl.DateTimeFormatOptions)=>dateIn(unix,options,HOME_ZONE);
+
 import type {Settings} from '../hooks/useSettings';
 import {Icon} from './Icon';
 import {airports,type Airport} from '../api/airports';
@@ -287,7 +291,8 @@ function decisionText(forecast:Forecast,now:number,settings:Settings){
   const at=(u:number)=>clock(u,settings.clock);
   const day=(u:number)=>date(u,{day:'numeric'})===date(now,{day:'numeric'})?'':t('tomorrow')+' ';
   const sky=t(d.sky.key,d.sky.vars?.time!==undefined?{time:at(d.sky.vars.time as number)}:undefined);
-  return d.best?sky+' · '+t('best time out {when}',{when:day(d.best.from)+at(d.best.from)+'–'+at(d.best.to)}):sky;
+  if(d.fromNow)return sky+' · '+t('good to go now, until {time}',{time:at(d.fromNow.to)});
+  return d.best?sky+' · '+t('best time out {when}',{when:day(d.best.from)+at(d.best.from)+'–'+at(d.best.to)}):sky+' · '+t('no good two-hour window');
 }
 
 /* ---------- Compact place card (Windy-style) ---------- */
@@ -515,7 +520,6 @@ export function WeatherMap({country,observations,sea,forecast,settings,selected,
         </div>
       </div>
       {isPhone&&timeline}
-      {!covered&&<a className="outside-note" href="#forecast">{t('{name} is outside the map. Its forecast is below',{name:selected.name})} ↓</a>}
       {activeWarnings.length>0&&(()=>{const top=activeWarnings[0];const kind=warningKinds[top.type];return <a className={'warn-badge level-'+top.level} href="#today" aria-label={activeWarnings.length===1?t('1 weather warning in force or coming in the next 24 hours. Show details'):t('{n} weather warnings in force or coming in the next 24 hours. Show details',{n:activeWarnings.length})}>
         <Icon name={kind?.icon??'spark'} size={14}/><span><strong>{t(levelName[top.level])}</strong> · {t(kind?.label??'Warning')}</span>{activeWarnings.length>1&&<span className="warn-more">+{activeWarnings.length-1}</span>}
       </a>;})()}

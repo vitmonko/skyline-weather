@@ -1029,3 +1029,14 @@ footer { flex-wrap:wrap; align-items:baseline; }
 .outside-note:hover { background:rgba(24,52,64,.95); }
 .outside-note:focus-visible { outline:2px solid #9ee3d6; outline-offset:2px; }
 @media(max-width:760px){ .outside-note { bottom:auto; top:52px; font-size:12px; } }
+
+/* Release C: forecast first for a city outside Lithuania; the Lithuania map follows as an overview. */
+.page-flow { display:flex; flex-direction:column; }
+.page-flow.forecast-first>.map-block { order:2; margin-top:28px; }
+.page-flow.forecast-first>.dashboard { order:1; }
+.overview-heading { display:block; margin-bottom:12px; font-size:clamp(20px,2vw,24px); font-weight:650; letter-spacing:-.03em; color:var(--ink); }
+.bt-now { display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:6px; font-weight:650; color:var(--ink); }
+.best-time .adv-chip.poor { color:#9b2f1f; }
+.today-decision { display:block; width:fit-content; margin-top:10px; padding:8px 12px; border-radius:10px; background:var(--soft); border:1px solid var(--hair); color:var(--ink); font-size:14px; font-weight:650; text-decoration:none; }
+.today-decision:hover { border-color:color-mix(in srgb,var(--ink) 35%,transparent); }
+.today-decision:focus-visible { outline:2px solid currentColor; outline-offset:2px; }

@@ -63,14 +63,14 @@ export function ModelsPanel({agreement,phase,forecast,settings}:{agreement:Agree
     <div className="section-title"><Icon name="gauge" size={19}/><h3 id="models-title">{t('Model agreement')}</h3><span>{t('Next 24 h')}</span></div>
     {!agreement?<PanelState phase={phase} what="Model comparisons"/>:<>
       <div className={'confidence '+agreement.confidence.toLowerCase()}>
-        <strong>{t(agreement.confidence+' confidence')}</strong>
-        <span>{t('{n} models differ by {d} on average.',{n:agreement.summaries.length,d:tempDelta(agreement.spread,settings).replace(/^[+−±]/,'')})} {agreement.wetModels===0?t('None expect precipitation (≥ 0.5 mm).'):agreement.wetModels===agreement.summaries.length?t('All expect precipitation (≥ 0.5 mm).'):t('{k} of {n} expect precipitation (≥ 0.5 mm).',{k:agreement.wetModels,n:agreement.summaries.length})}</span>
+        <strong>{t('Temperature agreement: {level}',{level:t(agreement.confidence+'|agreement')})}</strong>
+        <span>{t('Temperature: models within {d} on average.',{d:tempDelta(agreement.spread,settings).replace(/^[+−±]/,'')})} {agreement.rainModels?t('Rain: {k} of {n} reporting models expect at least 0.5 mm.',{k:agreement.wetModels,n:agreement.rainModels}):t('Rain: no model reported complete precipitation.')}</span>
       </div>
       <div className="table-scroll"><table className="data-table">
         <caption className="sr-only">{t('Next 24 hours by forecast model')}</caption>
         <thead><tr><th scope="col">{t('Model')}</th><th scope="col">{t('Low|col')}</th><th scope="col">{t('High|col')}</th><th scope="col">{t('Precip.')}</th></tr></thead>
         <tbody>
-          {agreement.summaries.map(s=><tr key={s.id}><th scope="row">{s.label}<small>{t(s.provider)}</small></th><td>{temp(s.low,settings.temperature)}</td><td>{temp(s.high,settings.temperature)}</td><td>{amount(s.precip,'mm')}</td></tr>)}
+          {agreement.summaries.map(s=><tr key={s.id}><th scope="row">{s.label}<small>{t(s.provider)}</small></th><td>{temp(s.low,settings.temperature)}</td><td>{temp(s.high,settings.temperature)}</td><td>{s.precip===null?'—':amount(s.precip,'mm')}</td></tr>)}
           {ours.length>0&&<tr className="ours"><th scope="row">{t('Skyline forecast')}<small>{t('Open-Meteo best match')}</small></th><td>{temp(Math.min(...ours.map(h=>h.temp)),settings.temperature)}</td><td>{temp(Math.max(...ours.map(h=>h.temp)),settings.temperature)}</td><td>{amount(ourPrecip,'mm')}</td></tr>}
         </tbody>
       </table></div>

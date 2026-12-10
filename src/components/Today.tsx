@@ -7,7 +7,7 @@ import {capital,genitive,lang,t} from '../i18n';
 import {Icon} from './Icon';
 import {Glyph} from './AdvicePopup';
 import {useState} from 'react';
-import {changes} from '../api/plan';
+import {changes,decision} from '../api/plan';
 import {HOME_ZONE,STALE_FEED,zone,zoneOffset} from '../format';
 import {StationStrip} from './InsightPanels';
 import {latest,nearestStation,stationName,type ObservationSet} from '../api/observations';
@@ -59,6 +59,11 @@ export function Today({place,forecast,nowcast,warnings,county,warningsReady,sett
   const warningsStale=warningsAt!==undefined&&now-warningsAt>STALE_FEED;
   const trend=forecast?changes(forecast,observations,place):[];
   const trendText=trend.map(n=>t(n.key,{...n.vars,...(n.vars?.day!==undefined?{day:capital(date(n.vars.day as number,{weekday:'long'}))}:{}),...(n.vars?.temp!==undefined?{temp:temp(n.vars.temp as number,settings.temperature)}:{})}));
+  // Outside Lithuania the map card shows Vilnius, so the city's one-line answer leads here instead.
+  const d=!covered&&forecast?decision(forecast,now):null;
+  const decisionLine=d?(()=>{const at=(u:number)=>clock(u,settings.clock);const sky=t(d.sky.key,d.sky.vars?.time!==undefined?{time:at(d.sky.vars.time as number)}:undefined);
+    if(d.fromNow)return sky+' · '+t('good to go now, until {time}',{time:at(d.fromNow.to)});
+    return d.best?sky+' · '+t('best time out {when}',{when:(date(d.best.from,{day:'numeric'})===date(now,{day:'numeric'})?'':t('tomorrow')+' ')+at(d.best.from)+'–'+at(d.best.to)}):sky+' · '+t('no good two-hour window');})():null;
   const [shared,setShared]=useState('');
   async function share(){
     const url=location.href;
@@ -78,6 +83,7 @@ export function Today({place,forecast,nowcast,warnings,county,warningsReady,sett
           <span className="share-note" role="status">{shared}</span>
         </div>
       </div>
+      {decisionLine&&<a className="today-decision" href="#plan">{decisionLine} <span aria-hidden="true">→</span></a>}
       {trendText.length>0&&<p className="today-trend">{trendText.join(' · ')}</p>}
       {forecast&&cond&&current?<>
         <div className="today-now">

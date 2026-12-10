@@ -27,14 +27,18 @@ export async function fetchEnsemble(place:Place,signal:AbortSignal):Promise<Ense
   return {models:series};
 }
 
-export interface ModelSummary { id:ModelId; label:string; provider:string; high:number; low:number; precip:number; }
+/** `precip` is null when the model's precipitation is incomplete for the window, so it is not counted. */
+export interface ModelSummary { id:ModelId; label:string; provider:string; high:number; low:number; precip:number|null; }
 export interface Agreement {
   /** Per hour: min/median/max across models, for the spread band. */
   band:{time:number;min:number;median:number;max:number}[];
   /** Mean of (max − min) over the window, °C. */
   spread:number;
+  /** Temperature agreement only; rain is summarised separately below. */
   confidence:'High'|'Medium'|'Low';
   wetModels:number;
+  /** Models with complete precipitation for the window. */
+  rainModels:number;
   summaries:ModelSummary[];
 }
 const median=(values:number[])=>{const s=[...values].sort((a,b)=>a-b),m=s.length>>1;return s.length%2?s[m]:(s[m-1]+s[m])/2;};
@@ -42,9 +46,12 @@ const median=(values:number[])=>{const s=[...values].sort((a,b)=>a-b),m=s.length
 /** Summarise the next `span` hours from `now` (unix seconds). */
 export function agreement(ensemble:Ensemble,now:number,span=24):Agreement|null{
   const start=Math.floor(now/3600)*3600;
-  const windows=ensemble.models.map(m=>({id:m.id,hours:m.hours.filter(h=>h.time>=start).slice(0,span)})).filter(m=>m.hours.length>=Math.min(12,span));
-  if(windows.length<2)return null;
-  const times=windows[0].hours.map(h=>h.time);
+  const raw=ensemble.models.map(m=>({id:m.id,hours:m.hours.filter(h=>h.time>=start).slice(0,span)})).filter(m=>m.hours.length>=Math.min(12,span));
+  // Compare every model over exactly the same hours.
+  const common=raw.length?raw[0].hours.map(h=>h.time).filter(time=>raw.every(m=>m.hours.some(h=>h.time===time))):[];
+  const windows=raw.map(m=>({id:m.id,hours:m.hours.filter(h=>common.includes(h.time))}));
+  if(windows.length<2||common.length<Math.min(12,span))return null;
+  const times=common;
   const band=times.map(time=>{
     const values=windows.map(m=>m.hours.find(h=>h.time===time)?.temp).filter((v):v is number=>Number.isFinite(v));
     return {time,min:Math.min(...values),median:median(values),max:Math.max(...values)};
@@ -52,7 +59,7 @@ export function agreement(ensemble:Ensemble,now:number,span=24):Agreement|null{
   const spread=band.reduce((sum,b)=>sum+(b.max-b.min),0)/band.length;
   const summaries=windows.map(m=>{
     const meta=models.find(x=>x.id===m.id)!;
-    return {id:m.id,label:meta.label,provider:meta.provider,high:Math.max(...m.hours.map(h=>h.temp)),low:Math.min(...m.hours.map(h=>h.temp)),precip:m.hours.reduce((s,h)=>s+(Number.isFinite(h.precip)?h.precip:0),0)};
+    return {id:m.id,label:meta.label,provider:meta.provider,high:Math.max(...m.hours.map(h=>h.temp)),low:Math.min(...m.hours.map(h=>h.temp)),precip:m.hours.every(h=>Number.isFinite(h.precip))?m.hours.reduce((s,h)=>s+h.precip,0):null};
   });
-  return {band,spread,confidence:spread<=1.5?'High':spread<=3?'Medium':'Low',wetModels:summaries.filter(s=>s.precip>=0.5).length,summaries};
+  return {band,spread,confidence:spread<=1.5?'High':spread<=3?'Medium':'Low',wetModels:summaries.filter(s=>s.precip!==null&&s.precip>=0.5).length,rainModels:summaries.filter(s=>s.precip!==null).length,summaries};
 }
