@@ -13,6 +13,8 @@ import {nextHours} from './api/forecast';
 import {setLang,t,type Lang} from './i18n';
 import {pointName} from './components/WeatherMap';
 import {Seasons} from './components/Seasons';
+import {AirportPopup} from './components/AirportPopup';
+import {fetchMetars,type Airport} from './api/airports';
 import {AdvicePopup} from './components/AdvicePopup';
 import {hourAt} from './api/marine';
 import {Details,DailyList,Hero,HourlyStrip} from './components/ForecastPanels';
@@ -58,6 +60,7 @@ function App(){
   const selected=useMemo(()=>rawSelected.rel?{...rawSelected,name:pointName(rawSelected.rel)}:rawSelected,[rawSelected,lang]);
   const choose=useCallback((place:Place)=>{setUrlOverride(null);setSelected(place);},[setSelected]);
   const [adviceOpen,setAdviceOpen]=useState(false);
+  const [airport,setAirport]=useState<Airport|null>(null);
   // Choosing a place on the map opens its recommendations.
   const pick=useCallback((place:Place)=>{choose(place);setAdviceOpen(true);},[choose]);
   const [layer,setLayer]=useState<Layer>(urlLayer??(demo==='rain'?'precipitation':'temperature'));
@@ -80,6 +83,7 @@ function App(){
   const ensembleState=useForecast('models-v1-'+selected.id,demo?null:ensembleRequest,refresh);
   const observationState=useForecast('lhmt-v1',demo?null:fetchObservations,refresh);
   const marineState=useForecast('marine-v1',demo?null:fetchMarine,refresh);
+  const metarState=useForecast('metar-v1',fetchMetars,refresh);
   const [climate,setClimate]=useState<{id:string;data?:Climate;phase:'loading'|'ready'|'error'}>({id:'',phase:'loading'});
   const forecast=isMapped?country?.[selected.id]:local.cache?.data;
   const ensemble=demo?(forecast?sampleEnsemble(forecast):undefined):ensembleState.cache?.data;
@@ -155,7 +159,7 @@ function App(){
         <div className="top-actions"><button className="search-trigger" onClick={()=>setSheet('search')}><Icon name="search" size={19}/><span>{t('Find a city')}</span></button><div className="lang-switch" role="group" aria-label={t('Language')}>{(['en','lt'] as const).map(code=><button key={code} lang={code} aria-pressed={lang===code} aria-label={code==='en'?'English':'Lietuvių'} onClick={()=>setLanguage(code)}>{code.toUpperCase()}</button>)}</div><button className="icon-button settings-trigger" aria-label={t('Settings')} onClick={()=>setSheet('settings')}><Icon name="settings" size={21}/></button></div>
       </header>
       <motion.div initial={{opacity:0}} animate={{opacity:1}} transition={{duration:.3}}>
-        <WeatherMap country={country} observations={observations} sea={sea} forecast={forecast} settings={settings} selected={selected} onSelect={pick} onAdvice={()=>setAdviceOpen(true)} layer={layer} onLayer={setLayer} now={now}
+        <WeatherMap country={country} observations={observations} sea={sea} forecast={forecast} settings={settings} selected={selected} onSelect={pick} onAdvice={()=>setAdviceOpen(true)} onAirport={setAirport} layer={layer} onLayer={setLayer} now={now}
           options={mapOptions} setOptions={setMapOptions} saved={savedSelected} toggleSave={toggleSave}
           status={<div className="status" role="status"><span className={'status-dot '+(!online||countryError||placeError||stale?'warning':'')}/><span className="status-text">{status}</span><button className="icon-button refresh map-icon-button" aria-label={t('Refresh forecast')} onClick={retry} disabled={Boolean(demo)}><Icon name="refresh" size={17}/></button></div>}
           notice={!demo&&(!online||countryError||placeError||stale)?<div className="notice" role="status"><span>{stale?t('This forecast was last updated {age} and may be out of date.',{age:ago(age)})+' ':''}{!online?t('You’re offline.')+' ':''}{(countryError||!online)&&country?t('Showing the last saved map forecast.')+' ':''}{(countryError||!online)&&!country?t('The Lithuania forecast is unavailable.')+' ':''}{placeError?(forecast?t('Showing the last saved forecast: {name}.',{name:selected.name}):t('Forecast unavailable: {name}.',{name:selected.name})):''}</span><button onClick={retry}>{t('Retry')}</button></div>:undefined}/>
@@ -203,6 +207,7 @@ function App(){
           <span className="credit">{t('Designed & developed by')} <strong>Opus Meum</strong></span>
         </footer>
       </main>
+      {airport&&<AirportPopup airport={airport} settings={settings} metars={metarState.cache?.data} now={Math.floor(minutes/1000)} close={()=>setAirport(null)}/>}
       {adviceOpen&&<AdvicePopup place={selected} forecast={forecast} now={nowSeconds||Math.floor(minutes/1000)} settings={settings} sea={seaWater} close={()=>setAdviceOpen(false)}/>}
       {sheet==='search'&&<SearchSheet saved={saved} setSaved={setSaved} onSelect={choose} close={()=>setSheet(null)}/>}
       {sheet==='settings'&&<SettingsSheet settings={settings} setSettings={setSettings} close={()=>setSheet(null)}/>}

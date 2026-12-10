@@ -7,15 +7,17 @@ import {hourAt,type Sea} from '../api/marine';
 import {amount,clock,compass,date,speed,temp} from '../format';
 import type {Settings} from '../hooks/useSettings';
 import {Icon} from './Icon';
+import {airports,type Airport} from '../api/airports';
+import {PlaneIcon} from './AirportPopup';
 import {capital,count,genitive,t,windFrom} from '../i18n';
 import {FieldRenderer,rainStops,tempColor,tempStops,windStops,type FieldLayer,type FieldSample} from './fieldRenderer';
 
 /** `live` is the observed (LHMT stations) layer; the others are forecast layers. */
 export type Layer='live'|'temperature'|'precipitation'|'wind';
-export interface MapOptions { values:boolean; labels:boolean; animate:boolean; }
-export const defaultMapOptions:MapOptions={values:true,labels:true,animate:true};
+export interface MapOptions { values:boolean; labels:boolean; animate:boolean; airports?:boolean; }
+export const defaultMapOptions:MapOptions={values:true,labels:true,animate:true,airports:true};
 type Props={
-  country?:Country;observations?:ObservationSet;sea?:Sea;forecast?:Forecast;settings:Settings;selected:Place;onSelect:(place:Place)=>void;onAdvice:()=>void;
+  country?:Country;observations?:ObservationSet;sea?:Sea;forecast?:Forecast;settings:Settings;selected:Place;onSelect:(place:Place)=>void;onAdvice:()=>void;onAirport:(airport:Airport)=>void;
   layer:Layer;onLayer:(layer:Layer)=>void;now?:number;options:MapOptions;setOptions:(options:MapOptions)=>void;
   saved:boolean;toggleSave:()=>void;status:ReactNode;notice?:ReactNode;
 };
@@ -258,12 +260,13 @@ function OptionsMenu({options,setOptions,systemReduced}:{options:MapOptions;setO
     document.addEventListener('pointerdown',close);document.addEventListener('keydown',close);
     return ()=>{document.removeEventListener('pointerdown',close);document.removeEventListener('keydown',close);};
   },[open]);
-  const row=(key:keyof MapOptions,label:string,note?:string,disabled=false)=><label className="option-row"><input type="checkbox" checked={options[key]&&!disabled} disabled={disabled} onChange={event=>setOptions({...options,[key]:event.target.checked})}/><span>{t(label)}{note&&<small>{t(note)}</small>}</span></label>;
+  const row=(key:keyof MapOptions,label:string,note?:string,disabled=false)=><label className="option-row"><input type="checkbox" checked={options[key]!==false&&!disabled} disabled={disabled} onChange={event=>setOptions({...options,[key]:event.target.checked})}/><span>{t(label)}{note&&<small>{t(note)}</small>}</span></label>;
   return <div className="options" ref={root}>
     <button className="icon-button map-icon-button" aria-label={t('Map options')} aria-expanded={open} onClick={()=>setOpen(!open)}><Icon name="settings" size={18}/></button>
     {open&&<div className="options-panel" role="group" aria-label={t('Map options')}>
       {row('values','Values on the map','City readings beside each marker')}
       {row('labels','Contour labels','Values on isotherms and wind lines')}
+      {row('airports','Airports','Flights and airport weather')}
       {row('animate','Animation','Moving rain, snow and wind; smooth hour changes',systemReduced)}
       {systemReduced&&<p className="option-note">{t('Animation is off because your device asks for reduced motion.')}</p>}
     </div>}
@@ -271,7 +274,7 @@ function OptionsMenu({options,setOptions,systemReduced}:{options:MapOptions;setO
 }
 
 /* ---------- The map explorer ---------- */
-export function WeatherMap({country,observations,sea,forecast,settings,selected,onSelect,onAdvice,layer,onLayer,now,options,setOptions,saved,toggleSave,status,notice}:Props){
+export function WeatherMap({country,observations,sea,forecast,settings,selected,onSelect,onAdvice,onAirport,layer,onLayer,now,options,setOptions,saved,toggleSave,status,notice}:Props){
   const systemMotion=usePrefersMotion();
   const motion=systemMotion&&options.animate;
   const [time,setTime]=useState<number|null>(null);
@@ -375,6 +378,14 @@ export function WeatherMap({country,observations,sea,forecast,settings,selected,
             const text=readingText(reading,layer,settings);
             return <button key={city.id} className={'map-city '+(selected.id===city.id?'selected ':'')+(city.id==='klaipeda'?'coastal ':'')+(city.id==='birzai'||city.id==='rokiskis'?'minor':'')} aria-pressed={selected.id===city.id} aria-label={[city.name,text].filter(Boolean).join(', ')} style={{left:x/MW*100+'%',top:y/MH*100+'%'}} onClick={()=>onSelect(city)}>
               <span className="city-dot"/><span className="city-info"><span>{city.name}</span>{options.values&&text&&<strong>{layer==='wind'&&reading?.dir!=null&&<i className="wind-arrow" style={{rotate:reading.dir+180+'deg'}}>↑</i>}{text}</strong>}</span>
+            </button>;
+          })}
+          {options.airports!==false&&airports.map(airport=>{
+            const [x,y]=project(airport.lon,airport.lat);
+            // Badges near a city marker are pulled aside (offsets in CSS), with a leader line to the true location.
+            return <button key={airport.id} className={'map-airport ap-'+airport.id} style={{left:x/MW*100+'%',top:y/MH*100+'%'}} aria-label={t('{name} ({code}): flights and weather',{name:t(airport.name),code:airport.iata})} title={t(airport.name)} onClick={event=>{event.stopPropagation();onAirport(airport);}}>
+              {airport.id!=='plq'&&<><span className="ap-leader"/><span className="ap-anchor"/></>}
+              <span className="ap-pin"><span className="airport-badge"><PlaneIcon size={14}/></span><span className="airport-code">{airport.iata}</span></span>
             </button>;
           })}
         </div>
