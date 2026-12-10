@@ -76,7 +76,7 @@ export const lt:Record<string,string>={
   'Next 24 hours by forecast model':'Artimiausios 24 valandos pagal prognozės modelį','Model':'Modelis','Low|col':'Min.','High|col':'Maks.','Precip.':'Krit.',
   'European Centre (ECMWF)':'Europos centras (ECMWF)','Deutscher Wetterdienst (DWD)':'Vokietijos orų tarnyba (DWD)','NOAA, United States':'NOAA, JAV','MET Norway':'Norvegijos meteorologijos institutas',
   'Skyline forecast':'Skyline prognozė','Open-Meteo best match':'Open-Meteo geriausias atitikimas',
-  'Precipitation is liquid equivalent. The shaded band in the hourly chart shows the same model range.':'Krituliai – vandens atitikmeniu. Valandinės prognozės užtamsinta juosta rodo tą patį modelių intervalą.',
+  'Precipitation is liquid equivalent.':'Krituliai – vandens atitikmeniu.',
   'Climate context':'Klimato kontekstas','near normal':'artima normai','{d} above normal':'{d} virš normos','{d} below normal':'{d} žemiau normos',
   'Today’s high':'Šiandien maks.','Today’s low':'Šiandien min.','Normal {v}':'Norma {v}','Record high':'Rekordinė maks.','Record low':'Rekordinė min.','in {y}':'{y} m.',
   'Next {n} days:':'Artimiausios {n} d.:','{w} on average.':'Vidutiniškai {w}.',
@@ -310,5 +310,8 @@ export const lt:Record<string,string>={
   'A roads (motorways and main national roads)':'Magistraliniai A keliai',
   'Now|section':'Dabar','Hours':'Valandos','Days':'Dienos','Coast':'Pajūris','Details':'Detalės','Page sections':'Puslapio skyriai','Map':'Žemėlapis',
   'Measured {time} · {station}, {n} km':'Išmatuota {time} · {station}, {n} km','forecast {temp}':'prognozė {temp}',
+  '{date}, in {y}':'{date}, {y} m.',
+  'Time':'Laikas','Sky':'Dangus','Feels like':'Juntama','Rain · snow':'Lietus · sniegas','Chance':'Tikimybė','Gusts':'Gūsiai',
+  'Rain in mm, snow in cm per hour.':'Lietus mm, sniegas cm per valandą.','Gusts of {v} or more are highlighted.':'Paryškinti {v} ir stipresni gūsiai.',
   '1 weather warning in force or coming in the next 24 hours. Show details':'Galioja arba per 24 val. įsigalios orų įspėjimas. Rodyti išsamiau',
 };

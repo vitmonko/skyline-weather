@@ -30,37 +30,29 @@ function Stat({label,value,note}:{label:string;value:string;note?:string}){
   return <div className="mini-stat"><span className="eyebrow">{label}</span><strong>{value}</strong>{note&&<small>{note}</small>}</div>;
 }
 
-export function ObservedPanel({set,phase,place,forecast,settings,now}:{set?:ObservationSet;phase:Phase;place:Place;forecast?:Forecast;settings:Settings;now:number}){
+/** The nearest LHMT station's latest report, shown under Today: where it was measured and the details behind the number. */
+export function StationStrip({set,place,settings,now}:{set?:ObservationSet;place:Place;settings:Settings;now:number}){
   const nearest=set?nearestStation(set,place):null;
   const reading=nearest?latest(nearest.station):null;
-  const forecastHour=reading&&forecast?forecast.hours.find(h=>h.time===reading.t):undefined;
-  const obs=nearest?.station.obs??[];
+  if(!set||!nearest||!reading||reading.temp===null)return null;
+  const obs=nearest.station.obs;
   const temps=obs.map(o=>o.temp).filter((v):v is number=>v!==null);
   const gusts=obs.map(o=>o.gust).filter((v):v is number=>v!==null);
   const precip=obs.reduce((sum,o)=>sum+(o.precip??0),0);
-  const pressureThen=reading?obs.find(o=>o.t===reading.t-3*3600)?.pressure:undefined;
-  const age=reading?Math.max(0,Math.floor((now-reading.t)/60)):0;
-  return <section className="panel forecast-panel insight-panel" aria-labelledby="observed-title">
-    <div className="section-title"><Icon name="pin" size={19}/><h3 id="observed-title">{t('Observed now')}</h3><span>{t('LHMT stations')}</span></div>
-    {!set||!nearest||!reading||reading.temp===null?<PanelState phase={set&&!nearest?'error':phase} what="Station observations"/>:<>
-      <p className="source-line"><strong>{stationName(nearest.station)}</strong> · {cities.some(c=>c.id===place.id)?t('{n} km from {place}',{n:Math.round(nearest.distance),place:genitive(place.name)}):t('{n} km away',{n:Math.round(nearest.distance)})} · {clock(reading.t,settings.clock)}{age>=150&&<span className="stale-tag"> · {ago(age)}</span>}</p>
-      <div className="observed-main">
-        <span className="observed-temp">{temp(reading.temp,settings.temperature)}</span>
-        <div>
-          <p className="observed-cond">{conditionLabel(reading.cond)||t('Latest reading')}</p>
-          {forecastHour&&<p className="muted-line">{Math.abs(reading.temp-forecastHour.temp)<0.5?t('Forecast for {time} was {f}; observed matches it',{time:clock(reading.t,settings.clock),f:temp(forecastHour.temp,settings.temperature)}):t(reading.temp>forecastHour.temp?'Forecast for {time} was {f}; observed {d} warmer':'Forecast for {time} was {f}; observed {d} colder',{time:clock(reading.t,settings.clock),f:temp(forecastHour.temp,settings.temperature),d:tempDelta(Math.abs(reading.temp-forecastHour.temp),settings).replace('+','')})}</p>}
-        </div>
-      </div>
-      <div className="mini-grid">
-        <Stat label={t('Last 24 h range')} value={temps.length?temp(Math.min(...temps),settings.temperature)+' / '+temp(Math.max(...temps),settings.temperature):'—'}/>
-        <Stat label={t('24 h precipitation')} value={amount(precip,'mm')}/>
-        <Stat label={t('Wind · gust')} value={reading.wind!==null?speed(reading.wind*3.6,settings.wind):'—'} note={gusts.length?t('24 h max gust {v}',{v:speed(Math.max(...gusts)*3.6,settings.wind)}):undefined}/>
-        <Stat label={t('Snow depth')} value={reading.snow!==null?amount(reading.snow,'cm'):t('Not measured')}/>
-        <Stat label={t('Humidity')} value={reading.rh!==null?round(reading.rh)+'%':'—'}/>
-        <Stat label={t('Pressure · 3 h')} value={reading.pressure!==null?amount(reading.pressure,'hPa'):'—'} note={reading.pressure!==null&&pressureThen!=null?(Math.abs(reading.pressure-pressureThen)<0.5?t('Steady'):t(reading.pressure>pressureThen?'Rising {v}':'Falling {v}',{v:amount(Math.abs(reading.pressure-pressureThen),'hPa')})):undefined}/>
-      </div>
-      <p className="attribution">{t('Data:')} <a href="https://www.meteo.lt/">{t('Lithuanian Hydrometeorological Service')}</a> (LHMT), <a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a>. {t('Snapshot {age}.',{age:ago(Math.max(0,Math.floor((now-set.fetched)/60)))})}</p>
-    </>}
+  const pressureThen=obs.find(o=>o.t===reading.t-3*3600)?.pressure;
+  const age=Math.max(0,Math.floor((now-reading.t)/60));
+  return <section className="today-station" aria-labelledby="station-title">
+    <h4 id="station-title" className="eyebrow"><Icon name="pin" size={14}/> {t('Observed now')}</h4>
+    <p className="source-line"><strong>{stationName(nearest.station)}</strong> · {cities.some(c=>c.id===place.id)?t('{n} km from {place}',{n:Math.round(nearest.distance),place:genitive(place.name)}):t('{n} km away',{n:Math.round(nearest.distance)})} · {clock(reading.t,settings.clock)}{age>=150&&<span className="stale-tag"> · {ago(age)}</span>}</p>
+    <div className="mini-grid">
+      <Stat label={t('Last 24 h range')} value={temps.length?temp(Math.min(...temps),settings.temperature)+' / '+temp(Math.max(...temps),settings.temperature):'—'}/>
+      <Stat label={t('24 h precipitation')} value={amount(precip,'mm')}/>
+      <Stat label={t('Wind · gust')} value={reading.wind!==null?speed(reading.wind*3.6,settings.wind):'—'} note={gusts.length?t('24 h max gust {v}',{v:speed(Math.max(...gusts)*3.6,settings.wind)}):undefined}/>
+      <Stat label={t('Snow depth')} value={reading.snow!==null?amount(reading.snow,'cm'):t('Not measured')}/>
+      <Stat label={t('Humidity')} value={reading.rh!==null?round(reading.rh)+'%':'—'}/>
+      <Stat label={t('Pressure · 3 h')} value={reading.pressure!==null?amount(reading.pressure,'hPa'):'—'} note={reading.pressure!==null&&pressureThen!=null?(Math.abs(reading.pressure-pressureThen)<0.5?t('Steady'):t(reading.pressure>pressureThen?'Rising {v}':'Falling {v}',{v:amount(Math.abs(reading.pressure-pressureThen),'hPa')})):undefined}/>
+    </div>
+    <p className="attribution">{t('Data:')} <a href="https://www.meteo.lt/">{t('Lithuanian Hydrometeorological Service')}</a> (LHMT), <a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a>. {t('Snapshot {age}.',{age:ago(Math.max(0,Math.floor((now-set.fetched)/60)))})}</p>
   </section>;
 }
 
@@ -82,7 +74,7 @@ export function ModelsPanel({agreement,phase,forecast,settings}:{agreement:Agree
           {ours.length>0&&<tr className="ours"><th scope="row">{t('Skyline forecast')}<small>{t('Open-Meteo best match')}</small></th><td>{temp(Math.min(...ours.map(h=>h.temp)),settings.temperature)}</td><td>{temp(Math.max(...ours.map(h=>h.temp)),settings.temperature)}</td><td>{amount(ourPrecip,'mm')}</td></tr>}
         </tbody>
       </table></div>
-      <p className="attribution">{t('Precipitation is liquid equivalent. The shaded band in the hourly chart shows the same model range.')}</p>
+      <p className="attribution">{t('Precipitation is liquid equivalent.')}</p>
     </>}
   </section>;
 }
@@ -107,8 +99,8 @@ export function ClimatePanel({climate,phase,forecast,settings}:{climate?:Climate
     <div className="mini-grid">
       <Stat label={t('Today’s high')} value={temp(today.max,settings.temperature)} note={t('Normal {v}',{v:temp(normal.max,settings.temperature)})+' · '+word(highDiff)}/>
       <Stat label={t('Today’s low')} value={temp(today.min,settings.temperature)} note={t('Normal {v}',{v:temp(normal.min,settings.temperature)})+' · '+word(lowDiff)}/>
-      <Stat label={t('Record high')+' · '+date(today.time,{day:'numeric',month:'short'})} value={temp(normal.recordMax,settings.temperature)} note={t('in {y}',{y:normal.recordMaxYear})}/>
-      <Stat label={t('Record low')+' · '+date(today.time,{day:'numeric',month:'short'})} value={temp(normal.recordMin,settings.temperature)} note={t('in {y}',{y:normal.recordMinYear})}/>
+      <Stat label={t('Record high')} value={temp(normal.recordMax,settings.temperature)} note={t('{date}, in {y}',{date:date(today.time,{day:'numeric',month:'short'}),y:normal.recordMaxYear})}/>
+      <Stat label={t('Record low')} value={temp(normal.recordMin,settings.temperature)} note={t('{date}, in {y}',{date:date(today.time,{day:'numeric',month:'short'}),y:normal.recordMinYear})}/>
     </div>
     <div className="anomaly">
       <p className="muted-line"><strong>{t('Next {n} days:',{n:anomalies.length})}</strong> {t('{w} on average.',{w:word(mean)})} {t('Precipitation {f} forecast vs {n} normal; a typical {month} brings {m}.',{f:amount(tenDayPrecip,'mm'),n:amount(tenDayNormal,'mm'),month:date(today.time,{month:'long'}),m:amount(climate.monthPrecip[month-1],'mm')})}</p>

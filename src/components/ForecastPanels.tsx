@@ -24,24 +24,36 @@ export function Hero({forecast,place,settings,saved,toggleSave,now,stale}:{forec
     <div className="hero-summary"><div><span className="eyebrow">{t('High / Low')}</span><strong>{today?temp(today.max,settings.temperature)+' / '+temp(today.min,settings.temperature):'—'}</strong></div><div><span className="eyebrow">{t('Precipitation')}</span><strong><Icon name="drop" size={17}/>{today?percent(today.pop):'—'}</strong></div></div>
   </section>;
 }
-export function HourlyStrip({forecast,settings,now,band}:{forecast?:Forecast;settings:Settings;now?:number;band?:Agreement['band']}){
+/** Wind chill (Environment Canada / JAG-TI) where it applies, otherwise the air temperature. */
+const feelsLike=(t:number,wind?:number)=>wind!==undefined&&t<=10&&wind>4.8?13.12+.6215*t-11.37*wind**.16+.3965*t*wind**.16:t;
+const STRONG_GUST=50;
+/** 48 hours as a compact table: what the map timeline does not show, hour by hour. Rows are labelled; columns scroll. */
+export function HourlyStrip({forecast,settings,now}:{forecast?:Forecast;settings:Settings;now?:number;band?:Agreement['band']}){
   const hours=forecast?nextHours(forecast,48,now):[];
-  const spread=hours.map(hour=>band?.find(b=>b.time===hour.time));
-  const low=Math.min(...hours.map(hour=>hour.temp),...spread.flatMap(b=>b?[b.min]:[])),high=Math.max(...hours.map(hour=>hour.temp),...spread.flatMap(b=>b?[b.max]:[]));
-  const temps=hours.map(hour=>hour.temp),minIndex=temps.indexOf(Math.min(...temps)),maxIndex=temps.indexOf(Math.max(...temps));
-  const y=(value:number)=>64-(value-low)/(high-low||1)*40;
-  const points=hours.map((hour,i)=>[i*66+33,y(hour.temp)]);
-  const banded=spread.map((b,i)=>b?{x:i*66+33,top:y(b.max),bottom:y(b.min)}:null).filter((b):b is {x:number;top:number;bottom:number}=>b!==null);
-  const bandPath=banded.length>1?'M'+banded.map(b=>b.x+','+b.top).join(' L')+' L'+[...banded].reverse().map(b=>b.x+','+b.bottom).join(' L')+'Z':'';
-  const curve=points.map(([x,y],i)=>i===0?'M'+x+','+y:'C'+(x-33)+','+points[i-1][1]+' '+(x-33)+','+y+' '+x+','+y).join(' ');
+  const temps=hours.map(h=>h.temp),loI=temps.indexOf(Math.min(...temps)),hiI=temps.indexOf(Math.max(...temps));
+  const maxWet=Math.max(1,...hours.map(h=>h.rain+h.snow));
+  const unit=settings.wind;
+  const num=(v:number)=>speed(v,unit).replace(' '+unit,'');
+  const newDay=(i:number)=>i>0&&date(hours[i].time,{day:'numeric'})!==date(hours[i-1].time,{day:'numeric'});
+  const cls=(i:number,extra='')=>(newDay(i)?'day-start ':'')+extra;
+  const strong=hours.some(h=>(h.gust??0)>=STRONG_GUST);
   return <section className="panel forecast-panel" aria-labelledby="hourly-title">
-    <div className="section-title"><Icon name="clock" size={19}/><h3 id="hourly-title">{t('Hourly forecast')}</h3><span>{bandPath?<><i className="band-swatch" aria-hidden="true"/>{t('Model range')} · </>:null}{t('Next 48 hours')}</span></div>
-    {hours.length>0?<div className="hourly-scroll" tabIndex={0} aria-label={t('Scrollable hourly forecast')}>
-      <div className="hourly-content" style={{width:hours.length*66}}>
-        <svg className="hour-chart" width={hours.length*66} height="76" aria-hidden="true"><defs><linearGradient id="hour-fill" x2="0" y2="1"><stop stopColor="currentColor" stopOpacity=".22"/><stop offset="1" stopColor="currentColor" stopOpacity="0"/></linearGradient></defs>{bandPath&&<path d={bandPath} className="model-band"/>}<path d={curve+' V76 H33Z'} fill="url(#hour-fill)"/><path d={curve} fill="none" stroke="currentColor" strokeWidth="2"/>{points.map(([x,y],i)=>(i===0||i===minIndex||i===maxIndex)&&<circle key={x} cx={x} cy={y} r="3" fill="currentColor"/>)}</svg>
-        <div className="hour-list" role="list">{hours.map((hour,i)=><div className="hour-cell" role="listitem" key={hour.time}><span>{i===0?t('Now'):clock(hour.time,settings.clock)}</span><strong className={'hour-temp'+(i===minIndex?' low':i===maxIndex?' high':'')} aria-hidden="true">{temp(hour.temp,settings.temperature)}</strong><Icon name={weather(hour.code).kind==='clear'&&forecast&&isNight(forecast,hour.time)?'moon':weather(hour.code).kind} size={19}/><div className="bar-well"><span style={{height:percent(hour.pop)}}/></div><small className="hour-pop" aria-hidden="true">{hour.pop>=20?percent(hour.pop):'\u00a0'}</small><span className="sr-only">{temp(hour.temp,settings.temperature)}, {weather(hour.code).label}, {t('{p} chance of precipitation',{p:percent(hour.pop)})}</span></div>)}</div>
-      </div>
+    <div className="section-title"><Icon name="clock" size={19}/><h3 id="hourly-title">{t('Hourly forecast')}</h3><span>{t('Next 48 hours')}</span></div>
+    {hours.length>0?<div className="met-scroll" tabIndex={0} role="region" aria-label={t('Scrollable hourly forecast')}>
+      <table className="met">
+        <thead><tr><th scope="row">{t('Time')}</th>{hours.map((h,i)=><th scope="col" key={h.time} className={cls(i)}>{newDay(i)&&<b>{capital(date(h.time,{weekday:'short'}))}</b>}{i===0?t('Now'):clock(h.time,settings.clock)}</th>)}</tr></thead>
+        <tbody>
+          <tr className="met-icons"><th scope="row">{t('Sky')}</th>{hours.map((h,i)=>{const w=weather(h.code);return <td key={h.time} className={cls(i)} title={w.label}><Icon name={w.kind==='clear'&&forecast&&isNight(forecast,h.time)?'moon':w.kind} size={18}/><span className="sr-only">{w.label}</span></td>;})}</tr>
+          <tr className="met-temp"><th scope="row">{t('Temperature')}</th>{hours.map((h,i)=><td key={h.time} className={cls(i,i===loI?'low':i===hiI?'high':'')}>{temp(h.temp,settings.temperature)}</td>)}</tr>
+          <tr className="met-feels"><th scope="row">{t('Feels like')}</th>{hours.map((h,i)=><td key={h.time} className={cls(i)}>{temp(feelsLike(h.temp,h.wind),settings.temperature)}</td>)}</tr>
+          <tr className="met-wet"><th scope="row">{t('Rain · snow')}</th>{hours.map((h,i)=>{const wet=h.rain+h.snow;const snow=h.snow>=0.02&&h.snow*7>=h.rain;return <td key={h.time} className={cls(i,wet>=0.1?(snow?'snow':'rain'):'')}>{wet>=0.1&&<i style={{height:Math.max(3,wet/maxWet*14)+'px'}} aria-hidden="true"/>}<span>{wet>=0.1?(snow?amount(h.snow,'cm'):amount(h.rain,'mm')).replace(/\s?(mm|cm)$/,''):'–'}</span></td>;})}</tr>
+          <tr className="met-pop"><th scope="row">{t('Chance')}</th>{hours.map((h,i)=><td key={h.time} className={cls(i,h.pop>=50?'likely':'')}>{h.pop>=10?percent(h.pop):'–'}</td>)}</tr>
+          <tr className="met-wind"><th scope="row">{t('Wind')}, {unit}</th>{hours.map((h,i)=><td key={h.time} className={cls(i)}>{h.wind!==undefined?<>{h.windDir!==undefined&&<i className="met-arrow" style={{rotate:h.windDir+180+'deg'}} aria-hidden="true">↑</i>}{num(h.wind)}{h.windDir!==undefined&&<span className="sr-only"> {t('From {dir}',{dir:compass(h.windDir),from:windFrom(h.windDir)})}</span>}</>:'—'}</td>)}</tr>
+          <tr className="met-gust"><th scope="row">{t('Gusts')}, {unit}</th>{hours.map((h,i)=><td key={h.time} className={cls(i,(h.gust??0)>=STRONG_GUST?'strong':'')}>{h.gust!==undefined?num(h.gust):'—'}</td>)}</tr>
+        </tbody>
+      </table>
     </div>:<div className="skeleton skeleton-chart"/>}
+    {hours.length>0&&<p className="met-note">{t('Rain in mm, snow in cm per hour.')}{strong?' '+t('Gusts of {v} or more are highlighted.',{v:speed(STRONG_GUST,unit)}):''}</p>}
   </section>;
 }
 export function RangeBar({day,low,high,todayTemp}:{day:Day;low:number;high:number;todayTemp?:number}){

@@ -6,6 +6,7 @@ import type {Settings} from '../hooks/useSettings';
 import {capital,genitive,lang,t} from '../i18n';
 import {Icon} from './Icon';
 import {Glyph} from './AdvicePopup';
+import {StationStrip} from './InsightPanels';
 import {latest,nearestStation,stationName,type ObservationSet} from '../api/observations';
 
 const sameDay=(a:number,b:number)=>date(a,{weekday:'short',day:'numeric'})===date(b,{weekday:'short',day:'numeric'});
@@ -40,11 +41,14 @@ export function Today({place,forecast,nowcast,warnings,county,warningsReady,sett
   // A nearby, recent station reading is the truest "now"; the forecast value then sits beside it.
   const near=observations?nearestStation(observations,place):null;
   const reading=near&&near.distance<=15?latest(near.station):null;
-  const measured=reading&&reading.temp!==null&&now-reading.t<=90*60?{temp:reading.temp,t:reading.t,name:stationName(near!.station),km:Math.round(near!.distance)}:null;
+  const measured=reading&&reading.temp!==null&&now-reading.t<=90*60?{temp:reading.temp,feels:reading.feels,t:reading.t,name:stationName(near!.station),km:Math.round(near!.distance)}:null;
+  // The 2-hour line only speaks when it adds something to a dry 12-hour outlook.
+  const dry12=hours.slice(0,12).every(h=>h.code<51&&h.rain+h.snow<0.1);
   const tomorrow=forecast?.days[1];
   const cast=nowcast?nowcastText(nowcast,now,settings.clock):null;
   // When the 15-minute forecast sees rain or snow in the next 2 hours, it speaks for that window.
   const castWet=Boolean(cast&&cast.ahead.some(st=>st.precip>=0.05||st.snow>=0.02));
+  const showCast=!cast||castWet||!dry12;
   const maxBar=Math.max(0.5,...(cast?.ahead.map(s=>s.precip)??[0]));
   const text=(w:Warning)=>lang()==='lt'&&w.lt?w.lt:w.en;
   const area=county?countyName(county):undefined;
@@ -58,20 +62,20 @@ export function Today({place,forecast,nowcast,warnings,county,warningsReady,sett
         <div className="today-now">
           <Icon name={!current.day&&cond.kind==='clear'?'moon':cond.kind} size={46}/>
           <strong className="today-temp">{temp(measured?measured.temp:current.temp,settings.temperature)}</strong>
-          <div className="today-cond"><span>{cond.label}</span><small>{t('Feels like {temp}',{temp:temp(current.feels,settings.temperature)})}</small>
+          <div className="today-cond"><span>{cond.label}</span><small>{t('Feels like {temp}',{temp:temp(measured?.feels??current.feels,settings.temperature)})}</small>
             {measured&&<small className="today-measured">{t('Measured {time} · {station}, {n} km',{time:clock(measured.t,settings.clock),station:measured.name,n:measured.km})}{Math.round(measured.temp)!==Math.round(current.temp)&&' · '+t('forecast {temp}',{temp:temp(current.temp,settings.temperature)})}</small>}
             {forecast.days[0]&&<small>{t('High {a} · Low {b}',{a:temp(forecast.days[0].max,settings.temperature),b:temp(forecast.days[0].min,settings.temperature)})}</small>}</div>
         </div>
         {hours.length>0&&<p className="today-summary">{castWet?(hours.length>2?capital(t('later: {text}',{text:outlook(hours.slice(2),unix=>clock(unix,settings.clock),10).toLowerCase()})):''):outlook(hours,unix=>clock(unix,settings.clock),12,current.code)}</p>}
         {tomorrow&&<p className="today-next">{t('Tomorrow {min} to {max}, {cond}',{min:temp(tomorrow.min,settings.temperature),max:temp(tomorrow.max,settings.temperature),cond:weather(tomorrow.code).label.toLowerCase()})}</p>}
       </>:<div className="skeleton skeleton-line"/>}
-      <div className="today-cast" aria-live="polite">
+      {showCast&&<div className="today-cast" aria-live="polite">
         <p><Icon name="drop" size={15}/>{cast?cast.text:nowcast===undefined?t('Checking the next 2 hours…'):t('Short-term rain forecast unavailable')}</p>
         {cast&&cast.ahead.some(s=>s.precip>0)&&<div className="cast-bars" role="img" aria-label={t('Precipitation in 15-minute steps for the next 2 hours, up to {mm}',{mm:amount(Math.round(maxBar*10)/10,'mm')})}>
           {cast.ahead.map(s=><span key={s.time} className={s.precip<0.05&&s.snow<0.02?'dry':s.snow>=0.02?'snow':''} style={{height:s.precip<0.05&&s.snow<0.02?'2px':Math.max(8,Math.round(s.precip/maxBar*100))+'%'}}/>)}
           <i>{t('now')}</i><i>+1 {t('h')}</i><i>+2 {t('h')}</i>
         </div>}
-      </div>
+      </div>}
       <button className="pc-advice today-advice" onClick={onAdvice}><Icon name="spark" size={15}/>{t('Recommendations')}</button>
     </div>
     <div className="today-warnings">
@@ -89,5 +93,6 @@ export function Today({place,forecast,nowcast,warnings,county,warningsReady,sett
       :<p className="no-warnings muted">{t('Weather warnings unavailable')}</p>}
       <p className="warning-source">{t('Warnings: LHMT via')} <a href="https://meteoalarm.org/en/live/region/LT" target="_blank" rel="noreferrer">MeteoAlarm</a></p>
     </div>
+    <StationStrip set={observations} place={place} settings={settings} now={now}/>
   </section>;
 }
