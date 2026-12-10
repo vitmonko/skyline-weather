@@ -39,8 +39,13 @@ const glyphs:Record<string,string>={
   tree:'M12 3 6 11h3l-4 6h14l-4-6h3l-6-8Zm0 14v4',
   medal:'M8 3h3l1 5 1-5h3l-3 7M12 21a5 5 0 1 0 0-10 5 5 0 0 0 0 10Zm0-7v4',
   close:'M6 6l12 12M18 6 6 18',
+  takeoff:'M3 20h18M4.5 14.5l2.6 1.1a2 2 0 0 0 1.6 0L20 10.8a1.6 1.6 0 0 0-1.2-3L14.6 9 8.7 5.6 6.9 6.4l3.6 4.1-3.4 1.4-2.2-1.5-1.6.7 1.2 3.4Z',
+  landing:'M3 20h18M4 9.6l1.7-.5 2 2.3 3.6.9-1.9-5.4 1.9-.5 3.9 6.4 4.4 1.2a1.6 1.6 0 0 1-.8 3.1L6.2 14.1a2 2 0 0 1-1.3-1.1L4 9.6Z',
+  eye:'M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Zm10-3a3 3 0 1 0 0 6 3 3 0 0 0 0-6Z',
+  cloudbase:'M7 13a4.5 4.5 0 1 1 8.8-1.4A3.2 3.2 0 1 1 16.5 18H7a2.5 2.5 0 0 1 0-5ZM12 20v2m-4-2v2m8-2v2',
+  gauge:'M12 21a9 9 0 1 1 0-18 9 9 0 0 1 0 18Zm0-9 4-4M7 15h10',
 };
-function Glyph({name,size=18}:{name:string;size?:number}){
+export function Glyph({name,size=18}:{name:string;size?:number}){
   return <svg className="glyph" width={size} height={size} viewBox="0 0 24 24" aria-hidden="true"><path d={glyphs[name]??glyphs.check}/></svg>;
 }
 const levelText:Record<Level,string>={good:'Good|advice',fair:'Fair|advice',poor:'Poor|advice'};

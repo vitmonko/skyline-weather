@@ -3,7 +3,7 @@ name: Deploy Skyline to GitHub Pages
 on:
   push:
     branches: [main]
-  # Hourly rebuild publishes fresh LHMT station observations (api.meteo.lt blocks browser requests).
+  # Hourly rebuild publishes fresh LHMT station observations and airport METARs (both block browser requests).
   schedule:
     - cron: '23 * * * *'
   workflow_dispatch:
@@ -32,6 +32,11 @@ jobs:
         continue-on-error: true
         timeout-minutes: 4
         run: node scripts/fetch-lhmt.mjs
+      - name: Fetch airport METAR and TAF
+        # aviationweather.gov blocks browser requests; a failed fetch leaves the airport popup without METAR.
+        continue-on-error: true
+        timeout-minutes: 2
+        run: node scripts/fetch-metar.mjs
       - name: Type-check and build
         run: npm run build
       - name: Upload Pages artifact
