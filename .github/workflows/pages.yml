@@ -42,6 +42,11 @@ jobs:
         continue-on-error: true
         timeout-minutes: 2
         run: node scripts/fetch-warnings.mjs
+      - name: Fetch road weather stations
+        # eismoinfo.lt allows browsers, but 170 per-station requests are better made once an hour here.
+        continue-on-error: true
+        timeout-minutes: 4
+        run: node scripts/fetch-roads.mjs
       - name: Type-check and build
         run: npm run build
       - name: Upload Pages artifact

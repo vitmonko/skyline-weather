@@ -44,6 +44,8 @@ Skyline combines three independent sources, each labelled where it appears:
 | [NOAA Aviation Weather Center](https://aviationweather.gov/) METAR/TAF | **Airports**: observed wind, visibility, cloud base, QNH and flight category (EYVI, EYKA, EYPA) | `scripts/fetch-metar.mjs` in the Pages workflow, published as `data/metar.json` |
 | [MeteoAlarm](https://meteoalarm.org/) (warnings issued by LHMT) | **Today** and map: yellow/orange/red warnings per county and for the Baltic Sea, warning areas on the map, caps the recommendation levels | `scripts/fetch-warnings.mjs` in the Pages workflow, published as `data/warnings.json` |
 | [Open-Meteo](https://open-meteo.com/) 15-minute forecast | **Today**: rain or snow in the next 2 hours | Browser, for the selected place |
+| [RainViewer](https://www.rainviewer.com/) radar (free tier, personal/educational use, attribution shown in the legend) | **Live → Radar**: observed precipitation for the last hour in 10-minute steps, reprojected from map tiles (zoom 7) onto the map | Browser, when the layer is opened |
+| [eismoinfo.lt](https://eismoinfo.lt/) road weather stations (Lithuanian Transport Administration) | **Live → Roads**: surface condition and temperature, grip; nearby icy/snowy roads also feed the Driving recommendation | `scripts/fetch-roads.mjs` in the Pages workflow, published as `data/roads.json` |
 
 api.meteo.lt does not send CORS headers, so browsers cannot call it directly; the scheduled build is what makes the official observations usable on a static site. If that fetch fails, the deploy still goes ahead and the panel says observations are unavailable. The service worker loads `data/` network-first so the snapshot is never served stale while online.
 
