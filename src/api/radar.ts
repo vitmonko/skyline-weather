@@ -23,6 +23,21 @@ export const mosaicX=(lon:number)=>(tileX(lon)-radarTiles.x0)*256;
 export const mosaicY=(lat:number)=>(tileY(lat)-radarTiles.y0)*256;
 export const tileUrl=(set:RadarSet,frame:RadarFrame,x:number,y:number)=>`${set.host}${frame.path}/256/${RADAR_ZOOM}/${x}/${y}/2/1_1.png`;
 
+/**
+ * Universal Blue draws the weakest echoes (below ~15 dBZ: drizzle, ground clutter) in translucent beige,
+ * which reads as dirt on Skyline's dark map. Recolour them as a faint light blue so they sit in the rain scale.
+ */
+function soften(g:CanvasRenderingContext2D,w:number,h:number){
+  let image:ImageData;
+  try{image=g.getImageData(0,0,w,h);}catch{return;}
+  const d=image.data;
+  for(let i=0;i<d.length;i+=4){
+    const a=d[i+3];
+    if(a>0&&a<200&&d[i]-d[i+2]>12){d[i]=136;d[i+1]=221;d[i+2]=238;d[i+3]=Math.round(a*.6);}
+  }
+  g.putImageData(image,0,0);
+}
+
 const mosaics=new Map<string,Promise<HTMLCanvasElement>>();
 /** Loads one frame's tiles into a single canvas (cached). Failed tiles are left transparent. */
 export function loadMosaic(set:RadarSet,frame:RadarFrame):Promise<HTMLCanvasElement>{
@@ -32,12 +47,12 @@ export function loadMosaic(set:RadarSet,frame:RadarFrame):Promise<HTMLCanvasElem
   const g=canvas.getContext('2d')!;
   const jobs:Promise<void>[]=[];
   for(let x=x0;x<=x1;x++)for(let y=y0;y<=y1;y++)jobs.push(new Promise(resolve=>{
-    const img=new Image();img.decoding='async';
+    const img=new Image();img.decoding='async';img.crossOrigin='anonymous';
     img.onload=()=>{g.drawImage(img,(x-x0)*256,(y-y0)*256);resolve();};
     img.onerror=()=>resolve();
     img.src=tileUrl(set,frame,x,y);
   }));
-  const promise=Promise.all(jobs).then(()=>canvas);
+  const promise=Promise.all(jobs).then(()=>{soften(g,canvas.width,canvas.height);return canvas;});
   mosaics.set(frame.path,promise);
   if(mosaics.size>12)mosaics.delete(mosaics.keys().next().value!);
   return promise;
