@@ -13,15 +13,23 @@ npm run dev
 
 Open the URL Vite prints. For the installable version and offline testing, run `npm run build && npm run preview`. Open the preview while online, wait for the forecast to load, then disconnect and reload. The service worker caches the app shell and browser storage retains the most recent successful country and city forecasts. Service workers and device location require HTTPS or localhost.
 
+## Links and state
+
+The selected city and map layer are kept in the URL, so a view can be shared or bookmarked: `?city=kaunas&layer=precipitation`. Searched places add `name`, `lat` and `lon`. A link overrides the saved city for that visit only.
+
+## Data freshness
+
+The status line shows when the forecast was last fetched. After 3 hours without a successful refresh, the status turns amber, a notice explains that the data may be out of date, and current conditions are labelled "Last reported conditions" with their observation time. The map timeline and hourly strip always start at the real current hour, so an old cached forecast never shows a past hour as "Now".
+
 ## Design review
 
 Use `?demo=light`, `?demo=dark`, `?demo=rain`, or `?demo=night` on the local server. These options use deterministic sample forecasts and label them as sample data. Review each at 375px and 1440px.
 
-The project source passed syntax transpilation for all 13 TypeScript and TSX modules. Fixture checks covered forecast parsing, regional requests, rain and snow units, WMO conditions, Lithuanian time, settings conversions, search, optional air quality, and API errors. Dependency installation and browser rendering were unavailable in the build environment. The production build, live API and offline reload in a browser, screenshots, and Lighthouse scores remain unverified.
+Verified on 10 December 2026: `npm run build` (type-check and production build) passes. In headless Chromium at 375px and 1440px the demo scenes render without console errors, the page has no horizontal overflow on phones, the layer toggle fits the map panel, choosing a city from the map table updates the forecast and the URL, and a 5-hour-old cached forecast with the API unreachable shows the stale notice and starts the timeline at the current hour. Screen-reader passes, Lighthouse and field Core Web Vitals remain unverified.
 
 ## Trade-offs
 
-- The temperature shading is interpolated from 12 forecast points. Rain and snow circles show modeled accumulation at those points. This keeps the map light and works with cached forecasts.
+- The temperature shading is interpolated from 12 forecast points. Below the map, a one-line summary and an expandable table give the same readings as text, and every location in the table can be selected. Biržai and Rokiškis are labelled on wider screens; on phones they are reached through the table. Rain and snow circles show modeled accumulation at those points. This keeps the map light and works with cached forecasts.
 - The country outline is generalized for this national view. City buttons and surrounding labels provide orientation. The map uses no online tiles.
 - The timeline spans 24 hours, while the city forecast includes the next 36 hours and a 10-day outlook. Map snow is measured in cm and rain in mm. Forecast times are displayed in Lithuania time.
 - The free Open-Meteo endpoint is configured for non-commercial use. Check [Open-Meteo pricing](https://open-meteo.com/en/pricing) before commercial deployment.

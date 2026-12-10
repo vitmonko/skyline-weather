@@ -1,4 +1,4 @@
-const CACHE = 'skyline-shell-v1';
+const CACHE = 'skyline-shell-v2';
 const shell = ['./','./manifest.webmanifest','./icon.svg','./icon-192.png','./icon-512.png'];
 self.addEventListener('install', event => {
   event.waitUntil(caches.open(CACHE).then(async cache => {

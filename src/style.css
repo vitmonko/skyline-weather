@@ -158,3 +158,25 @@ footer { display:flex; justify-content:space-between; gap:14px; padding:25px 1px
 .timeline-track input::-moz-range-track { height:4px; background:#496673; border-radius:8px; }
 .timeline-track input::-webkit-slider-thumb { appearance:none; width:13px; height:13px; border:0; border-radius:50%; margin-top:-4px; background:#a7ded4; }
 .timeline-track input::-moz-range-thumb { width:13px; height:13px; border:0; border-radius:50%; background:#a7ded4; }
+
+/* Map text summary and data table: gives the map a readable, keyboard- and screen-reader-friendly equivalent. */
+.map-summary { padding:0 23px 15px; background:#172d39; font-size:13px; line-height:1.45; color:#d3e5e7; }
+.map-summary strong { color:#f1faf8; font-weight:650; }
+.map-summary details { margin-top:8px; }
+.map-summary summary { cursor:pointer; color:var(--accent); font-weight:600; font-size:12px; width:fit-content; padding:4px 0; }
+.map-table-scroll { overflow-x:auto; margin-top:6px; }
+.map-table { width:100%; border-collapse:collapse; font-size:12px; }
+.map-table th,.map-table td { padding:6px 8px; text-align:right; border-top:1px solid var(--hair); white-space:nowrap; }
+.map-table thead th { color:#a6c1ca; font-weight:600; font-size:10px; letter-spacing:.06em; text-transform:uppercase; border-top:0; }
+.map-table th:first-child { text-align:left; padding-left:0; }
+.map-table tbody th button { border:0; background:none; padding:4px 0; font-weight:600; text-align:left; color:#ecf6f5; text-decoration:underline; text-decoration-color:var(--hair); text-underline-offset:3px; }
+.map-table tr[aria-current="true"] th button { color:var(--accent); }
+.map-city.minor .city-info { font-size:clamp(8px,1.3cqw,12px); opacity:.9; }
+.hero-outlook { display:flex; align-items:center; gap:7px; margin-top:14px; font-size:14px; font-weight:600; }
+.hero-outlook svg { color:var(--accent); flex-shrink:0; }
+.tile-note { display:block; color:var(--muted); font-size:11px; margin-top:2px; }
+.text-button { border:0; background:none; padding:2px 0; color:var(--accent); font-weight:650; text-decoration:underline; text-underline-offset:3px; }
+@media(max-width:760px){ .map-summary{padding:0 12px 12px} .map-city.minor{display:none} .map-city.minor[aria-pressed="true"]{display:flex} }
+/* Keep visually-hidden labels inside their scroll container; otherwise they widen the page on phones. */
+.hourly-scroll,.daily-list li,.place-list li { position:relative; }
+@media(max-width:420px){ .segmented button svg{display:none} .segmented button{padding:6px 7px} .map-header h1{font-size:28px} }

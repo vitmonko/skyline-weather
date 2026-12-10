@@ -9,27 +9,30 @@ function Sheet({title,close,children}:{title:string;close:()=>void;children:Reac
   useEffect(()=>{
     dialog.current?.showModal();
   },[]);
-  return <dialog ref={dialog} className="sheet" aria-label={title} onCancel={event=>{event.preventDefault();close();}} onClick={event=>{if(event.target===event.currentTarget)close();}}>
-    <div className="sheet-body"><div className="sheet-title"><h2>{title}</h2><button className="icon-button" aria-label="Close dialog" onClick={close}><Icon name="close"/></button></div>{children}</div>
+  return <dialog ref={dialog} className="sheet" aria-labelledby="sheet-title" onCancel={event=>{event.preventDefault();close();}} onClick={event=>{if(event.target===event.currentTarget)close();}}>
+    <div className="sheet-body"><div className="sheet-title"><h2 id="sheet-title">{title}</h2><button className="icon-button" aria-label="Close dialog" onClick={close}><Icon name="close"/></button></div>{children}</div>
   </dialog>;
 }
 export function SearchSheet({close,onSelect,saved,setSaved}:{close:()=>void;onSelect:(place:Place)=>void;saved:Place[];setSaved:(places:Place[])=>void}){
   const [query,setQuery]=useState('');
   const [results,setResults]=useState<Place[]>([]);
   const [status,setStatus]=useState('');
+  const [failed,setFailed]=useState(false);
+  const [attempt,setAttempt]=useState(0);
   const {locate,locating,locationError}=useGeolocation();
   const select=(place:Place)=>{onSelect(place);close();};
   useEffect(()=>{
     const text=query.trim();
+    setFailed(false);
     if(text.length<2){setResults([]);setStatus('');return;}
     const controller=new AbortController();
     setResults(localPlaces(text));setStatus('Searching…');
     const timer=window.setTimeout(async()=>{
       try{const matches=await searchPlaces(text,controller.signal);if(!controller.signal.aborted){setResults(matches);setStatus(matches.length?'':'No Lithuanian cities found.');}}
-      catch{if(!controller.signal.aborted)setStatus('Online search is unavailable. Try a mapped city or retry by editing your search.');}
+      catch{if(!controller.signal.aborted){setFailed(true);setStatus('Online search is unavailable. Choose a listed city or try again.');}}
     },280);
     return ()=>{clearTimeout(timer);controller.abort();};
-  },[query]);
+  },[query,attempt]);
   function move(index:number,offset:number){
     const changed=[...saved];
     [changed[index],changed[index+offset]]=[changed[index+offset],changed[index]];
@@ -39,7 +42,7 @@ export function SearchSheet({close,onSelect,saved,setSaved}:{close:()=>void;onSe
     <label className="search-field"><Icon name="search"/><input autoFocus value={query} onChange={event=>setQuery(event.target.value)} placeholder="Search Lithuanian cities" aria-label="Search Lithuanian cities"/></label>
     <button className="locate-button" disabled={locating} onClick={()=>locate(select)}><Icon name="locate"/> {locating?'Finding location…':'Use my location'}</button>
     {locationError&&<p className="sheet-status" role="status">{locationError}</p>}
-    {query.trim().length>=2?<><p className="sheet-status" role="status">{status}</p><ul className="place-list">{results.map(place=><li key={place.id}><button className="place-result" onClick={()=>select(place)}>{place.name}{place.region&&<small>{place.region}</small>}</button></li>)}</ul></>:<>
+    {query.trim().length>=2?<><p className="sheet-status" role="status">{status}{failed&&<> <button className="text-button" onClick={()=>setAttempt(value=>value+1)}>Try again</button></>}</p><ul className="place-list">{results.map(place=><li key={place.id}><button className="place-result" onClick={()=>select(place)}>{place.name}{place.region&&<small>{place.region}</small>}</button></li>)}</ul></>:<>
     <h3 className="eyebrow">Saved locations</h3>
     {saved.length===0?<p className="sheet-status">Save a city with the star beside its forecast.</p>:<ul className="place-list">{saved.map((place,i)=><li key={place.id}>
       <button className="place-result" onClick={()=>select(place)}>{place.name}</button>
