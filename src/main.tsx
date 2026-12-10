@@ -171,7 +171,7 @@ function App(){
         </section>
         <section className="page-section" aria-labelledby="details-heading">
           <h3 className="section-label" id="details-heading">All details · {selected.name}</h3>
-          <Details forecast={forecast} settings={settings} air={air.id===selected.id?air.value:null} now={now}/>
+          <Details forecast={forecast} settings={settings} air={air.id===selected.id?air.value:null} now={now} place={selected}/>
         </section>
         <footer>
           <span>Forecasts: <a href="https://open-meteo.com/">Open-Meteo</a> (best match; ECMWF, DWD ICON, NOAA GFS and MET Norway for comparison) · Observations: <a href="https://www.meteo.lt/">LHMT</a>, CC BY-SA 4.0 · Marine: Open-Meteo Marine · Climate: ERA5 via Open-Meteo</span>

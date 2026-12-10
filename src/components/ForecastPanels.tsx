@@ -1,10 +1,11 @@
 import {motion} from 'framer-motion';
 import type {Day,Forecast} from '../api/forecast';
 import {nextHours,outlook,weather} from '../api/forecast';
-import type {Place} from '../api/places';
 import {amount,aqiBand,clock,compass,date,percent,round,speed,temp,uvBand} from '../format';
 import type {Settings} from '../hooks/useSettings';
 import {Icon} from './Icon';
+import {SunMoon} from './SunMoon';
+import type {Place} from '../api/places';
 import type {Agreement} from '../api/ensemble';
 
 /** True when `time` falls outside that day's sunrise–sunset. */
@@ -64,7 +65,7 @@ export function SunArc({today,time,settings}:{today:Day;time:number;settings:Set
 export function DetailTile({label,icon,value,extra}:{label:string;icon:string;value:string;extra?:React.ReactNode}){
   return <div className="detail-tile"><p className="eyebrow"><Icon name={icon} size={17}/>{label}</p><strong>{value}</strong>{extra}</div>;
 }
-export function Details({forecast,settings,air,now}:{forecast?:Forecast;settings:Settings;air:number|null;now?:number}){
+export function Details({forecast,settings,air,now,place}:{forecast?:Forecast;settings:Settings;air:number|null;now?:number;place?:Place}){
   const current=forecast?.current,today=forecast?.days[0],tomorrow=forecast?.days[1];
   const upcoming=forecast?nextHours(forecast,24,now):[];
   const hour=upcoming[0];
@@ -86,7 +87,7 @@ export function Details({forecast,settings,air,now}:{forecast?:Forecast;settings
       <DetailTile label="Visibility" icon="eye" value={Number.isFinite(current.visibility)?amount(current.visibility/1000,'km'):'—'}/>
       <DetailTile label="UV index · daily max" icon="clear" value={round(today.uv)} extra={<span className="tile-note">{uvBand(today.uv)}</span>}/>
       <DetailTile label="Air quality · EU AQI" icon="wind" value={air!==null?round(air):'—'} extra={<span className="tile-note">{air!==null?aqiBand(air):'Unavailable'}</span>}/>
-      <div className="detail-tile sun-tile"><p className="eyebrow"><Icon name="clear" size={17}/> Sunlight{today.daylight!==undefined&&<span className="eyebrow-note">{duration(today.daylight)} of daylight{daylightChange!==undefined&&daylightChange!==0?' · '+(daylightChange>0?'+':'−')+Math.abs(daylightChange)+' min tomorrow':''}</span>}</p><SunArc today={today} time={current.time} settings={settings}/></div>
+      <div className="detail-tile sun-tile"><p className="eyebrow"><Icon name="clear" size={17}/> Sun &amp; moon<span className="eyebrow-note">{place?.name??''}</span></p>{place?<SunMoon place={place} today={today} tomorrow={tomorrow} time={current.time} settings={settings}/>:<SunArc today={today} time={current.time} settings={settings}/>}</div>
     </div>:<div className="skeleton skeleton-chart"/>}
   </section>;
 }
