@@ -2,6 +2,7 @@ import {useCallback,useEffect,useMemo,useRef,useState,type ReactNode} from 'reac
 import {cities,outline,project,type Place} from '../api/places';
 import {nextHours,weather,type Country,type Forecast,type Hour} from '../api/forecast';
 import {stationName,type ObservationSet,type Observation,type Station} from '../api/observations';
+import {hourAt,type Sea} from '../api/marine';
 import {amount,clock,compass,date,speed,temp} from '../format';
 import type {Settings} from '../hooks/useSettings';
 import {Icon} from './Icon';
@@ -12,7 +13,7 @@ export type Layer='live'|'temperature'|'precipitation'|'wind';
 export interface MapOptions { values:boolean; labels:boolean; animate:boolean; }
 export const defaultMapOptions:MapOptions={values:true,labels:true,animate:true};
 type Props={
-  country?:Country;observations?:ObservationSet;forecast?:Forecast;settings:Settings;selected:Place;onSelect:(place:Place)=>void;
+  country?:Country;observations?:ObservationSet;sea?:Sea;forecast?:Forecast;settings:Settings;selected:Place;onSelect:(place:Place)=>void;
   layer:Layer;onLayer:(layer:Layer)=>void;now?:number;options:MapOptions;setOptions:(options:MapOptions)=>void;
   saved:boolean;toggleSave:()=>void;status:ReactNode;notice?:ReactNode;
 };
@@ -228,7 +229,7 @@ function PlaceCard({place,forecast,layer,time,live,settings,saved,toggleSave}:{p
       <button className="icon-button favorite" aria-label={saved?'Remove saved location':'Save location'} aria-pressed={saved} onClick={toggleSave}><Icon name="star" size={17} filled={saved}/></button>
     </div>
     <div className="pc-main">
-      {layer==='temperature'&&condition?<Icon name={condition.kind} size={34}/>:<Icon name={layer==='precipitation'?'drop':layer==='wind'?'wind':'pin'} size={30}/>}
+      {layer==='temperature'&&condition?<Icon name={condition.kind==='clear'&&day&&time&&(time<day.sunrise||time>day.sunset)?'moon':condition.kind} size={34}/>:<Icon name={layer==='precipitation'?'drop':layer==='wind'?'wind':'pin'} size={30}/>}
       <div><strong>{big}</strong><span>{caption}</span></div>
     </div>
     {series.length>1&&<svg className="pc-spark" viewBox="0 0 220 52" role="img" aria-label={'Next 24 hours: '+temp(lo,settings.temperature)+' to '+temp(hi,settings.temperature)}>
@@ -266,7 +267,7 @@ function OptionsMenu({options,setOptions,systemReduced}:{options:MapOptions;setO
 }
 
 /* ---------- The map explorer ---------- */
-export function WeatherMap({country,observations,forecast,settings,selected,onSelect,layer,onLayer,now,options,setOptions,saved,toggleSave,status,notice}:Props){
+export function WeatherMap({country,observations,sea,forecast,settings,selected,onSelect,layer,onLayer,now,options,setOptions,saved,toggleSave,status,notice}:Props){
   const systemMotion=usePrefersMotion();
   const motion=systemMotion&&options.animate;
   const [time,setTime]=useState<number|null>(null);
@@ -320,7 +321,7 @@ export function WeatherMap({country,observations,forecast,settings,selected,onSe
   const [sx,sy]=project(selected.lon,selected.lat);
   const isCity=cities.some(c=>c.id===selected.id);
   function tapMap(event:React.MouseEvent<HTMLDivElement>){
-    if((event.target as HTMLElement).closest('button'))return;
+    if((event.target as HTMLElement).closest('button,a'))return;
     const rect=event.currentTarget.getBoundingClientRect();
     const x=(event.clientX-rect.left)/rect.width*MW,y=(event.clientY-rect.top)/rect.height*MH;
     const {lat,lon}=unproject(x,y);
@@ -328,6 +329,9 @@ export function WeatherMap({country,observations,forecast,settings,selected,onSe
     onSelect(pointPlace(lat,lon));
   }
   const layerMeta=layers.find(l=>l.id===layer)!;
+  // Sea conditions off Klaipėda at the selected time, shown on the Baltic.
+  const seaHour=sea&&current?(()=>{const p=sea.points.find(x=>x.id==='klaipeda');return p?hourAt(p,current):undefined;})():undefined;
+  const seaNow=seaHour&&seaHour.sst!==null&&seaHour.wave!==null?{water:(settings.temperature==='F'?Math.round(seaHour.sst*1.8+32):Math.round(seaHour.sst*10)/10)+'°',wave:amount(seaHour.wave,'m')}:null;
   return <section className="map-shell" aria-labelledby="map-title">
     <h1 id="map-title" className="sr-only">Lithuania weather map</h1>
     <div className="map-toolbar">
@@ -370,6 +374,9 @@ export function WeatherMap({country,observations,forecast,settings,selected,onSe
           })}
         </div>
       </div>
+      {seaNow&&<a className="sea-badge" href="#sea" aria-label={'Baltic Sea off Klaipėda: water '+seaNow.water+', waves '+seaNow.wave+'. Open the Baltic coast section'}>
+        <Icon name="wave" size={14}/><span><strong>{seaNow.water}</strong> water</span><span><strong>{seaNow.wave}</strong> waves</span>
+      </a>}
       <PlaceCard place={selected} forecast={forecast} layer={layer} time={current} live={liveForSelected} settings={settings} saved={saved} toggleSave={toggleSave}/>
       <Legend layer={layer} settings={settings}/>
       <p className="map-hint" aria-hidden="true">Tap anywhere for a point forecast</p>

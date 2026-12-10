@@ -3,11 +3,13 @@ import {createRoot} from 'react-dom/client';
 import {MotionConfig,motion} from 'framer-motion';
 import {fetchAir,fetchCountry,fetchPlace} from './api/forecast';
 import {cities,type Place} from './api/places';
-import {sampleClimate,sampleCountry,sampleEnsemble,sampleObservations} from './api/sample';
+import {sampleClimate,sampleCountry,sampleEnsemble,sampleObservations,sampleSea} from './api/sample';
+import {fetchMarine} from './api/marine';
 import {agreement,fetchEnsemble} from './api/ensemble';
 import {fetchClimate,type Climate} from './api/climate';
 import {fetchObservations} from './api/observations';
-import {ClimatePanel,ModelsPanel,ObservedPanel} from './components/InsightPanels';
+import {ClimatePanel,ModelsPanel,NationalPanel,ObservedPanel,SeaPanel} from './components/InsightPanels';
+import {nextHours} from './api/forecast';
 import {Details,DailyList,Hero,HourlyStrip} from './components/ForecastPanels';
 import {Icon} from './components/Icon';
 import {SearchSheet,SettingsSheet} from './components/SearchSheet';
@@ -61,13 +63,17 @@ function App(){
   const ensembleRequest=useCallback((signal:AbortSignal)=>fetchEnsemble(selected,signal),[selected]);
   const ensembleState=useForecast('models-v1-'+selected.id,demo?null:ensembleRequest,refresh);
   const observationState=useForecast('lhmt-v1',demo?null:fetchObservations,refresh);
+  const marineState=useForecast('marine-v1',demo?null:fetchMarine,refresh);
   const [climate,setClimate]=useState<{id:string;data?:Climate;phase:'loading'|'ready'|'error'}>({id:'',phase:'loading'});
   const forecast=isMapped?country?.[selected.id]:local.cache?.data;
   const ensemble=demo?(forecast?sampleEnsemble(forecast):undefined):ensembleState.cache?.data;
   const nowSeconds=demo?(forecast?.current.time??0):Math.floor(minutes/1000);
   const modelAgreement=ensemble?agreement(ensemble,nowSeconds,24):null;
-  const modelBand=ensemble?agreement(ensemble,nowSeconds,36)?.band:undefined;
+  const modelBand=ensemble?agreement(ensemble,nowSeconds,48)?.band:undefined;
   const observations=sampleObs??observationState.cache?.data;
+  const sea=demo?sampleSea():marineState.cache?.data;
+  const coastHour=country?.klaipeda?nextHours(country.klaipeda,1,nowSeconds)[0]:undefined;
+  const coastWind=coastHour?.wind!==undefined&&coastHour.windDir!==undefined?{speed:coastHour.wind,dir:coastHour.windDir,gust:coastHour.gust,air:coastHour.temp}:undefined;
   const atmosphere=getAtmosphere(forecast?.current,forecast?.days[0]);
   const effectiveTheme=demo==='dark'||demo==='night'?'dark':demo?'light':settings.theme;
   const natural=atmospheres[atmosphere];
@@ -129,7 +135,7 @@ function App(){
         <div className="top-actions"><button className="search-trigger" onClick={()=>setSheet('search')}><Icon name="search" size={19}/><span>Find a city</span></button><button className="icon-button settings-trigger" aria-label="Settings" onClick={()=>setSheet('settings')}><Icon name="settings" size={21}/></button></div>
       </header>
       <motion.div initial={{opacity:0}} animate={{opacity:1}} transition={{duration:.3}}>
-        <WeatherMap country={country} observations={observations} forecast={forecast} settings={settings} selected={selected} onSelect={choose} layer={layer} onLayer={setLayer} now={now}
+        <WeatherMap country={country} observations={observations} sea={sea} forecast={forecast} settings={settings} selected={selected} onSelect={choose} layer={layer} onLayer={setLayer} now={now}
           options={mapOptions} setOptions={setMapOptions} saved={savedSelected} toggleSave={toggleSave}
           status={<div className="status" role="status"><span className={'status-dot '+(!online||countryError||placeError||stale?'warning':'')}/><span className="status-text">{status}</span><button className="icon-button refresh map-icon-button" aria-label="Refresh forecast" onClick={retry} disabled={Boolean(demo)}><Icon name="refresh" size={17}/></button></div>}
           notice={!demo&&(!online||countryError||placeError||stale)?<div className="notice" role="status"><span>{stale?'This forecast was last updated '+ago(age)+' and may be out of date. ':''}{!online?'You’re offline. ':''}{(countryError||!online)&&country?'Showing the last saved map forecast. ':''}{(countryError||!online)&&!country?'The Lithuania forecast is unavailable. ':''}{placeError?(forecast?'Showing the last saved forecast for '+selected.name+'.':'The forecast for '+selected.name+' is unavailable.'):''}</span><button onClick={retry}>Retry</button></div>:undefined}/>
@@ -139,20 +145,38 @@ function App(){
           <h2 className="section-heading">Forecast for {selected.name}</h2>
           {saved.length>0&&<div className="saved-strip" aria-label="Saved locations">{saved.map(place=><button key={place.id} aria-pressed={selected.id===place.id} onClick={()=>choose(place)}>{place.name}</button>)}</div>}
         </div>
-        <HourlyStrip forecast={forecast} settings={settings} now={now} band={modelBand}/>
-        <div className="detail-grid">
-          <Hero forecast={forecast} place={selected} settings={settings} saved={savedSelected} toggleSave={toggleSave} now={now} stale={stale}/>
-          <DailyList forecast={forecast} settings={settings}/>
+        <section className="page-section" aria-labelledby="now-heading">
+          <h3 className="section-label" id="now-heading">Right now</h3>
+          <div className="row-3">
+            <Hero forecast={forecast} place={selected} settings={settings} saved={savedSelected} toggleSave={toggleSave} now={now} stale={stale}/>
+            <ObservedPanel set={observations} phase={demo?'ready':observationState.phase} place={selected} forecast={forecast} settings={settings} now={nowSeconds}/>
+            <NationalPanel set={observations} phase={demo?'ready':observationState.phase} settings={settings} now={nowSeconds}/>
+          </div>
+        </section>
+        <section className="page-section" aria-labelledby="hours-heading">
+          <h3 className="section-label" id="hours-heading">Next 48 hours</h3>
+          <HourlyStrip forecast={forecast} settings={settings} now={now} band={modelBand}/>
+        </section>
+        <section className="page-section" aria-labelledby="days-heading">
+          <h3 className="section-label" id="days-heading">Coming days</h3>
+          <div className="row-3">
+            <DailyList forecast={forecast} settings={settings}/>
+            <ModelsPanel agreement={modelAgreement} phase={demo?'ready':ensembleState.phase} forecast={forecast} settings={settings}/>
+            <ClimatePanel climate={climate.id===selected.id?climate.data:undefined} phase={climate.phase} forecast={forecast} settings={settings}/>
+          </div>
+        </section>
+        <section className="page-section" id="sea" aria-labelledby="sea-heading">
+          <h3 className="section-label" id="sea-heading">Baltic coast</h3>
+          <SeaPanel sea={sea} phase={demo?'ready':marineState.phase} settings={settings} now={nowSeconds} coastWind={coastWind}/>
+        </section>
+        <section className="page-section" aria-labelledby="details-heading">
+          <h3 className="section-label" id="details-heading">All details · {selected.name}</h3>
           <Details forecast={forecast} settings={settings} air={air.id===selected.id?air.value:null} now={now}/>
-        </div>
-        <div className="insight-grid">
-          <ObservedPanel set={observations} phase={demo?'ready':observationState.phase} place={selected} forecast={forecast} settings={settings} now={nowSeconds}/>
-          <ModelsPanel agreement={modelAgreement} phase={demo?'ready':ensembleState.phase} forecast={forecast} settings={settings}/>
-          <ClimatePanel climate={climate.id===selected.id?climate.data:undefined} phase={climate.phase} forecast={forecast} settings={settings}/>
-        </div>
+        </section>
         <footer>
-          <span>Forecasts: <a href="https://open-meteo.com/">Open-Meteo</a> (best match; ECMWF, DWD ICON, NOAA GFS and MET Norway for comparison) · Observations: <a href="https://www.meteo.lt/">LHMT</a>, CC BY-SA 4.0 · Climate: ERA5 via Open-Meteo</span>
+          <span>Forecasts: <a href="https://open-meteo.com/">Open-Meteo</a> (best match; ECMWF, DWD ICON, NOAA GFS and MET Norway for comparison) · Observations: <a href="https://www.meteo.lt/">LHMT</a>, CC BY-SA 4.0 · Marine: Open-Meteo Marine · Climate: ERA5 via Open-Meteo</span>
           <span>Times in Europe/Vilnius</span>
+          <span className="credit">Designed &amp; developed by <strong>Opus Meum</strong></span>
         </footer>
       </main>
       {sheet==='search'&&<SearchSheet saved={saved} setSaved={setSaved} onSelect={choose} close={()=>setSheet(null)}/>}
