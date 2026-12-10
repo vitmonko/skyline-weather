@@ -24,6 +24,7 @@ const paths:Record<string,string>={
   star:'m12 3 2.7 5.6 6.3.8-4.6 4.4 1.1 6.2-5.5-2.9L6.5 20l1.1-6.2L3 9.4l6.3-.8Z',
   close:'m6 6 12 12M18 6 6 18',
   refresh:'M20 7v5h-5m5 0a8 8 0 1 0-2 5',
+  wave:'M2 8c2 0 2-2 4-2s2 2 4 2 2-2 4-2 2 2 4 2 2-2 4-2M2 13c2 0 2-2 4-2s2 2 4 2 2-2 4-2 2 2 4 2 2-2 4-2M2 18c2 0 2-2 4-2s2 2 4 2 2-2 4-2 2 2 4 2 2-2 4-2',
   locate:'M12 2v4m0 12v4M2 12h4m12 0h4m-3 0a7 7 0 1 1-14 0 7 7 0 0 1 14 0Zm-5 0a2 2 0 1 1-4 0 2 2 0 0 1 4 0Z',
 };
 export function Icon({name,size=20,filled=false}:{name:string|Condition;size?:number;filled?:boolean}){

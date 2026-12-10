@@ -8,7 +8,15 @@ Skyline is a map-first weather app for Lithuania. The map fills the first screen
 - **Timeline.** Swipe, drag, scroll the wheel or use the keyboard (←/→ one hour, Page Up/Down six hours, Home/End, Space to play). The strip doubles as a graph of temperature and precipitation for the selected place, with a large timestamp and a Forecast/Observed badge.
 - **Map options** (secondary control): values on the map, contour labels, animation.
 
-Below the map: hourly forecast with the model range, current conditions, 10-day forecast, weather details, and the observed, model-agreement and climate panels.
+Below the map the forecast is grouped into labelled sections:
+
+| Section | Widgets |
+| --- | --- |
+| Right now | Current conditions · Observed now (nearest LHMT station vs forecast) · Across Lithuania (every station's temperature on one scale, median, extremes) |
+| Next 48 hours | Hourly forecast with the four-model range |
+| Coming days | 10-day forecast · Model agreement · Climate context |
+| Baltic coast | Water temperature, waves (height, direction, period, sea state), sea level and 48 h wave chart for Palanga, Klaipėda and Nida offshore and the Curonian Lagoon; coastal wind and air vs water. A badge on the map shows water temperature and waves off Klaipėda at the selected time. |
+| All details | Wind, gusts, humidity and dew point, precipitation, cloud and sunshine, snow, pressure trend, visibility, UV, air quality, daylight |
 
 ## Run locally
 
@@ -29,6 +37,7 @@ Skyline combines three independent sources, each labelled where it appears:
 | --- | --- | --- |
 | [Open-Meteo](https://open-meteo.com/) forecast, best-match blend | Map, hourly, 10-day and detail values | Browser, on load and refresh |
 | Open-Meteo per-model forecasts: ECMWF IFS, DWD ICON-EU, NOAA GFS, MET Norway Nordic | **Model agreement**: confidence (mean spread across models), how many expect precipitation, per-model 24 h low/high/total, and the shaded range in the hourly chart | Browser, per selected place |
+| [Open-Meteo Marine](https://open-meteo.com/en/docs/marine-weather-api) | **Baltic coast**: waves, water temperature and sea level at four coastal points | Browser, on load and refresh |
 | ERA5 reanalysis via the [Open-Meteo historical API](https://open-meteo.com/en/docs/historical-weather-api), 1995–2024 | **Climate context**: normal high/low (±7-day window), records for the calendar date, 10-day anomaly bars, normal precipitation | Browser, once per place; the 366-day summary is kept in local storage |
 | [LHMT](https://www.meteo.lt/) automatic weather stations (52), CC BY-SA 4.0 | **Observed now**: nearest station's latest reading vs the forecast for that hour, 24 h range/precipitation/max gust, snow depth, 3 h pressure trend, and national extremes | `scripts/fetch-lhmt.mjs` in the Pages workflow, hourly and on every push, published as `data/lhmt-observations.json` |
 
@@ -57,3 +66,7 @@ Verified on 10 December 2026: `npm run build` (type-check and production build) 
 - No remote font is required. The app uses Manrope where installed and otherwise uses a local sans-serif stack.
 
 Forecast and AQI data are from [Open-Meteo](https://open-meteo.com/). The generalized outline is from [world.geo.json](https://github.com/johan/world.geo.json/blob/master/countries/LTU.geo.json). See [DESIGN.md](DESIGN.md) for the visual tokens.
+
+## Credits
+
+Designed and developed by **Opus Meum**.

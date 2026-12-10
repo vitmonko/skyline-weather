@@ -378,3 +378,82 @@ footer span:first-child { max-width:70ch; line-height:1.5; }
 .detail-grid .temperature { font-size:clamp(64px,6vw,104px); }
 @media(max-width:1100px){ .detail-grid{grid-template-columns:1fr 1fr} .detail-grid>.details-panel{grid-column:1/-1} }
 @media(max-width:760px){ .detail-grid{grid-template-columns:1fr;gap:12px;margin-top:12px} .detail-grid>.details-panel{grid-column:auto} }
+
+/* ================= Page sections (Right now / Next 48 hours / Coming days / Baltic coast / All details) ================= */
+.page-section { margin-top:30px; }
+.context-row+.page-section { margin-top:6px; }
+.section-label { display:flex; align-items:center; gap:12px; margin-bottom:12px; font-size:11px; font-weight:700; letter-spacing:.14em; text-transform:uppercase; color:var(--muted); }
+.section-label::after { content:""; flex:1; height:1px; background:var(--hair); }
+.row-3 { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:18px; align-items:stretch; }
+.row-3>.panel,.page-section>.panel { margin-top:0; }
+.row-3 .hero { height:auto; min-height:0; }
+.row-3 .hero .hero-center { margin-top:auto; padding-top:16px; }
+.row-3 .temperature { font-size:clamp(64px,5.6vw,100px); }
+.section-title h3 { font-size:16px; font-weight:650; }
+.hero .hero-place { font-size:clamp(30px,3.4vw,52px); line-height:1.02; letter-spacing:-.068em; font-weight:600; overflow-wrap:anywhere; }
+.insight-panel { display:flex; flex-direction:column; }
+.insight-panel .attribution { margin-top:auto; padding-top:12px; }
+/* Details: full-width tile grid */
+.page-section .details-panel .details-grid { grid-template-columns:repeat(auto-fill,minmax(205px,1fr)); }
+.page-section .details-panel .sun-tile { grid-column:span 2; }
+/* Baltic coast */
+.sea-layout { display:grid; grid-template-columns:minmax(0,1.15fr) minmax(0,1fr); gap:22px; align-items:start; }
+.sea-points { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:8px; }
+.sea-point { padding:12px; border-radius:12px; background:var(--soft); min-width:0; }
+.sea-point.lagoon { background:linear-gradient(180deg,var(--soft),transparent 140%); outline:1px dashed var(--hair); outline-offset:-1px; }
+.sea-point .eyebrow { color:var(--muted); }
+.sea-point .eyebrow small { display:block; letter-spacing:.02em; text-transform:none; font-weight:500; margin-top:1px; }
+.sea-point>strong { display:flex; align-items:baseline; gap:6px; margin:8px 0 8px; font-size:28px; font-weight:300; letter-spacing:-.05em; }
+.sea-point>strong span { font-size:11px; letter-spacing:0; color:var(--muted); font-weight:500; }
+.sea-point dl { margin:0; display:grid; gap:5px; font-size:12px; }
+.sea-point dl div { display:flex; justify-content:space-between; gap:6px; border-top:1px solid var(--hair); padding-top:5px; }
+.sea-point dt { color:var(--muted); }
+.sea-point dd { margin:0; font-weight:600; display:flex; gap:4px; align-items:center; white-space:nowrap; }
+.wave-arrow { font-style:normal; display:inline-block; color:var(--accent); font-weight:700; }
+.sea-chart { display:block; width:100%; height:auto; margin-top:10px; overflow:visible; }
+.sea-chart text { font-size:10px; fill:var(--muted); }
+.sea-threshold { stroke:var(--hair); stroke-dasharray:3 4; }
+.sea-axis { stroke:var(--hair); }
+.sea-line { fill:none; stroke-width:2; stroke-linejoin:round; }
+.sea-line.l0,.sea-key i.l0 { stroke:#2f8fbf; background:#2f8fbf; }
+.sea-line.l1,.sea-key i.l1 { stroke:var(--accent); background:var(--accent); }
+.sea-line.l2,.sea-key i.l2 { stroke:#c0813a; background:#c0813a; }
+.sea-line.l2 { stroke-dasharray:5 3; }
+.sea-line.l0 { stroke-dasharray:1.5 3; stroke-linecap:round; }
+.sea-key { display:flex; gap:14px; font-size:11px; color:var(--muted); margin-top:6px; }
+.sea-key span { display:flex; align-items:center; gap:5px; }
+.sea-key i { width:14px; height:3px; border-radius:2px; }
+/* Sea badge on the map */
+.sea-badge { position:absolute; z-index:2; display:flex; align-items:center; gap:8px; padding:6px 10px; border-radius:999px; background:rgba(14,40,56,.82); border:1px solid rgba(126,200,230,.45); color:#cbe9f5; font-size:11.5px; text-decoration:none; white-space:nowrap; backdrop-filter:blur(6px); }
+.sea-badge svg { color:#7ec8e6; }
+.sea-badge strong { color:#fff; font-weight:650; }
+.sea-badge:hover { border-color:#9ee3d6; }
+/* Footer credit */
+footer { flex-wrap:wrap; align-items:baseline; }
+.credit { width:100%; padding-top:12px; border-top:1px solid var(--hair); margin-top:6px; letter-spacing:.02em; }
+.credit strong { color:var(--ink); font-weight:700; letter-spacing:.04em; }
+@media(max-width:1100px){
+  .row-3 { grid-template-columns:1fr 1fr; }
+  .row-3>:last-child { grid-column:1/-1; }
+  .sea-layout { grid-template-columns:1fr; }
+}
+@media(max-width:760px){
+  .page-section { margin-top:22px; }
+  .row-3 { grid-template-columns:1fr; gap:12px; }
+  .row-3>:last-child { grid-column:auto; }
+  .sea-points { grid-template-columns:1fr 1fr; }
+  .page-section .details-panel .details-grid { grid-template-columns:1fr 1fr; }
+  .sea-badge { font-size:10px; padding:4px 7px; gap:5px; }
+  .sea-badge span:last-child { display:none; }
+}
+.page-section .details-panel .sun-tile { grid-column:1/-1; }
+.spread { margin:12px 0 4px; }
+.spread svg { display:block; width:100%; height:auto; overflow:visible; }
+.spread circle { stroke:rgba(10,30,40,.35); stroke-width:.8; }
+.spread-axis { stroke:var(--hair); stroke-width:1.5; }
+.spread-zero { stroke:var(--ink); stroke-opacity:.5; stroke-dasharray:2 3; }
+.spread text { font-size:10px; fill:var(--muted); }
+/* Sea badge sits in the open-water margin left of the country, not on the coastline */
+.map-body>.sea-badge { left:22px; top:46%; }
+@media(max-width:1000px){ .map-body>.sea-badge { left:12px; top:auto; bottom:110px; } }
+@media(max-width:760px){ .map-body>.sea-badge { top:calc(min(75vw,62dvh) - 34px); bottom:auto; left:8px; } }

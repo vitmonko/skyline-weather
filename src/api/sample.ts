@@ -45,3 +45,13 @@ export function sampleObservations(scene=''):ObservationSet{
     return {t:end-(23-i)*3600,temp:Math.round((base+Math.sin(i/4)*1.6-1)*10)/10,feels:Math.round((base-4)*10)/10,wind:3+k%4,gust:7+(k*3)%9+(i%5),dir:240,cloud:90,pressure:1019-i*0.2,rh:84,precip:scene==='rain'&&i>16?0.4:i%9===0?0.2:0,snow:k>=6?2:0,cond:scene==='rain'?'light-rain':'cloudy'};
   })}))};
 }
+
+import type {Sea} from './marine';
+import {seaPoints} from './marine';
+export function sampleSea():Sea{
+  return {points:seaPoints.map((p,k)=>({id:p.id,name:p.name,note:p.note,hours:Array.from({length:72},(_,i)=>{
+    const lagoon=p.id==='lagoon';
+    const wave=lagoon?0.35+0.25*Math.sin(i/7):0.9+0.8*Math.sin((i+6)/9)+k*0.12;
+    return {time:sampleTime-12*3600+i*3600,wave:Math.round(Math.max(0.1,wave)*100)/100,dir:235+k*4+Math.round(Math.sin(i/10)*25),period:lagoon?2.4:4.6+Math.sin(i/9)*0.9,swell:lagoon?0:Math.max(0,wave*0.6),sst:lagoon?3.4:[6.4,7.2,6.8][k],level:0.18+0.22*Math.sin(i/11)};
+  })}))};
+}
