@@ -1,0 +1,108 @@
+import {useCallback,useEffect,useRef,useState,type CSSProperties} from 'react';
+import {createRoot} from 'react-dom/client';
+import {MotionConfig,motion} from 'framer-motion';
+import {fetchAir,fetchCountry,fetchPlace} from './api/forecast';
+import {cities,type Place} from './api/places';
+import {sampleCountry} from './api/sample';
+import {Details,DailyList,Hero,HourlyStrip} from './components/ForecastPanels';
+import {Icon} from './components/Icon';
+import {SearchSheet,SettingsSheet} from './components/SearchSheet';
+import {WeatherMap} from './components/WeatherMap';
+import {useForecast} from './hooks/useForecast';
+import {useSettings,useStored} from './hooks/useSettings';
+import {atmospheres,getAtmosphere,isDark} from './theme/atmospheres';
+import './style.css';
+
+const demoSetting=new URLSearchParams(location.search).get('demo');
+const demo=demoSetting&&['light','dark','rain','night'].includes(demoSetting)?demoSetting:null;
+const sample=demo?sampleCountry(demo):undefined;
+
+function App(){
+  const [settings,setSettings]=useSettings();
+  const [selected,setSelected]=useStored<Place>(demo?'demo-selected':'selected',cities[0]);
+  const [saved,setSaved]=useStored<Place[]>(demo?'demo-favorites':'favorites',[]);
+  const [refresh,setRefresh]=useState(0);
+  const [minutes,setMinutes]=useState(Date.now());
+  const [online,setOnline]=useState(navigator.onLine);
+  const [sheet,setSheet]=useState<'search'|'settings'|null>(null);
+  const [systemDark,setSystemDark]=useState(()=>matchMedia('(prefers-color-scheme: dark)').matches);
+  const [air,setAir]=useState<{id:string;value:number|null}>({id:'',value:null});
+  const touch=useRef<{x:number;y:number}|null>(null);
+  const [pull,setPull]=useState(0);
+  const isMapped=cities.some(city=>city.id===selected.id);
+  const countryState=useForecast('country-v1',demo?null:fetchCountry,refresh);
+  const placeRequest=useCallback((signal:AbortSignal)=>fetchPlace(selected,signal),[selected]);
+  const local=useForecast('place-v1-'+selected.id,demo||isMapped?null:placeRequest,refresh);
+  const country=sample??countryState.cache?.data;
+  const forecast=isMapped?country?.[selected.id]:local.cache?.data;
+  const atmosphere=getAtmosphere(forecast?.current,forecast?.days[0]);
+  const effectiveTheme=demo==='dark'||demo==='night'?'dark':demo?'light':settings.theme;
+  const natural=atmospheres[atmosphere];
+  const wantsDark=effectiveTheme==='dark'||(effectiveTheme==='auto'&&systemDark);
+  const palette=wantsDark&&!isDark(natural[0])?atmospheres.night:effectiveTheme==='light'&&isDark(natural[0])?atmospheres.overcast:natural;
+  const dark=isDark(palette[0]);
+  const updated=(isMapped?countryState.cache:local.cache)?.updated;
+  const age=updated?Math.max(0,Math.floor((minutes-updated)/60000)):0;
+  const retry=useCallback(()=>{setMinutes(Date.now());setRefresh(value=>value+1);},[]);
+  const countryError=countryState.phase==='error';
+  const placeError=!isMapped&&local.phase==='error';
+  useEffect(()=>{
+    const media=matchMedia('(prefers-color-scheme: dark)');
+    const onTheme=()=>setSystemDark(media.matches);
+    const onOnline=()=>{setOnline(true);retry();};
+    const onOffline=()=>setOnline(false);
+    const timer=window.setInterval(()=>setMinutes(Date.now()),30000);
+    media.addEventListener('change',onTheme);
+    window.addEventListener('online',onOnline);
+    window.addEventListener('offline',onOffline);
+    return ()=>{clearInterval(timer);media.removeEventListener('change',onTheme);window.removeEventListener('online',onOnline);window.removeEventListener('offline',onOffline);};
+  },[retry]);
+  useEffect(()=>{
+    if(demo)return;
+    const controller=new AbortController();
+    fetchAir(selected,controller.signal).then(value=>{if(!controller.signal.aborted)setAir({id:selected.id,value});}).catch(()=>{});
+    return ()=>controller.abort();
+  },[selected,refresh]);
+  const status=demo?'Sample forecast':!online?'Offline':updated?(age===0?'Updated just now':'Updated '+age+' min ago'):countryError||placeError?'Forecast unavailable':'Updating forecast';
+  const savedSelected=saved.some(place=>place.id===selected.id);
+  function toggleSave(){setSaved(previous=>savedSelected?previous.filter(place=>place.id!==selected.id):[...previous,selected]);}
+  return <MotionConfig reducedMotion="user">
+    <div className="app" data-theme={dark?'dark':'light'} style={{'--sky-a':palette[0],'--sky-b':palette[1],'--sky-c':palette[2],'--accent':palette[3]} as CSSProperties}
+      onTouchStart={event=>{if(window.scrollY===0&&!sheet)touch.current={x:event.touches[0].clientX,y:event.touches[0].clientY};}}
+      onTouchMove={event=>{if(!touch.current)return;const dy=event.touches[0].clientY-touch.current.y;if(dy>0&&Math.abs(event.touches[0].clientX-touch.current.x)<40)setPull(Math.min(dy,90));}}
+      onTouchEnd={()=>{if(pull>=72)retry();touch.current=null;setPull(0);}} onTouchCancel={()=>{touch.current=null;setPull(0);}}>
+      <div className="ambience" aria-hidden="true"><div className="atmosphere"/>{(atmosphere==='rain'||atmosphere==='snow')&&<div className={'particles '+atmosphere}>{Array.from({length:12},(_,i)=><i key={i} style={{left:(i*23%100)+'%',animationDelay:-(i*1.7)+'s',animationDuration:(6+i%5)+'s'}}/>)}</div>}</div>
+      {pull>24&&<div className="pull-status" role="status">{pull>=72?'Release to refresh':'Pull to refresh'}</div>}
+      <header className="top-bar">
+        <a href="./" className="wordmark" aria-label="Skyline home"><span className="brand-icon"><Icon name="logo" size={26}/></span><span>Skyline</span></a>
+        <div className="top-actions"><button className="search-trigger" onClick={()=>setSheet('search')}><Icon name="search" size={19}/><span>Find a city</span></button><button className="icon-button settings-trigger" aria-label="Settings" onClick={()=>setSheet('settings')}><Icon name="settings" size={21}/></button></div>
+      </header>
+      <main className="dashboard">
+        <div className="context-row">
+          <div className="country-context">{saved.length>0&&<div className="saved-strip" aria-label="Saved locations">{saved.map(place=><button key={place.id} aria-pressed={selected.id===place.id} onClick={()=>setSelected(place)}>{place.name}</button>)}</div>}</div>
+          <div className="status" role="status"><span className={'status-dot '+(!online||countryError||placeError?'warning':'')}/>{status}<button className="icon-button refresh" aria-label="Refresh forecast" onClick={retry} disabled={Boolean(demo)}><Icon name="refresh" size={17}/></button></div>
+        </div>
+        {!demo&&(!online||countryError||placeError)&&<div className="notice" role="status"><span>{!online?'You’re offline. ':''}{(countryError||!online)&&country?'Showing the last saved map forecast. ':''}{(countryError||!online)&&!country?'The Lithuania forecast is unavailable. ':''}{placeError?(forecast?'Showing the last saved forecast for '+selected.name+'.':'The forecast for '+selected.name+' is unavailable.'):''}</span><button onClick={retry}>Retry</button></div>}
+        <div className="top-grid">
+          <motion.div initial={{opacity:0,y:8}} animate={{opacity:1,y:0}} transition={{duration:.26}}><WeatherMap country={country} settings={settings} selected={selected} onSelect={setSelected} initialLayer={demo==='rain'?'precipitation':'temperature'}/></motion.div>
+          <motion.div initial={{opacity:0,y:8}} animate={{opacity:1,y:0}} transition={{duration:.26,delay:.04}}><Hero forecast={forecast} place={selected} settings={settings} saved={savedSelected} toggleSave={toggleSave}/></motion.div>
+        </div>
+        <HourlyStrip forecast={forecast} settings={settings}/>
+        <div className="bottom-grid"><DailyList forecast={forecast} settings={settings}/><Details forecast={forecast} settings={settings} air={air.id===selected.id?air.value:null}/></div>
+        <footer><span>Forecasts from <a href="https://open-meteo.com/">Open-Meteo</a></span><span>Times in Europe/Vilnius</span></footer>
+      </main>
+      {sheet==='search'&&<SearchSheet saved={saved} setSaved={setSaved} onSelect={setSelected} close={()=>setSheet(null)}/>}
+      {sheet==='settings'&&<SettingsSheet settings={settings} setSettings={setSettings} close={()=>setSheet(null)}/>}
+    </div>
+  </MotionConfig>;
+}
+createRoot(document.getElementById('root')!).render(<App/>);
+if('serviceWorker' in navigator&&import.meta.env.PROD){
+  window.addEventListener('load',()=>{
+    void navigator.serviceWorker.register('./sw.js').then(async()=>{
+      const registration=await navigator.serviceWorker.ready;
+      const urls=[...document.querySelectorAll<HTMLScriptElement>('script[src]')].map(script=>script.src).concat([...document.querySelectorAll<HTMLLinkElement>('link[rel=stylesheet]')].map(link=>link.href));
+      registration.active?.postMessage({type:'CACHE_ASSETS',urls});
+    }).catch(()=>{});
+  });
+}
