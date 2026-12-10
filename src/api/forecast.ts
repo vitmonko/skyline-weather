@@ -81,3 +81,15 @@ export function outlook(hours:Hour[],clockLabel:(unix:number)=>string,span=12,cu
   }
   return t('No precipitation expected in the next {n} hours',{n:window.length});
 }
+
+/** 15-minute precipitation for the next 2 hours (Open-Meteo minutely_15). `rain` is liquid mm, `snow` cm per 15 min. */
+export interface NowcastStep { time:number; precip:number; snow:number; code:number; }
+export async function fetchNowcast(place:Place,signal:AbortSignal):Promise<NowcastStep[]>{
+  const params=new URLSearchParams({latitude:String(place.lat),longitude:String(place.lon),timezone:'Europe/Vilnius',timeformat:'unixtime',
+    minutely_15:'precipitation,snowfall,weather_code',forecast_minutely_15:'12',past_minutely_15:'1'});
+  const response=await fetch('https://api.open-meteo.com/v1/forecast?'+params,{signal});
+  if(!response.ok)throw new Error('Nowcast request failed');
+  const m=(await response.json()).minutely_15 as {time:number[];precipitation:number[];snowfall:number[];weather_code:number[]}|undefined;
+  if(!m?.time?.length)throw new Error('Nowcast unavailable');
+  return m.time.map((time,i)=>({time,precip:m.precipitation[i]??0,snow:m.snowfall[i]??0,code:m.weather_code[i]??0}));
+}

@@ -4,8 +4,9 @@ import {weather,type Forecast} from '../api/forecast';
 import type {Place} from '../api/places';
 import {amount,clock,speed,temp} from '../format';
 import type {Settings} from '../hooks/useSettings';
-import {capital,t} from '../i18n';
+import {capital,lang,t} from '../i18n';
 import {Icon} from './Icon';
+import {levelName,warningKinds,type Warning} from '../api/warnings';
 
 /** 24×24 line icons for the recommendations (stroke, round caps). */
 const glyphs:Record<string,string>={
@@ -51,10 +52,14 @@ export function Glyph({name,size=18}:{name:string;size?:number}){
 const levelText:Record<Level,string>={good:'Good|advice',fair:'Fair|advice',poor:'Poor|advice'};
 function Chip({level}:{level:Level}){return <span className={'adv-chip '+level}><i aria-hidden="true"/>{t(levelText[level])}</span>;}
 
-export function AdvicePopup({place,forecast,now,settings,sea,close}:{place:Place;forecast?:Forecast;now:number;settings:Settings;sea?:{water:number};close:()=>void}){
+export function AdvicePopup({place,forecast,now,settings,sea,warnings=[],close}:{place:Place;forecast?:Forecast;now:number;settings:Settings;sea?:{water:number};warnings?:Warning[];close:()=>void}){
   const dialog=useRef<HTMLDialogElement>(null);
   useEffect(()=>{dialog.current?.showModal();},[]);
-  const advice=forecast?buildAdvice(forecast,now,sea):null;
+  const built=forecast?buildAdvice(forecast,now,sea):null;
+  // An official warning caps the driving and outdoor levels: yellow → at best fair, orange/red → poor.
+  const worst=Math.max(0,...warnings.map(w=>w.level));
+  const cap=(section:Section,headline?:string):Section=>worst>=3?{...section,level:'poor',...(headline?{headline,vars:undefined}:{})}:worst===2&&section.level==='good'?{...section,level:'fair'}:section;
+  const advice=built&&{...built,driving:cap(built.driving,'Official warning in force — drive with extra care'),outdoor:cap(built.outdoor)};
   // Raw rule values → user units and language.
   const fmt=(vars?:Record<string,string|number>)=>{
     if(!vars)return undefined;
@@ -83,6 +88,9 @@ export function AdvicePopup({place,forecast,now,settings,sea,close}:{place:Place
         </div>
         <button className="icon-button adv-close" aria-label={t('Close recommendations')} onClick={close}><Glyph name="close" size={20}/></button>
       </header>
+      {warnings.length>0&&<ul className="adv-warnings">{warnings.map(w=><li key={w.id} className={'warning level-'+w.level}>
+        <Icon name={warningKinds[w.type]?.icon??'spark'} size={16}/><span><strong>{t('{level} warning',{level:t(levelName[w.level])})}</strong> · {capital((lang()==='lt'&&w.lt?w.lt:w.en).event)}</span>
+      </li>)}</ul>}
       {advice?<div className="adv-grid">
         {card('wear','shirt','What to wear',advice.wear)}
         {card('drive','car','Driving',advice.driving)}

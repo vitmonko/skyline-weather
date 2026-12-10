@@ -60,7 +60,11 @@ export async function fetchFlights(airport:Airport,type:FlightType,lang:'en'|'lt
       gate:raw.boarding_gate??undefined, belt:raw.bag_belts??undefined,
     }];
   });
-  return {flights, synced:typeof json.last_sync_at==='string'?json.last_sync_at:undefined};
+  // The feed can list the same flight twice; keep the entry with more detail (a gate or belt).
+  const best=new Map<string,Flight>();
+  for(const f of flights){const key=f.number+f.scheduled,seen=best.get(key);if(!seen||(!(seen.gate||seen.belt)&&(f.gate||f.belt)))best.set(key,f);}
+  const unique=[...best.values()];
+  return {flights:unique, synced:typeof json.last_sync_at==='string'?json.last_sync_at:undefined};
 }
 
 /* ---------- METAR: published by the hourly Pages workflow (aviationweather.gov blocks browser requests) ---------- */

@@ -55,3 +55,9 @@ export function sampleSea():Sea{
     return {time:sampleTime-12*3600+i*3600,wave:Math.round(Math.max(0.1,wave)*100)/100,dir:235+k*4+Math.round(Math.sin(i/10)*25),period:lagoon?2.4:4.6+Math.sin(i/9)*0.9,swell:lagoon?0:Math.max(0,wave*0.6),sst:lagoon?3.4:[6.4,7.2,6.8][k],level:0.18+0.22*Math.sin(i/11)};
   })}))};
 }
+
+/** Demo 2-hour nowcast: rain arriving in about half an hour in the rain scene, dry otherwise. */
+export function sampleNowcast(now:number,scene:string){
+  const start=now-now%900;
+  return Array.from({length:9},(_,i)=>({time:start+i*900,precip:scene==='rain'&&i>=2?[0,0,0.2,0.6,1.1,1.4,0.9,0.5,0.3][i]:0,snow:0,code:scene==='rain'&&i>=2?61:3}));
+}
