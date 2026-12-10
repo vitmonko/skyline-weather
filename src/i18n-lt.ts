@@ -330,5 +330,11 @@ export const lt:Record<string,string>={
   'Scores weigh rain and snow, feels-like temperature, wind, ice risk and darkness for the chosen activity. Shaded hours are dark.':'Įvertinimas atsižvelgia į lietų ir sniegą, juntamą temperatūrą, vėją, plikledžio riziką ir tamsą pasirinktai veiklai. Užtamsintos valandos – tamsus paros metas.',
   'Search cities worldwide':'Ieškoti miestų visame pasaulyje','No places found.':'Vietų nerasta.','Times in {zone}':'Laikas: {zone}','local time':'vietos laikas',
   'Weather warnings, stations and road data cover Lithuania only.':'Orų įspėjimai, stotys ir kelių duomenys – tik Lietuvoje.','Live data covers Lithuania only':'Tiesioginiai duomenys – tik Lietuvoje',
-  '{name} is outside the map. Its forecast is below':'{name} – už žemėlapio ribų. Prognozė žemiau',
+  'Temperature agreement: {level}':'Temperatūrų sutapimas: {level}','High|agreement':'didelis','Medium|agreement':'vidutinis','Low|agreement':'mažas',
+  'Temperature: models within {d} on average.':'Temperatūra: modeliai vidutiniškai skiriasi {d}.','Rain: {k} of {n} reporting models expect at least 0.5 mm.':'Krituliai: {k} iš {n} duomenis pateikusių modelių numato bent 0,5 mm.',
+  'Rain: no model reported complete precipitation.':'Krituliai: nė vienas modelis nepateikė pilnų duomenų.',
+  'good to go now, until {time}':'galima eiti dabar, iki {time}','no good two-hour window':'tinkamo dviejų valandų laiko nėra','Now|go':'Dabar',
+  'Good from now until {time} ({n} min left)':'Tinka nuo dabar iki {time} (liko {n} min.)','No good two-hour window in the next 36 hours':'Artimiausias 36 val. tinkamo dviejų valandų laiko nėra',
+  'Mostly because of {factor}.':'Daugiausia dėl: {factor}.','rain or snow':'lietus ar sniegas','cold':'šaltis','heat':'karštis','wind':'vėjas','ice risk':'plikledžio rizika','darkness':'tamsa','thunderstorms':'perkūnija','fog':'rūkas','snow on the road':'sniegas kelyje',
+  'Lithuania overview':'Lietuvos apžvalga','Times in {zone}; the Lithuania overview uses Lithuanian time':'Laikas: {zone}; Lietuvos apžvalgoje – Lietuvos laikas',
 };

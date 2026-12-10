@@ -3,10 +3,12 @@ import {compassLabel,locale,t} from './i18n';
 export const HOME_ZONE='Europe/Vilnius';
 /** Display time zone: the selected place's own. A live binding, so modules importing `zone` see changes. */
 export let zone=HOME_ZONE;
-export function setZone(next:string){
-  try{new Intl.DateTimeFormat('en',{timeZone:next});}catch{next=HOME_ZONE;}
-  zone=next;
+/** A valid, canonical IANA zone name, or undefined. Used once at every input boundary (links, search, device). */
+export function canonicalZone(name?:string|null){
+  if(!name)return undefined;
+  try{return new Intl.DateTimeFormat('en',{timeZone:name}).resolvedOptions().timeZone;}catch{return undefined;}
 }
+export function setZone(next:string){zone=canonicalZone(next)??HOME_ZONE;}
 /** "UTC+9" style offset of the display zone at a moment, for labels. */
 export const zoneOffset=(unix:number)=>new Intl.DateTimeFormat('en-GB',{timeZone:zone,timeZoneName:'shortOffset'}).formatToParts(unix*1000).find(p=>p.type==='timeZoneName')?.value.replace('GMT','UTC')??'';
 export const round=(value:number)=>String(Math.round(value)).replace('-','−');
@@ -16,12 +18,13 @@ export const speed=(value:number,unit:Settings['wind'])=>round(value*(unit==='mp
 export const compass=(value:number)=>compassLabel(value);
 /** Intl formatters are costly to construct; cache one per option set (the timeline formats ~150 labels per hour change). */
 const formatters=new Map<string,Intl.DateTimeFormat>();
-const formatter=(options:Intl.DateTimeFormatOptions)=>{const loc=locale(),key=zone+loc+JSON.stringify(options);let f=formatters.get(key);if(!f){f=new Intl.DateTimeFormat(loc,{timeZone:zone,...options});formatters.set(key,f);}return f;};
-export const clock=(unix:number,setting:Settings['clock'])=>formatter({hour:'2-digit',minute:'2-digit',hourCycle:setting==='24'?'h23':'h12'}).format(unix*1000);
-export const date=(unix:number,options:Intl.DateTimeFormatOptions)=>{
+/** `tz` pins a format to one zone (Lithuanian map and airports); otherwise the display zone is used. */
+const formatter=(options:Intl.DateTimeFormatOptions,tz=zone)=>{const loc=locale(),key=tz+loc+JSON.stringify(options);let f=formatters.get(key);if(!f){f=new Intl.DateTimeFormat(loc,{timeZone:tz,...options});formatters.set(key,f);}return f;};
+export const clock=(unix:number,setting:Settings['clock'],tz?:string)=>formatter({hour:'2-digit',minute:'2-digit',hourCycle:setting==='24'?'h23':'h12'},tz).format(unix*1000);
+export const date=(unix:number,options:Intl.DateTimeFormatOptions,tz?:string)=>{
   // Lithuanian short day+month renders numerically ("12-10"); use the written form ("gruodžio 10 d.") instead.
-  if(locale()==='lt-LT'&&options.month==='short'&&options.day&&!options.weekday)return formatter({...options,month:'long'}).format(unix*1000);
-  return formatter(options).format(unix*1000);
+  if(locale()==='lt-LT'&&options.month==='short'&&options.day&&!options.weekday)return formatter({...options,month:'long'},tz).format(unix*1000);
+  return formatter(options,tz).format(unix*1000);
 };
 const numberFormats=new Map<string,Intl.NumberFormat>();
 const numberFormat=()=>{const loc=locale();let f=numberFormats.get(loc);if(!f){f=new Intl.NumberFormat(loc,{maximumFractionDigits:1});numberFormats.set(loc,f);}return f;};

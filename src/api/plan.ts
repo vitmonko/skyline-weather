@@ -14,6 +14,7 @@ export type Activity='walk'|'run'|'bike'|'drive';
 export const activities:Activity[]=['walk','run','bike','drive'];
 export type Level='good'|'fair'|'poor';
 export const level=(score:number):Level=>score>=70?'good':score>=45?'fair':'poor';
+export const factorText:Record<Factor,string>={wet:'rain or snow',cold:'cold',heat:'heat',wind:'wind',ice:'ice risk',dark:'darkness',storm:'thunderstorms',fog:'fog',snow:'snow on the road'};
 
 const isSnow=(h:Hour)=>snowWater(h.snow)>=h.rain&&h.snow>=0.02;
 const freezing=(h:Hour)=>[56,57,66,67].includes(h.code);
@@ -25,54 +26,78 @@ function dark(forecast:Forecast,time:number){
   return day?time+1800<day.sunrise||time+1800>day.sunset:false;
 }
 
-/** 0–100 for one hour; lower when wet, cold, hot, windy, icy or dark, weighted by activity. */
-export function hourScore(h:Hour,activity:Activity,isDark:boolean,iceRisk:boolean){
+export type Factor='wet'|'cold'|'heat'|'wind'|'ice'|'dark'|'storm'|'fog'|'snow';
+/** 0–100 for one hour, plus the factor that cost the most points (for "why not"). */
+export function hourScore(h:Hour,activity:Activity,isDark:boolean,iceRisk:boolean):{score:number;main?:Factor}{
   const wet=waterTotal(h),f=feelsLike(h.temp,h.wind),wind=h.wind??0,gust=h.gust??wind;
-  let s=100;
-  const pop=Math.max(0,h.pop-40)*0.4;
-  if(h.code>=95)s-=80;
+  const p:Partial<Record<Factor,number>>={};
+  const add=(k:Factor,v:number)=>{if(v>0)p[k]=(p[k]??0)+v;};
+  if(h.code>=95)add('storm',80);
   if(activity==='drive'){
-    if(h.snow>=0.1)s-=30+h.snow*20;
-    if(freezing(h))s-=70;
-    if(iceRisk)s-=40;
-    if(foggy(h))s-=30;
-    if(h.rain>=3)s-=25;
-    if(gust>=60)s-=20;
-    if(isDark)s-=10;
-    return Math.max(0,Math.min(100,s));
+    if(h.snow>=0.1)add('snow',30+h.snow*20);
+    if(freezing(h))add('ice',70);
+    if(iceRisk)add('ice',40);
+    if(foggy(h))add('fog',30);
+    if(h.rain>=3)add('wet',25);
+    if(gust>=60)add('wind',20);
+    if(isDark)add('dark',10);
+  }else{
+    const w={walk:{wet:35,per:12,dark:25,cold:-5,hot:27,wind:25,windK:1.2,ice:10},run:{wet:30,per:10,dark:20,cold:2,hot:18,wind:22,windK:1.5,ice:15},bike:{wet:45,per:15,dark:30,cold:3,hot:26,wind:15,windK:2,ice:40}}[activity];
+    if(wet>=0.1)add('wet',w.wet+wet*w.per);
+    add('wet',Math.max(0,h.pop-40)*0.4);
+    if(f<w.cold)add('cold',(w.cold-f)*(activity==='walk'?3:2.5));
+    if(f>w.hot)add('heat',(f-w.hot)*3.5);
+    if(wind>w.wind)add('wind',(wind-w.wind)*w.windK);
+    if(gust>=50)add('wind',20);
+    if(iceRisk)add('ice',w.ice);
+    if(isDark)add('dark',w.dark);
   }
-  const w={walk:{wet:35,per:12,dark:25,cold:-5,hot:27,wind:25,windK:1.2,ice:10},run:{wet:30,per:10,dark:20,cold:2,hot:18,wind:22,windK:1.5,ice:15},bike:{wet:45,per:15,dark:30,cold:3,hot:26,wind:15,windK:2,ice:40}}[activity];
-  if(wet>=0.1)s-=w.wet+wet*w.per;
-  s-=pop;
-  if(f<w.cold)s-=(w.cold-f)*(activity==='walk'?3:2.5);
-  if(f>w.hot)s-=(f-w.hot)*3.5;
-  if(wind>w.wind)s-=(wind-w.wind)*w.windK;
-  if(gust>=50)s-=20;
-  if(iceRisk)s-=w.ice;
-  if(isDark)s-=w.dark;
-  return Math.max(0,Math.min(100,s));
+  const total=Object.values(p).reduce((a,v)=>a+(v??0),0);
+  const main=(Object.entries(p) as [Factor,number][]).sort((x,y)=>y[1]-x[1])[0]?.[0];
+  return {score:Math.max(0,Math.min(100,100-total)),main};
 }
 
-export interface PlanHour { time:number; score:number; dark:boolean; hour:Hour; }
-export interface Plan { hours:PlanHour[]; best?:{from:number;to:number;score:number}; avoid?:{from:number;to:number}; }
-/** Best two-hour window in the next 36 hours (earliest wins a tie) and the longest poor stretch to avoid. */
+export interface PlanHour { time:number; score:number; dark:boolean; main?:Factor; hour:Hour; }
+export interface Plan {
+  hours:PlanHour[];
+  /** Best full two-hour window that starts on or after the next full hour, over two consecutive hours. */
+  best?:{from:number;to:number;score:number};
+  /** The hour already under way and the next are both good: go now, with this much time left. */
+  fromNow?:{to:number;minutes:number};
+  /** Every full window scores poor; `why` is the factor that most often pulled hours down. */
+  noGood?:{why?:Factor};
+  avoid?:{from:number;to:number};
+}
 export function plan(forecast:Forecast,now:number,activity:Activity,span=36):Plan{
-  const raw=nextHours(forecast,span,now);
-  const hours=raw.map((h,i)=>{
+  const raw=nextHours(forecast,span+1,now);
+  const hours:PlanHour[]=raw.map((h,i)=>{
     const recentWet=raw.slice(Math.max(0,i-3),i+1).some(x=>waterTotal(x)>=0.1);
     const ice=h.temp<=1&&(recentWet||(h.snowDepth??0)>=0.01);
     const d=dark(forecast,h.time);
-    return {time:h.time,score:hourScore(h,activity,d,ice),dark:d,hour:h};
+    const r=hourScore(h,activity,d,ice);
+    return {time:h.time,score:r.score,main:r.main,dark:d,hour:h};
   });
+  const hourStart=Math.floor(now/3600)*3600;
+  const firstFull=now>hourStart+60?hourStart+3600:hourStart;
   let best:Plan['best'];
   for(let i=0;i+1<hours.length;i++){
+    if(hours[i].time<firstFull||hours[i+1].time!==hours[i].time+3600)continue;
     const score=(hours[i].score+hours[i+1].score)/2;
     if(!best||score>best.score+1)best={from:hours[i].time,to:hours[i+1].time+3600,score};
   }
+  let fromNow:Plan['fromNow'];
+  const cur=hours.find(h=>h.time===hourStart),next=hours.find(h=>h.time===hourStart+3600);
+  if(firstFull>hourStart&&cur&&next&&cur.score>=70&&next.score>=70)fromNow={to:next.time+3600,minutes:Math.round((next.time+3600-now)/60)};
+  let noGood:Plan['noGood'];
+  if(!best||best.score<45){
+    const counts=new Map<Factor,number>();
+    hours.filter(h=>h.time>=firstFull&&h.score<45&&h.main).forEach(h=>counts.set(h.main!,(counts.get(h.main!)??0)+1));
+    noGood={why:[...counts.entries()].sort((a,b)=>b[1]-a[1])[0]?.[0]};
+  }
   let avoid:Plan['avoid'],run:number[]=[];
   const flush=()=>{if(run.length>=2&&(!avoid||run.length>(avoid.to-avoid.from)/3600))avoid={from:hours[run[0]].time,to:hours[run[run.length-1]].time+3600};run=[];};
-  hours.forEach((h,i)=>{if(h.score<45&&!h.dark&&waterTotal(h.hour)>=0.1)run.push(i);else flush();});flush();
-  return {hours,best,avoid};
+  hours.forEach((h,i)=>{if(h.time>=firstFull&&h.score<45&&!h.dark&&waterTotal(h.hour)>=0.1)run.push(i);else flush();});flush();
+  return {hours:hours.filter(h=>h.time>=hourStart).slice(0,span),best:noGood?undefined:best,fromNow,noGood,avoid};
 }
 
 /** The one-line answer for the map card: what the sky does next, and the best time to go out. */
@@ -89,7 +114,7 @@ export function decision(forecast:Forecast,now:number){
     sky=start<0?{key:'Dry for the next 24 hours'}:{key:isSnow(hours[start])?'Snow likely from {time}':'Rain likely from {time}',vars:{time:hours[start].time}};
   }
   const p=plan(forecast,now,'walk',24);
-  return {sky,best:p.best&&p.best.score>=45?p.best:undefined};
+  return {sky,best:p.best,fromNow:p.fromNow};
 }
 
 /** Up to three short notes on what is changing: against this time yesterday, then the days ahead. */

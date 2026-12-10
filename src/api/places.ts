@@ -15,6 +15,7 @@ export const cities: Place[] = [
 ];
 import {lithuania} from './geo';
 import {lang} from '../i18n';
+import {canonicalZone} from '../format';
 /** Lithuania as polygons: [0] mainland, [1] Curonian Spit (Natural Earth 1:10m). */
 export const outlineParts = lithuania;
 export const outline = lithuania[0];
@@ -25,7 +26,7 @@ export const unproject = (x: number, y: number) => ({lon: x / LON_SCALE + MAP_LO
 const normalize = (value:string) => value.normalize('NFD').replace(/\p{Diacritic}/gu,'').toLowerCase();
 /** Lithuania and its edges: where the map, stations, roads and warnings have coverage. */
 export const inLithuania=(p:{lat:number;lon:number})=>p.lat>53.85&&p.lat<56.5&&p.lon>20.9&&p.lon<26.9;
-export const placeZone=(p:Place)=>p.tz??'Europe/Vilnius';
+export const placeZone=(p:Place)=>canonicalZone(p.tz)??'Europe/Vilnius';
 export function localPlaces(query: string) { return cities.filter(city => normalize(city.name).includes(normalize(query.trim()))); }
 export async function searchPlaces(query: string, signal: AbortSignal): Promise<Place[]> {
   const params = new URLSearchParams({ name:query, count:'10', language:lang()==='lt'?'lt':'en' });
@@ -33,7 +34,7 @@ export async function searchPlaces(query: string, signal: AbortSignal): Promise<
   if (!response.ok) throw new Error('Search is unavailable');
   const data = await response.json() as {results?: {id:number;name:string;latitude:number;longitude:number;admin1?:string;country?:string;country_code?:string;timezone?:string}[]};
   const known = localPlaces(query);
-  return [...known, ...(data.results ?? []).filter(result => !known.some(city => Math.hypot(city.lat-result.latitude,city.lon-result.longitude)<0.12)).map(result => {const home=result.country_code==='LT';return {id:String(result.id),name:result.name,lat:result.latitude,lon:result.longitude,region:home?result.admin1:[result.admin1,result.country].filter(Boolean).join(', '),...(home||!result.timezone?{}:{tz:result.timezone,country:result.country})};})
+  return [...known, ...(data.results ?? []).filter(result => !known.some(city => Math.hypot(city.lat-result.latitude,city.lon-result.longitude)<0.12)).map(result => {const home=result.country_code==='LT';return {id:String(result.id),name:result.name,lat:result.latitude,lon:result.longitude,region:home?result.admin1:[result.admin1,result.country].filter(Boolean).join(', '),...(home||!canonicalZone(result.timezone)?{}:{tz:canonicalZone(result.timezone),country:result.country})};})
     // Lithuanian places first: they get the full map and live coverage.
     .sort((a,b)=>Number(Boolean(a.tz))-Number(Boolean(b.tz)))].slice(0,8);
 }

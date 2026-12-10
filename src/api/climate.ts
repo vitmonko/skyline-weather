@@ -10,7 +10,7 @@ export interface Climate { days:DayNormal[]; monthPrecip:number[]; }
 export const dayOfYear=(month:number,day:number)=>[0,31,60,91,121,152,182,213,244,274,305,335][month-1]+day-1;
 
 export async function fetchClimate(place:Place,signal:AbortSignal):Promise<Climate>{
-  const key='climate-v1-'+place.lat.toFixed(2)+','+place.lon.toFixed(2);
+  const key='climate-v2-'+place.lat.toFixed(2)+','+place.lon.toFixed(2)+'@'+placeZone(place);
   const cached=load<Climate|null>(key,null);
   if(cached?.days?.length===366)return cached;
   const params=new URLSearchParams({

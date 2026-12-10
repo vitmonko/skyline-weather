@@ -1,7 +1,10 @@
 import {useEffect,useRef,useState} from 'react';
 import {airportPlace,fetchFlights,type Airport,type FlightBoard,type FlightType,type Metar,type MetarSet,type Tone} from '../api/airports';
 import {fetchPlace,nextHours,weather,type Forecast} from '../api/forecast';
-import {ago,amount,clock,compass,percent,speed,temp} from '../format';
+import {ago,amount,compass,percent,speed,temp,clock as clockIn,HOME_ZONE} from '../format';
+/** This file shows Lithuanian data (map, airports): its times are always Lithuanian time. */
+const clock=(unix:number,setting:'12'|'24')=>clockIn(unix,setting,HOME_ZONE);
+
 import type {Settings} from '../hooks/useSettings';
 import {lang,t} from '../i18n';
 import {Glyph} from './AdvicePopup';

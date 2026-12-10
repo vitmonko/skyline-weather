@@ -1,7 +1,7 @@
 import {useMemo} from 'react';
 import {waterTotal,type Forecast} from '../api/forecast';
 import {feelsLike} from '../api/advice';
-import {activities,level,plan,type Activity} from '../api/plan';
+import {activities,factorText,level,plan,type Activity} from '../api/plan';
 import {amount,clock,date,speed,temp} from '../format';
 import type {Settings} from '../hooks/useSettings';
 import {useStored} from '../hooks/useSettings';
@@ -38,7 +38,9 @@ export function BestTime({forecast,now,settings}:{forecast?:Forecast;now:number;
     </div>
     {!result||!result.hours.length?<div className="skeleton skeleton-chart"/>:<>
       <div className="bt-answer" aria-live="polite">
-        {best?<><span className={'adv-chip '+lvl}><i aria-hidden="true"/>{t(levelText[lvl])}</span><strong>{capital(when(best.from))}–{clock(best.to,settings.clock)}</strong><p>{capital(reasons.join(' · '))}</p></>:<strong>{t('No good window in the next 36 hours')}</strong>}
+        {result.fromNow&&<p className="bt-now"><span className="adv-chip good"><i aria-hidden="true"/>{t('Now|go')}</span> {t('Good from now until {time} ({n} min left)',{time:clock(result.fromNow.to,settings.clock),n:result.fromNow.minutes})}</p>}
+        {best?<><span className={'adv-chip '+lvl}><i aria-hidden="true"/>{t(levelText[lvl])}</span><strong>{capital(when(best.from))}–{clock(best.to,settings.clock)}</strong><p>{capital(reasons.join(' · '))}</p></>
+          :<><span className="adv-chip poor"><i aria-hidden="true"/>{t('Poor|advice')}</span><strong>{t('No good two-hour window in the next 36 hours')}</strong>{result.noGood?.why&&<p>{t('Mostly because of {factor}.',{factor:t(factorText[result.noGood.why])})}</p>}</>}
         {result.avoid&&<p className="bt-avoid">{t('Avoid {from}–{to}: rain or snow',{from:when(result.avoid.from),to:clock(result.avoid.to,settings.clock)})}</p>}
       </div>
       <div className="bt-bars" aria-hidden="true">
