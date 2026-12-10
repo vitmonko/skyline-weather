@@ -1,0 +1,10 @@
+import type {Settings} from './hooks/useSettings';
+export const zone='Europe/Vilnius';
+export const round=(value:number)=>String(Math.round(value)).replace('-','−');
+export const temp=(value:number,unit:Settings['temperature'])=>round(unit==='F'?value*1.8+32:value)+'°';
+export const percent=(value:number)=>Number.isFinite(value)?round(value)+'%':'—';
+export const speed=(value:number,unit:Settings['wind'])=>round(value*(unit==='mph'?0.621371:unit==='m/s'?1/3.6:1))+' '+unit;
+export const compass=(value:number)=>['N','NE','E','SE','S','SW','W','NW'][Math.round(value/45)%8];
+export const clock=(unix:number,setting:Settings['clock'])=>new Intl.DateTimeFormat('en-GB',{timeZone:zone,hour:'2-digit',minute:'2-digit',hourCycle:setting==='24'?'h23':'h12'}).format(unix*1000);
+export const date=(unix:number,options:Intl.DateTimeFormatOptions)=>new Intl.DateTimeFormat('en-GB',{timeZone:zone,...options}).format(unix*1000);
+export const amount=(n:number,unit:string)=>new Intl.NumberFormat('en',{maximumFractionDigits:1}).format(n)+' '+unit;
