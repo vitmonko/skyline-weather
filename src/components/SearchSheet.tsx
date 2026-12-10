@@ -1,0 +1,61 @@
+import {useEffect,useRef,useState} from 'react';
+import {localPlaces,searchPlaces,type Place} from '../api/places';
+import {useGeolocation} from '../hooks/useGeolocation';
+import type {Settings} from '../hooks/useSettings';
+import {Icon} from './Icon';
+
+function Sheet({title,close,children}:{title:string;close:()=>void;children:React.ReactNode}){
+  const dialog=useRef<HTMLDialogElement>(null);
+  useEffect(()=>{
+    dialog.current?.showModal();
+  },[]);
+  return <dialog ref={dialog} className="sheet" aria-label={title} onCancel={event=>{event.preventDefault();close();}} onClick={event=>{if(event.target===event.currentTarget)close();}}>
+    <div className="sheet-body"><div className="sheet-title"><h2>{title}</h2><button className="icon-button" aria-label="Close dialog" onClick={close}><Icon name="close"/></button></div>{children}</div>
+  </dialog>;
+}
+export function SearchSheet({close,onSelect,saved,setSaved}:{close:()=>void;onSelect:(place:Place)=>void;saved:Place[];setSaved:(places:Place[])=>void}){
+  const [query,setQuery]=useState('');
+  const [results,setResults]=useState<Place[]>([]);
+  const [status,setStatus]=useState('');
+  const {locate,locating,locationError}=useGeolocation();
+  const select=(place:Place)=>{onSelect(place);close();};
+  useEffect(()=>{
+    const text=query.trim();
+    if(text.length<2){setResults([]);setStatus('');return;}
+    const controller=new AbortController();
+    setResults(localPlaces(text));setStatus('Searching…');
+    const timer=window.setTimeout(async()=>{
+      try{const matches=await searchPlaces(text,controller.signal);if(!controller.signal.aborted){setResults(matches);setStatus(matches.length?'':'No Lithuanian cities found.');}}
+      catch{if(!controller.signal.aborted)setStatus('Online search is unavailable. Try a mapped city or retry by editing your search.');}
+    },280);
+    return ()=>{clearTimeout(timer);controller.abort();};
+  },[query]);
+  function move(index:number,offset:number){
+    const changed=[...saved];
+    [changed[index],changed[index+offset]]=[changed[index+offset],changed[index]];
+    setSaved(changed);
+  }
+  return <Sheet title="Locations" close={close}>
+    <label className="search-field"><Icon name="search"/><input autoFocus value={query} onChange={event=>setQuery(event.target.value)} placeholder="Search Lithuanian cities" aria-label="Search Lithuanian cities"/></label>
+    <button className="locate-button" disabled={locating} onClick={()=>locate(select)}><Icon name="locate"/> {locating?'Finding location…':'Use my location'}</button>
+    {locationError&&<p className="sheet-status" role="status">{locationError}</p>}
+    {query.trim().length>=2?<><p className="sheet-status" role="status">{status}</p><ul className="place-list">{results.map(place=><li key={place.id}><button className="place-result" onClick={()=>select(place)}>{place.name}{place.region&&<small>{place.region}</small>}</button></li>)}</ul></>:<>
+    <h3 className="eyebrow">Saved locations</h3>
+    {saved.length===0?<p className="sheet-status">Save a city with the star beside its forecast.</p>:<ul className="place-list">{saved.map((place,i)=><li key={place.id}>
+      <button className="place-result" onClick={()=>select(place)}>{place.name}</button>
+      <button className="icon-button" aria-label={'Move '+place.name+' up'} disabled={i===0} onClick={()=>move(i,-1)}><Icon name="arrow" size={16}/></button>
+      <button className="icon-button down" aria-label={'Move '+place.name+' down'} disabled={i===saved.length-1} onClick={()=>move(i,1)}><Icon name="arrow" size={16}/></button>
+      <button className="icon-button" aria-label={'Remove '+place.name} onClick={()=>setSaved(saved.filter(city=>city.id!==place.id))}><Icon name="close" size={16}/></button>
+    </li>)}</ul>}
+    </>}
+  </Sheet>;
+}
+const fields={
+  temperature:{label:'Temperature',choices:{C:'Celsius (°C)',F:'Fahrenheit (°F)'}},
+  wind:{label:'Wind speed',choices:{'km/h':'km/h',mph:'mph','m/s':'m/s'}},
+  clock:{label:'Clock',choices:{'24':'24 hours','12':'12 hours'}},
+  theme:{label:'Appearance',choices:{auto:'Automatic',light:'Light',dark:'Dark'}}
+};
+export function SettingsSheet({settings,setSettings,close}:{settings:Settings;setSettings:(value:Settings)=>void;close:()=>void}){
+  return <Sheet title="Settings" close={close}>{(Object.keys(fields) as (keyof Settings)[]).map(key=><label className="settings-row" key={key}><span>{fields[key].label}</span><select value={settings[key]} onChange={event=>setSettings({...settings,[key]:event.target.value})}>{Object.entries(fields[key].choices).map(([value,label])=><option key={value} value={value}>{label}</option>)}</select></label>)}</Sheet>;
+}
