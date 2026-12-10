@@ -3,7 +3,11 @@ import {createRoot} from 'react-dom/client';
 import {MotionConfig,motion} from 'framer-motion';
 import {fetchAir,fetchCountry,fetchPlace} from './api/forecast';
 import {cities,type Place} from './api/places';
-import {sampleCountry} from './api/sample';
+import {sampleClimate,sampleCountry,sampleEnsemble,sampleObservations} from './api/sample';
+import {agreement,fetchEnsemble} from './api/ensemble';
+import {fetchClimate,type Climate} from './api/climate';
+import {fetchObservations} from './api/observations';
+import {ClimatePanel,ModelsPanel,ObservedPanel} from './components/InsightPanels';
 import {Details,DailyList,Hero,HourlyStrip} from './components/ForecastPanels';
 import {Icon} from './components/Icon';
 import {SearchSheet,SettingsSheet} from './components/SearchSheet';
@@ -17,6 +21,7 @@ import './style.css';
 const demoSetting=new URLSearchParams(location.search).get('demo');
 const demo=demoSetting&&['light','dark','rain','night'].includes(demoSetting)?demoSetting:null;
 const sample=demo?sampleCountry(demo):undefined;
+const sampleObs=demo?sampleObservations(demo):undefined;
 /** Shareable state: ?city=<id> for mapped cities, plus name/lat/lon for searched places, and ?layer=precipitation. */
 function placeFromUrl(params:URLSearchParams):Place|null{
   const id=params.get('city');
@@ -47,11 +52,20 @@ function App(){
   const touch=useRef<{x:number;y:number}|null>(null);
   const [pull,setPull]=useState(0);
   const isMapped=cities.some(city=>city.id===selected.id);
-  const countryState=useForecast('country-v1',demo?null:fetchCountry,refresh);
+  const countryState=useForecast('country-v2',demo?null:fetchCountry,refresh);
   const placeRequest=useCallback((signal:AbortSignal)=>fetchPlace(selected,signal),[selected]);
-  const local=useForecast('place-v1-'+selected.id,demo||isMapped?null:placeRequest,refresh);
+  const local=useForecast('place-v2-'+selected.id,demo||isMapped?null:placeRequest,refresh);
   const country=sample??countryState.cache?.data;
+  const ensembleRequest=useCallback((signal:AbortSignal)=>fetchEnsemble(selected,signal),[selected]);
+  const ensembleState=useForecast('models-v1-'+selected.id,demo?null:ensembleRequest,refresh);
+  const observationState=useForecast('lhmt-v1',demo?null:fetchObservations,refresh);
+  const [climate,setClimate]=useState<{id:string;data?:Climate;phase:'loading'|'ready'|'error'}>({id:'',phase:'loading'});
   const forecast=isMapped?country?.[selected.id]:local.cache?.data;
+  const ensemble=demo?(forecast?sampleEnsemble(forecast):undefined):ensembleState.cache?.data;
+  const nowSeconds=demo?(forecast?.current.time??0):Math.floor(minutes/1000);
+  const modelAgreement=ensemble?agreement(ensemble,nowSeconds,24):null;
+  const modelBand=ensemble?agreement(ensemble,nowSeconds,36)?.band:undefined;
+  const observations=sampleObs??observationState.cache?.data;
   const atmosphere=getAtmosphere(forecast?.current,forecast?.days[0]);
   const effectiveTheme=demo==='dark'||demo==='night'?'dark':demo?'light':settings.theme;
   const natural=atmospheres[atmosphere];
@@ -86,6 +100,13 @@ function App(){
     history.replaceState(null,'',location.pathname+(query?'?'+query:'')+location.hash);
   },[selected,layer]);
   useEffect(()=>{
+    if(demo){setClimate({id:selected.id,data:sampleClimate(),phase:'ready'});return;}
+    const controller=new AbortController();
+    setClimate(previous=>previous.id===selected.id?previous:{id:selected.id,phase:'loading'});
+    fetchClimate(selected,controller.signal).then(data=>{if(!controller.signal.aborted)setClimate({id:selected.id,data,phase:'ready'});}).catch(()=>{if(!controller.signal.aborted)setClimate({id:selected.id,phase:'error'});});
+    return ()=>controller.abort();
+  },[selected]);
+  useEffect(()=>{
     if(demo)return;
     const controller=new AbortController();
     fetchAir(selected,controller.signal).then(value=>{if(!controller.signal.aborted)setAir({id:selected.id,value});}).catch(()=>{});
@@ -115,9 +136,17 @@ function App(){
           <motion.div initial={{opacity:0,y:8}} animate={{opacity:1,y:0}} transition={{duration:.26}}><WeatherMap country={country} settings={settings} selected={selected} onSelect={choose} layer={layer} onLayer={setLayer} now={now}/></motion.div>
           <motion.div initial={{opacity:0,y:8}} animate={{opacity:1,y:0}} transition={{duration:.26,delay:.04}}><Hero forecast={forecast} place={selected} settings={settings} saved={savedSelected} toggleSave={toggleSave} now={now} stale={stale}/></motion.div>
         </div>
-        <HourlyStrip forecast={forecast} settings={settings} now={now}/>
-        <div className="bottom-grid"><DailyList forecast={forecast} settings={settings}/><Details forecast={forecast} settings={settings} air={air.id===selected.id?air.value:null}/></div>
-        <footer><span>Forecasts from <a href="https://open-meteo.com/">Open-Meteo</a></span><span>Times in Europe/Vilnius</span></footer>
+        <HourlyStrip forecast={forecast} settings={settings} now={now} band={modelBand}/>
+        <div className="bottom-grid"><DailyList forecast={forecast} settings={settings}/><Details forecast={forecast} settings={settings} air={air.id===selected.id?air.value:null} now={now}/></div>
+        <div className="insight-grid">
+          <ObservedPanel set={observations} phase={demo?'ready':observationState.phase} place={selected} forecast={forecast} settings={settings} now={nowSeconds}/>
+          <ModelsPanel agreement={modelAgreement} phase={demo?'ready':ensembleState.phase} forecast={forecast} settings={settings}/>
+          <ClimatePanel climate={climate.id===selected.id?climate.data:undefined} phase={climate.phase} forecast={forecast} settings={settings}/>
+        </div>
+        <footer>
+          <span>Forecasts: <a href="https://open-meteo.com/">Open-Meteo</a> (best match; ECMWF, DWD ICON, NOAA GFS and MET Norway for comparison) · Observations: <a href="https://www.meteo.lt/">LHMT</a>, CC BY-SA 4.0 · Climate: ERA5 via Open-Meteo</span>
+          <span>Times in Europe/Vilnius</span>
+        </footer>
       </main>
       {sheet==='search'&&<SearchSheet saved={saved} setSaved={setSaved} onSelect={choose} close={()=>setSheet(null)}/>}
       {sheet==='settings'&&<SettingsSheet settings={settings} setSettings={setSettings} close={()=>setSheet(null)}/>}

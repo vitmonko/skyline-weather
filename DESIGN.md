@@ -18,8 +18,15 @@ Daylight uses cool blue-grey, golden hour uses sand, overcast uses slate, rain u
 
 | Layer | Encoding |
 | --- | --- |
-| Temperature | Fixed scale −20 to 30 °C, denser stops between −10 and 10 °C; terraced bands per isotherm step (1, 2 or 5° by spread); isotherm labels; 0 °C line in white |
+| Temperature | Fixed scale −25 to 35 °C, violet → blue → cyan | green → yellow → orange → crimson, stops densest between −8 and 9 °C so each 1° step differs by ΔE ≥ 5; terraced bands per isotherm step (1, 2 or 5° by spread); isotherm labels; 0 °C line in white |
 | Rain | mm in the hour, log scale 0.1 → 10: light cyan, blue, indigo, violet, magenta; falling streaks |
 | Snow | cm in the hour, pale ice wash under rain, drifting flecks, dashed 0.1 cm edge |
 
 Rain and snow differ by texture and motion as well as colour. The legend sits inside the map on desktop and below it on phones so it never covers the country.
+
+## Colour review (December 2026)
+
+- Text contrast (WCAG 2.2 AA) passes in every atmosphere: ink 7–13:1, muted 5.2–6.9:1, accent 5.1–7.6:1. Dark muted text was raised to `#c3d2da` (the storm palette had 4.4:1).
+- Hourly precipitation bars use `--bar` per theme (3.6–5.2:1 against panels; the old single colour fell to 2.2:1 in dark themes).
+- The old temperature scale was palest exactly where Lithuanian winters sit (−3…+3 °C), so the map washed out; the new scale keeps saturation there.
+- Climate anomalies use warm orange `#d9783f` and cool blue `#3f86c4`; model-confidence uses the accent (high), amber (medium) and rust (low) as a left rule plus the word, never colour alone.
