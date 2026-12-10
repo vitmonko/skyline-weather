@@ -1,5 +1,6 @@
 import {useCallback,useEffect,useMemo,useRef,useState,type ReactNode} from 'react';
-import {cities,outline,project,type Place} from '../api/places';
+import {cities,outlineParts,project,unproject,type Place} from '../api/places';
+import {lakes,neighbours} from '../api/geo';
 import {nextHours,weather,type Country,type Forecast,type Hour} from '../api/forecast';
 import {stationName,type ObservationSet,type Observation,type Station} from '../api/observations';
 import {hourAt,type Sea} from '../api/marine';
@@ -23,16 +24,13 @@ const layers:{id:Layer;label:string;full:string;short:string;icon:string;group:'
   {id:'precipitation',label:'Rain & snow',full:'Rain & snow',short:'Rain/snow',icon:'drop',group:'Forecast'},
   {id:'wind',label:'Wind',full:'Wind',short:'Wind',icon:'wind',group:'Forecast'},
 ];
-const polygon=outline.map(([lon,lat])=>project(lon,lat).join(',')).join(' ');
-const [MW,MH]=[800,600];
-const contextPaths=[
-  'M90 -10 C102 47 104 70 95 108 S75 183 84 219 S95 250 93 284 S80 327 94 360 S108 409 79 447 S66 495 67 600',
-  'M96 276 C119 315 130 347 117 386 S107 435 99 481',
-  'M89 454 C122 447 169 458 205 492 S245 523 274 532 S311 544 324 600',
-  'M714 0 C704 83 768 119 750 206 S745 286 800 340',
-];
-const outlinePoints=outline.map(([lon,lat])=>project(lon,lat) as [number,number]);
-const unproject=(x:number,y:number)=>({lon:x/112+20.25,lat:56.85-y/192});
+const toPath=(rings:[number,number][][])=>rings.map(ring=>'M'+ring.map(([lon,lat])=>project(lon,lat).map(v=>v.toFixed(1)).join(',')).join('L')+'Z').join('');
+/** Lithuania (mainland + Curonian Spit), neighbours and lakes from Natural Earth 1:10m. */
+const countryPath=toPath(outlineParts);
+const neighbourPaths=Object.entries(neighbours).map(([name,rings])=>({name,d:toPath(rings)}));
+const lakePath=toPath(lakes);
+const MW=800,MH=600;
+const outlinePoints=outlineParts.map(part=>part.map(([lon,lat])=>project(lon,lat) as [number,number]));
 const km=(a:{lat:number;lon:number},b:{lat:number;lon:number})=>{const r=Math.PI/180,dLat=(b.lat-a.lat)*r,dLon=(b.lon-a.lon)*r;return 12742*Math.asin(Math.sqrt(Math.sin(dLat/2)**2+Math.cos(a.lat*r)*Math.cos(b.lat*r)*Math.sin(dLon/2)**2));};
 /** "12 km NW of Kaunas" for a tapped point, or the city itself when within 4 km. */
 function pointPlace(lat:number,lon:number):Place{
@@ -352,15 +350,16 @@ export function WeatherMap({country,observations,sea,forecast,settings,selected,
               <pattern id="map-grid" width="56" height="48" patternUnits="userSpaceOnUse"><path d="M56 0H0V48" fill="none" stroke="#90b6c8" strokeOpacity=".13" strokeWidth="1" strokeDasharray="2 5"/></pattern>
               <linearGradient id="land" x2="1" y2="1"><stop stopColor="#284756"/><stop offset="1" stopColor="#213947"/></linearGradient>
             </defs>
-            <rect width={MW} height={MH} fill="url(#map-grid)"/>
-            {contextPaths.map(path=><path key={path} d={path} fill="none" stroke="#567989" strokeOpacity=".36" strokeWidth="1.1"/>)}
-            <polygon points={polygon} fill="url(#land)" stroke="#aac8c8" strokeWidth="1.6"/>
+            <rect x={-MW} y={-MH} width={MW*3} height={MH*3} fill="url(#map-grid)"/>
+            {neighbourPaths.map(n=><path key={n.name} d={n.d} className="neighbour-land"/>)}
+            <path d={countryPath} fill="url(#land)"/>
           </svg>
           <FieldCanvas samples={samples} layer={fieldLayer} motion={motion} labels={options.labels} format={format} windFormat={windFormat} avoid={avoid}/>
           <svg className="terrain overlay" viewBox="0 0 800 600" aria-hidden="true">
-            <polygon points={polygon} fill="none" stroke="#bce2dc" strokeOpacity=".82" strokeWidth="1.5"/>
+            <path d={lakePath} className="lakes"/>
+            <path d={countryPath} fill="none" stroke="#bce2dc" strokeOpacity=".85" strokeWidth="1.3" strokeLinejoin="round"/>
             {layer==='live'&&readings.map(r=><circle key={r.id} cx={r.x} cy={r.y} r="3.2" className="station-dot"/>)}
-            <g className="geo-labels"><text x="458" y="58">LATVIA</text><text x="658" y="435">BELARUS</text><text x="207" y="544">POLAND</text><text x="24" y="407">BALTIC SEA</text><text x="117" y="494">KALININGRAD</text></g>
+            <g className="geo-labels"><text x="458" y="58">LATVIA</text><text x="658" y="435">BELARUS</text><text x="207" y="544">POLAND</text><text x="44" y="372" transform="rotate(-90 44 372)" className="sea-label">BALTIC SEA</text><text x="117" y="494">KALININGRAD</text></g>
             <g className="compass" transform="translate(760 560)"><text textAnchor="middle" y="-19">N</text><path d="m0-10 7 19-7-4-7 4Z" fill="none" stroke="currentColor"/><path d="m0-10 0 15-7 4Z" fill="currentColor"/></g>
             {!isCity&&<g className="map-pin" transform={`translate(${sx} ${sy})`}><path d="M0 0C-7-10-11-15-11-21a11 11 0 0 1 22 0c0 6-4 11-11 21Z"/><circle cy="-21" r="4"/></g>}
           </svg>
