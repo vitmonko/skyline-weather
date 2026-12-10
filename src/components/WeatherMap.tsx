@@ -55,7 +55,7 @@ const windMax=windStops[windStops.length-1][0];
 const windGradient='linear-gradient(90deg,'+windStops.map(([v,c])=>'rgb('+c.join(',')+') '+(v/windMax*100).toFixed(1)+'%').join(',')+')';
 function Legend({layer,settings}:{layer:Layer;settings:Settings}){
   if(layer==='precipitation')return <div className="map-key"><span className="key-title">{t('Rain in the hour, mm')}</span><span className="key-scale" style={{background:rainGradient}}/>
-    <div className="key-ticks">{[[0.1,0],[1,40],[5,80]].map(([value,left])=><span key={value} style={{left:left+'%',translate:left?undefined:'0'}}>{value}</span>)}</div>
+    <div className="key-ticks">{[[0.1,0],[1,40],[5,80]].map(([value,left])=><span key={value} style={{left:left+'%',translate:left?undefined:'0'}}>{amount(value,'')}</span>)}</div>
     <span className="key-line"><i className="snow"/> {t('Snow in the hour, cm')}</span></div>;
   if(layer==='wind')return <div className="map-key"><span className="key-title">{t('Wind speed')}, {settings.wind}</span><span className="key-scale" style={{background:windGradient}}/>
     <div className="key-ticks">{[0,15,30,50].map(v=><span key={v} style={{left:v/windMax*100+'%',translate:v?undefined:'0'}}>{speed(v,settings.wind).split(' ')[0]}</span>)}</div>
@@ -334,7 +334,7 @@ export function WeatherMap({country,observations,sea,forecast,settings,selected,
   const layerMeta=layers.find(l=>l.id===layer)!;
   // Sea conditions off Klaipėda at the selected time, shown on the Baltic.
   const seaHour=sea&&current?(()=>{const p=sea.points.find(x=>x.id==='klaipeda');return p?hourAt(p,current):undefined;})():undefined;
-  const seaNow=seaHour&&seaHour.sst!==null&&seaHour.wave!==null?{water:(settings.temperature==='F'?Math.round(seaHour.sst*1.8+32):Math.round(seaHour.sst*10)/10)+'°',wave:amount(seaHour.wave,'m')}:null;
+  const seaNow=seaHour&&seaHour.sst!==null&&seaHour.wave!==null?{water:amount(settings.temperature==='F'?Math.round(seaHour.sst*1.8+32):Math.round(seaHour.sst*10)/10,'')+'°',wave:amount(seaHour.wave,'m')}:null;
   return <section className="map-shell" aria-labelledby="map-title">
     <h1 id="map-title" className="sr-only">{t('Lithuania weather map')}</h1>
     <div className="map-toolbar">

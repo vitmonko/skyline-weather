@@ -7,7 +7,7 @@ import {latest,nationalSummary,nearestStation,stationName,type ObservationSet} f
 import {ago,amount,clock,date,round,speed,temp,zone} from '../format';
 import type {Settings} from '../hooks/useSettings';
 import {Icon} from './Icon';
-import {capital,count,genitive,lang,t,windFrom} from '../i18n';
+import {capital,count,genitive,lang,locale,t,windFrom} from '../i18n';
 const tr=t;
 import {tempColor} from './fieldRenderer';
 import {cities} from '../api/places';
@@ -15,7 +15,7 @@ import {hourAt,seaState,type Sea} from '../api/marine';
 import {compass} from '../format';
 
 type Phase='loading'|'ready'|'error';
-const signed=(value:number)=>(value>0?'+':value<0?'−':'±')+Math.abs(Math.round(value*10)/10).toLocaleString('en',{maximumFractionDigits:1});
+const signed=(value:number)=>(value>0?'+':value<0?'−':'±')+Math.abs(Math.round(value*10)/10).toLocaleString(locale(),{maximumFractionDigits:1});
 /** Temperature difference in the user's unit (a °F difference is ×1.8, without the +32 offset). */
 const tempDelta=(celsius:number,settings:Settings)=>signed(settings.temperature==='F'?celsius*1.8:celsius)+'°';
 const conditionLabel=(code:string|null)=>code?t(code.replace(/-/g,' ').replace(/^./,c=>c.toUpperCase())):'';
@@ -57,7 +57,7 @@ export function ObservedPanel({set,phase,place,forecast,settings,now}:{set?:Obse
         <Stat label={t('Wind · gust')} value={reading.wind!==null?speed(reading.wind*3.6,settings.wind):'—'} note={gusts.length?t('24 h max gust {v}',{v:speed(Math.max(...gusts)*3.6,settings.wind)}):undefined}/>
         <Stat label={t('Snow depth')} value={reading.snow!==null?amount(reading.snow,'cm'):t('Not measured')}/>
         <Stat label={t('Humidity')} value={reading.rh!==null?round(reading.rh)+'%':'—'}/>
-        <Stat label={t('Pressure · 3 h')} value={reading.pressure!==null?amount(reading.pressure,'hPa'):'—'} note={reading.pressure!==null&&pressureThen!=null?(Math.abs(reading.pressure-pressureThen)<0.5?t('Steady'):t(reading.pressure>pressureThen?'Rising {v}':'Falling {v}',{v:signed(reading.pressure-pressureThen)+' hPa'})):undefined}/>
+        <Stat label={t('Pressure · 3 h')} value={reading.pressure!==null?amount(reading.pressure,'hPa'):'—'} note={reading.pressure!==null&&pressureThen!=null?(Math.abs(reading.pressure-pressureThen)<0.5?t('Steady'):t(reading.pressure>pressureThen?'Rising {v}':'Falling {v}',{v:amount(Math.abs(reading.pressure-pressureThen),'hPa')})):undefined}/>
       </div>
       <p className="attribution">{t('Data:')} <a href="https://www.meteo.lt/">{t('Lithuanian Hydrometeorological Service')}</a> (LHMT), <a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a>. {t('Snapshot {age}.',{age:ago(Math.max(0,Math.floor((now-set.fetched)/60)))})}</p>
     </>}
@@ -161,7 +161,7 @@ export function SeaPanel({sea,phase,settings,now,coastWind}:{sea?:Sea;phase:Phas
   const thresholds=[1.25,2.5,4].filter(level=>level<max);
   const klaipeda=sea.points.find(p=>p.id==='klaipeda');
   const nowK=klaipeda?hourAt(klaipeda,now):undefined;
-  const seaLabel=(v:number)=>(settings.temperature==='F'?Math.round(v*1.8+32):Math.round(v*10)/10)+'°';
+  const seaLabel=(v:number)=>amount(settings.temperature==='F'?Math.round(v*1.8+32):Math.round(v*10)/10,'')+'°';
   return <section className="panel forecast-panel sea-panel" aria-labelledby="sea-title">
     {head}
     <div className="sea-layout">
@@ -181,7 +181,7 @@ export function SeaPanel({sea,phase,settings,now,coastWind}:{sea?:Sea;phase:Phas
           {coastWind&&<> {t('Coastal wind {v} {from}',{v:speed(coastWind.speed,settings.wind),from:windFrom(coastWind.dir)})}{coastWind.gust!==undefined?', '+t('gusts {v}',{v:speed(coastWind.gust,settings.wind)}):''}; {t('air {v}',{v:temp(coastWind.air,settings.temperature)})}{nowK?.sst!=null?', '+t('water {v}',{v:seaLabel(nowK.sst)}):''}.</>}
           {nowK?.level!=null&&<> {t('Sea level {v} cm vs mean.',{v:(nowK.level>=0?'+':'−')+Math.abs(Math.round(nowK.level*100))})}</>}</p>
         <svg className="sea-chart" viewBox={'0 0 '+W+' '+(H+16)} role="img" aria-label={t('Wave height, next 48 hours: ')+offshore.map((p,i)=>t('{place} up to {v}',{place:t(p.name),v:amount(Math.max(...series[i].map(h=>h.wave??0)),'m')})).join(', ')}>
-          {thresholds.map(level=><g key={level}><line x1="0" x2={W} y1={y(level)} y2={y(level)} className="sea-threshold"/><text x="2" y={y(level)-4}>{seaState(level+0.01)} ≥ {amount(level,'m')}</text></g>)}
+          {thresholds.map(level=><g key={level}><line x1="0" x2={W} y1={y(level)} y2={y(level)} className="sea-threshold"/><text x="2" y={y(level)+12} className="sea-threshold-label">{seaState(level+0.01)} ≥ {amount(level,'m')}</text></g>)}
           <line x1="0" x2={W} y1={y(0)} y2={y(0)} className="sea-axis"/>
           {series.map((hours,k)=><path key={k} className={'sea-line l'+k} d={'M'+hours.map((h,i)=>x(i)+','+y(h.wave??0)).join(' L')}/>)}
           {series[0]?.filter((_,i)=>i%12===0).map((h,i)=><text key={h.time} x={x(i*12)} y={H+13} className="sea-tick">{i===0?tr('Now'):capital(date(h.time,{weekday:'short'}))+' '+clock(h.time,'24').slice(0,2)+(lang()==='lt'?' val.':'h')}</text>)}

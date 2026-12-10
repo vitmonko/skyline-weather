@@ -157,6 +157,10 @@ function App(){
           <h2 className="section-heading">{t('Forecast for {name}',{name:selected.name})}</h2>
           {saved.length>0&&<div className="saved-strip" aria-label={t('Saved locations')}>{saved.map(place=><button key={place.id} aria-pressed={selected.id===place.id} onClick={()=>choose(place)}>{place.name}</button>)}</div>}
         </div>
+        <section className="page-section" aria-labelledby="seasons-heading">
+          <h3 className="section-label" id="seasons-heading">{t('Seasons')}</h3>
+          <Seasons place={selected} now={nowSeconds||Math.floor(minutes/1000)} todayLength={forecast?.days[0]?.daylight} settings={settings}/>
+        </section>
         <section className="page-section" aria-labelledby="now-heading">
           <h3 className="section-label" id="now-heading">{t('Right now')}</h3>
           <div className="row-3">
@@ -176,10 +180,6 @@ function App(){
             <ModelsPanel agreement={modelAgreement} phase={demo?'ready':ensembleState.phase} forecast={forecast} settings={settings}/>
             <ClimatePanel climate={climate.id===selected.id?climate.data:undefined} phase={climate.phase} forecast={forecast} settings={settings}/>
           </div>
-        </section>
-        <section className="page-section" aria-labelledby="seasons-heading">
-          <h3 className="section-label" id="seasons-heading">{t('Seasons')}</h3>
-          <Seasons place={selected} now={nowSeconds||Math.floor(minutes/1000)} todayLength={forecast?.days[0]?.daylight} settings={settings}/>
         </section>
         <section className="page-section" id="sea" aria-labelledby="sea-heading">
           <h3 className="section-label" id="sea-heading">{t('Baltic coast')}</h3>
