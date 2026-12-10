@@ -3,7 +3,7 @@ name: Deploy Skyline to GitHub Pages
 on:
   push:
     branches: [main]
-  # Hourly rebuild publishes fresh LHMT station observations and airport METARs (both block browser requests).
+  # Hourly rebuild publishes fresh LHMT station observations, airport METARs and MeteoAlarm warnings (all block browser requests).
   schedule:
     - cron: '23 * * * *'
   workflow_dispatch:
@@ -37,6 +37,11 @@ jobs:
         continue-on-error: true
         timeout-minutes: 2
         run: node scripts/fetch-metar.mjs
+      - name: Fetch weather warnings
+        # MeteoAlarm blocks browser requests; a failed fetch leaves the site without the warnings banner.
+        continue-on-error: true
+        timeout-minutes: 2
+        run: node scripts/fetch-warnings.mjs
       - name: Type-check and build
         run: npm run build
       - name: Upload Pages artifact

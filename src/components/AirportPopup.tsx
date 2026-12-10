@@ -123,7 +123,7 @@ export function AirportPopup({airport,settings,metars,now,close}:{airport:Airpor
                 </div>
                 <div className="ap-route">
                   <strong>{f.city}{f.code&&<span> {f.code}</span>}</strong>
-                  <span>{f.number}{f.airline&&' · '+f.airline.split(' ').map(w=>w.length<=3?w:w[0]+w.slice(1).toLowerCase()).join(' ')}</span>
+                  <span>{f.number}{f.airline&&' · '+f.airline.split(' ').map(w=>w.length<=2||['SAS','LOT','KLM','TAP','UIA','LOT'].includes(w)?w:w[0]+w.slice(1).toLowerCase()).join(' ')}</span>
                 </div>
                 <div className="ap-meta">
                   {statusChip(f.tone,f.status||t('Scheduled'))}

@@ -1,0 +1,75 @@
+import {nextHours,outlook,weather,type Forecast,type NowcastStep} from '../api/forecast';
+import type {Place} from '../api/places';
+import {countyName,levelName,warningKinds,type Warning} from '../api/warnings';
+import {amount,clock,date,temp} from '../format';
+import type {Settings} from '../hooks/useSettings';
+import {capital,genitive,lang,t} from '../i18n';
+import {Icon} from './Icon';
+import {Glyph} from './AdvicePopup';
+
+const sameDay=(a:number,b:number)=>date(a,{weekday:'short',day:'numeric'})===date(b,{weekday:'short',day:'numeric'});
+function span(w:Warning,now:number,setting:Settings['clock']){
+  const at=(unix:number)=>(sameDay(unix,now)?'':capital(date(unix,{weekday:'short'}))+' ')+clock(unix,setting);
+  return w.onset<=now?t('In force until {time}',{time:at(w.expires)}):t('From {from} to {to}',{from:at(w.onset),to:at(w.expires)});
+}
+
+/** One-line nowcast from 15-minute steps, plus whether to draw bars at all. */
+function nowcastText(steps:NowcastStep[],now:number,setting:Settings['clock']){
+  const ahead=steps.filter(s=>s.time+900>now).slice(0,8);
+  if(!ahead.length)return null;
+  const wet=(s:NowcastStep)=>s.precip>=0.05||s.snow>=0.02;
+  const kind=(s:NowcastStep)=>s.snow>=0.02&&s.snow*7>=s.precip?t('Snow'):t('Rain');
+  const first=ahead.findIndex(wet);
+  if(first<0)return {text:t('No rain or snow in the next 2 hours'),ahead};
+  if(first===0){
+    const dry=ahead.findIndex(s=>!wet(s));
+    return {text:dry<0?t('{kind} for the next 2 hours',{kind:kind(ahead[0])}):t('{kind} now, easing around {time}',{kind:kind(ahead[0]),time:clock(ahead[dry].time,setting)}),ahead};
+  }
+  const mins=Math.max(5,Math.round((ahead[first].time-now)/300)*5);
+  return {text:t('{kind} from about {time} (in {n} min)',{kind:kind(ahead[first]),time:clock(ahead[first].time,setting),n:mins}),ahead};
+}
+
+export function Today({place,forecast,nowcast,warnings,county,warningsReady,settings,now,onAdvice}:{
+  place:Place;forecast?:Forecast;nowcast?:NowcastStep[];warnings:Warning[];county?:string;warningsReady:boolean;settings:Settings;now:number;onAdvice:()=>void;
+}){
+  const hours=forecast?nextHours(forecast,24,now):[];
+  const current=forecast?.current;
+  const cond=current?weather(current.code):undefined;
+  const tomorrow=forecast?.days[1];
+  const cast=nowcast?nowcastText(nowcast,now,settings.clock):null;
+  const maxBar=Math.max(0.5,...(cast?.ahead.map(s=>s.precip)??[0]));
+  const text=(w:Warning)=>lang()==='lt'&&w.lt?w.lt:w.en;
+  const area=county?countyName(county):undefined;
+  return <section className="panel today" id="today" aria-labelledby="today-title">
+    <div className="today-main">
+      <p className="eyebrow" id="today-title">{t('Today in {name}',{name:place.name})}</p>
+      {forecast&&cond&&current?<>
+        <p className="today-summary"><strong>{temp(current.temp,settings.temperature)}</strong> {cond.label.toLowerCase()}{hours.length>0&&' · '+outlook(hours,unix=>clock(unix,settings.clock),12,current.code)}</p>
+        {tomorrow&&<p className="today-next">{t('Tomorrow {min} to {max}, {cond}',{min:temp(tomorrow.min,settings.temperature),max:temp(tomorrow.max,settings.temperature),cond:weather(tomorrow.code).label.toLowerCase()})}</p>}
+      </>:<div className="skeleton skeleton-line"/>}
+      <div className="today-cast" aria-live="polite">
+        <p><Icon name="drop" size={15}/>{cast?cast.text:nowcast===undefined?t('Checking the next 2 hours…'):t('Short-term rain forecast unavailable')}</p>
+        {cast&&cast.ahead.some(s=>s.precip>0)&&<div className="cast-bars" role="img" aria-label={t('Precipitation in 15-minute steps for the next 2 hours, up to {mm}',{mm:amount(Math.round(maxBar*10)/10,'mm')})}>
+          {cast.ahead.map(s=><span key={s.time} className={s.precip<0.05&&s.snow<0.02?'dry':s.snow>=0.02?'snow':''} style={{height:s.precip<0.05&&s.snow<0.02?'2px':Math.max(8,Math.round(s.precip/maxBar*100))+'%'}}/>)}
+          <i>{t('now')}</i><i>+1 {t('h')}</i><i>+2 {t('h')}</i>
+        </div>}
+      </div>
+      <button className="pc-advice today-advice" onClick={onAdvice}><Icon name="spark" size={15}/>{t('Recommendations')}</button>
+    </div>
+    <div className="today-warnings">
+      {warnings.length?<ul>{warnings.map(w=>{const kind=warningKinds[w.type];const tx=text(w);return <li key={w.id} className={'warning level-'+w.level}>
+        <details>
+          <summary>
+            <span className="warning-icon"><Icon name={kind?.icon??'spark'} size={18}/></span>
+            <span className="warning-body"><span className="warning-level">{t(levelName[w.level])} · {t(kind?.label??'Warning')}</span><strong>{capital(tx.event)}</strong><small>{span(w,now,settings.clock)}</small></span>
+          </summary>
+          {tx.description&&<p>{tx.description}</p>}
+          {tx.instruction&&<p className="warning-do">{tx.instruction}</p>}
+        </details>
+      </li>;})}</ul>
+      :warningsReady?<p className="no-warnings"><Glyph name="check" size={16}/>{area?t('No weather warnings for {county} county',{county:genitive(area)}):t('No weather warnings for this place')}</p>
+      :<p className="no-warnings muted">{t('Weather warnings unavailable')}</p>}
+      <p className="warning-source">{t('Warnings: LHMT via')} <a href="https://meteoalarm.org/en/live/region/LT" target="_blank" rel="noreferrer">MeteoAlarm</a></p>
+    </div>
+  </section>;
+}

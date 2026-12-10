@@ -8,6 +8,8 @@ import {amount,clock,compass,date,speed,temp} from '../format';
 import type {Settings} from '../hooks/useSettings';
 import {Icon} from './Icon';
 import {airports,type Airport} from '../api/airports';
+import {counties} from '../api/counties';
+import {countyLevels,levelName,warningKinds,type WarningSet} from '../api/warnings';
 import {PlaneIcon} from './AirportPopup';
 import {capital,count,genitive,t,windFrom} from '../i18n';
 import {FieldRenderer,rainStops,tempColor,tempStops,windStops,type FieldLayer,type FieldSample} from './fieldRenderer';
@@ -17,7 +19,7 @@ export type Layer='live'|'temperature'|'precipitation'|'wind';
 export interface MapOptions { values:boolean; labels:boolean; animate:boolean; airports?:boolean; }
 export const defaultMapOptions:MapOptions={values:true,labels:true,animate:true,airports:true};
 type Props={
-  country?:Country;observations?:ObservationSet;sea?:Sea;forecast?:Forecast;settings:Settings;selected:Place;onSelect:(place:Place)=>void;onAdvice:()=>void;onAirport:(airport:Airport)=>void;
+  country?:Country;observations?:ObservationSet;sea?:Sea;forecast?:Forecast;settings:Settings;selected:Place;onSelect:(place:Place)=>void;onAdvice:()=>void;onAirport:(airport:Airport)=>void;warnings?:WarningSet;
   layer:Layer;onLayer:(layer:Layer)=>void;now?:number;options:MapOptions;setOptions:(options:MapOptions)=>void;
   saved:boolean;toggleSave:()=>void;status:ReactNode;notice?:ReactNode;
 };
@@ -27,6 +29,7 @@ const layers:{id:Layer;label:string;full:string;short:string;icon:string;group:'
   {id:'precipitation',label:'Rain & snow',full:'Rain & snow',short:'Rain/snow',icon:'drop',group:'Forecast'},
   {id:'wind',label:'Wind',full:'Wind',short:'Wind',icon:'wind',group:'Forecast'},
 ];
+const countyPaths=counties.map(c=>({id:c.id,d:'M'+c.rings.map(r=>r.map(([lon,lat])=>project(lon,lat).map(v=>v.toFixed(1)).join(',')).join('L')).join('ZM')+'Z'}));
 const toPath=(rings:[number,number][][])=>rings.map(ring=>'M'+ring.map(([lon,lat])=>project(lon,lat).map(v=>v.toFixed(1)).join(',')).join('L')+'Z').join('');
 /** Lithuania (mainland + Curonian Spit), neighbours and lakes from Natural Earth 1:10m. */
 const countryPath=toPath(outlineParts);
@@ -274,9 +277,12 @@ function OptionsMenu({options,setOptions,systemReduced}:{options:MapOptions;setO
 }
 
 /* ---------- The map explorer ---------- */
-export function WeatherMap({country,observations,sea,forecast,settings,selected,onSelect,onAdvice,onAirport,layer,onLayer,now,options,setOptions,saved,toggleSave,status,notice}:Props){
+export function WeatherMap({country,observations,sea,forecast,settings,selected,onSelect,onAdvice,onAirport,warnings,layer,onLayer,now,options,setOptions,saved,toggleSave,status,notice}:Props){
   const systemMotion=usePrefersMotion();
   const motion=systemMotion&&options.animate;
+  const nowSec=now??Math.floor(Date.now()/1000);
+  const tint=useMemo(()=>countyLevels(warnings,nowSec),[warnings,nowSec]);
+  const activeWarnings=useMemo(()=>(warnings?.warnings??[]).filter(w=>w.expires>nowSec&&w.onset<nowSec+24*3600),[warnings,nowSec]);
   const [time,setTime]=useState<number|null>(null);
   const [playing,setPlaying]=useState(false);
   const forecasts=useMemo(()=>country?cities.filter(city=>country[city.id]).map(city=>({city,hours:nextHours(country[city.id],49,now)})):[],[country,now]);
@@ -365,6 +371,7 @@ export function WeatherMap({country,observations,sea,forecast,settings,selected,
           </svg>
           <FieldCanvas samples={samples} layer={fieldLayer} motion={motion} labels={options.labels} format={format} windFormat={windFormat} avoid={avoid}/>
           <svg className="terrain overlay" viewBox="0 0 800 600" aria-hidden="true">
+            {countyPaths.filter(c=>tint[c.id]).map(c=><path key={c.id} d={c.d} className={'warn-area level-'+tint[c.id]}/>)}
             <path d={lakePath} className="lakes"/>
             <path d={countryPath} fill="none" stroke="#bce2dc" strokeOpacity=".85" strokeWidth="1.3" strokeLinejoin="round"/>
             {layer==='live'&&readings.map(r=><circle key={r.id} cx={r.x} cy={r.y} r="3.2" className="station-dot"/>)}
@@ -390,6 +397,9 @@ export function WeatherMap({country,observations,sea,forecast,settings,selected,
           })}
         </div>
       </div>
+      {activeWarnings.length>0&&(()=>{const top=activeWarnings[0];const kind=warningKinds[top.type];return <a className={'warn-badge level-'+top.level} href="#today" aria-label={t('{n} weather warnings in force or coming in the next 24 hours. Show details',{n:activeWarnings.length})}>
+        <Icon name={kind?.icon??'spark'} size={14}/><span><strong>{t(levelName[top.level])}</strong> · {t(kind?.label??'Warning')}</span>{activeWarnings.length>1&&<span className="warn-more">+{activeWarnings.length-1}</span>}
+      </a>;})()}
       {seaNow&&<a className="sea-badge" href="#sea" aria-label={t('Baltic Sea off Klaipėda: water {w}, waves {h}. Open the Baltic coast section',{w:seaNow.water,h:seaNow.wave})}>
         <Icon name="wave" size={14}/><span><strong>{seaNow.water}</strong> {t('water')}</span><span><strong>{seaNow.wave}</strong> {t('waves')}</span>
       </a>}

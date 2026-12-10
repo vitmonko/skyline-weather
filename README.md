@@ -42,6 +42,8 @@ Skyline combines three independent sources, each labelled where it appears:
 | [LHMT](https://www.meteo.lt/) automatic weather stations (52), CC BY-SA 4.0 | **Observed now**: nearest station's latest reading vs the forecast for that hour, 24 h range/precipitation/max gust, snow depth, 3 h pressure trend, and national extremes | `scripts/fetch-lhmt.mjs` in the Pages workflow, hourly and on every push, published as `data/lhmt-observations.json` |
 | [Lietuvos oro uostai](https://ltou.lt/) flight board API | **Airports**: next departures and arrivals at Vilnius, Kaunas and Palanga (times, gates, belts, status), refreshed every minute while the popup is open | Browser, when an airport is opened |
 | [NOAA Aviation Weather Center](https://aviationweather.gov/) METAR/TAF | **Airports**: observed wind, visibility, cloud base, QNH and flight category (EYVI, EYKA, EYPA) | `scripts/fetch-metar.mjs` in the Pages workflow, published as `data/metar.json` |
+| [MeteoAlarm](https://meteoalarm.org/) (warnings issued by LHMT) | **Today** and map: yellow/orange/red warnings per county and for the Baltic Sea, warning areas on the map, caps the recommendation levels | `scripts/fetch-warnings.mjs` in the Pages workflow, published as `data/warnings.json` |
+| [Open-Meteo](https://open-meteo.com/) 15-minute forecast | **Today**: rain or snow in the next 2 hours | Browser, for the selected place |
 
 api.meteo.lt does not send CORS headers, so browsers cannot call it directly; the scheduled build is what makes the official observations usable on a static site. If that fetch fails, the deploy still goes ahead and the panel says observations are unavailable. The service worker loads `data/` network-first so the snapshot is never served stale while online.
 
