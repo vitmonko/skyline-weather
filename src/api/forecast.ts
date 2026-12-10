@@ -58,7 +58,26 @@ export async function fetchAir(place:Place,signal:AbortSignal):Promise<number|nu
   const value=(await response.json()).current?.european_aqi;
   return typeof value==='number'?value:null;
 }
-export function nextHours(forecast:Forecast,count=36) {
-  const start=Math.floor(forecast.current.time/3600)*3600;
+/** Hours from the current hour onward. `now` (unix seconds) keeps a stale cached forecast from labelling a past hour as "Now". */
+export function nextHours(forecast:Forecast,count=36,now?:number) {
+  const start=Math.floor(Math.max(forecast.current.time,now??0)/3600)*3600;
   return forecast.hours.filter(hour=>hour.time>=start).slice(0,count);
+}
+
+/** Plain-language outlook for the next `span` hours, used beside current conditions. */
+const wetKinds:Condition[]=['rain','snow','storm'];
+const capital=(text:string)=>text[0].toUpperCase()+text.slice(1);
+export function outlook(hours:Hour[],clockLabel:(unix:number)=>string,span=12,currentCode?:number):string {
+  const window=hours.slice(0,span);
+  if(!window.length)return '';
+  if(currentCode!==undefined&&wetKinds.includes(weather(currentCode).kind)){
+    const dry=window.find(hour=>!wetKinds.includes(weather(hour.code).kind));
+    return dry?'Easing around '+clockLabel(dry.time):capital(weather(currentCode).label.toLowerCase())+' continuing for the next '+window.length+' hours';
+  }
+  const wet=window.find(hour=>hour.pop>=50&&wetKinds.includes(weather(hour.code).kind));
+  if(wet){
+    const label=weather(wet.code).label.toLowerCase();
+    return capital(label)+(wet===window[0]?' likely now':' likely from '+clockLabel(wet.time));
+  }
+  return 'No precipitation expected in the next '+window.length+' hours';
 }

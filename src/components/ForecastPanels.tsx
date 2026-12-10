@@ -1,16 +1,18 @@
 import {motion} from 'framer-motion';
 import type {Day,Forecast} from '../api/forecast';
-import {nextHours,weather} from '../api/forecast';
+import {nextHours,outlook,weather} from '../api/forecast';
 import type {Place} from '../api/places';
-import {amount,clock,compass,date,percent,round,speed,temp} from '../format';
+import {amount,aqiBand,clock,compass,date,percent,round,speed,temp,uvBand} from '../format';
 import type {Settings} from '../hooks/useSettings';
 import {Icon} from './Icon';
 
-export function Hero({forecast,place,settings,saved,toggleSave}:{forecast?:Forecast;place:Place;settings:Settings;saved:boolean;toggleSave:()=>void}){
+export function Hero({forecast,place,settings,saved,toggleSave,now,stale}:{forecast?:Forecast;place:Place;settings:Settings;saved:boolean;toggleSave:()=>void;now?:number;stale?:boolean}){
   const current=forecast?.current,today=forecast?.days[0],condition=current&&weather(current.code);
+  const summary=forecast?outlook(nextHours(forecast,12,now),time=>clock(time,settings.clock),12,forecast.current.code):'';
   return <section className="panel hero" aria-label={'Current conditions in '+place.name}>
-    <div className="hero-head"><p className="eyebrow"><Icon name="pin" size={16}/> Current conditions</p><button className="icon-button favorite" aria-label={saved?'Remove saved location':'Save location'} aria-pressed={saved} onClick={toggleSave}><Icon name="star" size={19} filled={saved}/></button></div>
-    <h2>{place.name}</h2><p className="hero-date">{current?date(current.time,{weekday:'long',day:'numeric',month:'long'}):'Forecast location'}</p>
+    <div className="hero-head"><p className="eyebrow"><Icon name="pin" size={16}/> {stale?'Last reported conditions':'Current conditions'}</p><button className="icon-button favorite" aria-label={saved?'Remove saved location':'Save location'} aria-pressed={saved} onClick={toggleSave}><Icon name="star" size={19} filled={saved}/></button></div>
+    <h2>{place.name}</h2><p className="hero-date">{current?date(current.time,{weekday:'long',day:'numeric',month:'long'})+(stale?' · '+clock(current.time,settings.clock):''):'Forecast location'}</p>
+    {summary&&<p className="hero-outlook"><Icon name="clock" size={16}/>{summary}</p>}
     <div className="hero-center">
       {current&&condition?<><motion.div className="temperature" key={place.id+current.temp+settings.temperature} initial={{opacity:.35,y:6}} animate={{opacity:1,y:0}} transition={{duration:.26}}>{temp(current.temp,settings.temperature)}</motion.div><Icon name={!current.day&&condition.kind==='clear'?'moon':condition.kind} size={66}/></>:<div className="skeleton hero-temp"/>}
     </div>
@@ -19,8 +21,8 @@ export function Hero({forecast,place,settings,saved,toggleSave}:{forecast?:Forec
     <div className="hero-summary"><div><span className="eyebrow">High / Low</span><strong>{today?temp(today.max,settings.temperature)+' / '+temp(today.min,settings.temperature):'—'}</strong></div><div><span className="eyebrow">Precipitation</span><strong><Icon name="drop" size={17}/>{today?percent(today.pop):'—'}</strong></div></div>
   </section>;
 }
-export function HourlyStrip({forecast,settings}:{forecast?:Forecast;settings:Settings}){
-  const hours=forecast?nextHours(forecast):[];
+export function HourlyStrip({forecast,settings,now}:{forecast?:Forecast;settings:Settings;now?:number}){
+  const hours=forecast?nextHours(forecast,36,now):[];
   const low=Math.min(...hours.map(hour=>hour.temp)),high=Math.max(...hours.map(hour=>hour.temp));
   const minIndex=hours.findIndex(hour=>hour.temp===low),maxIndex=hours.findIndex(hour=>hour.temp===high);
   const points=hours.map((hour,i)=>[i*66+33,64-(hour.temp-low)/(high-low||1)*40]);
@@ -64,8 +66,8 @@ export function Details({forecast,settings,air}:{forecast?:Forecast;settings:Set
       <DetailTile label="Humidity" icon="drop" value={percent(current.humidity)}/>
       <DetailTile label="Pressure" icon="gauge" value={amount(current.pressure,'hPa')}/>
       <DetailTile label="Visibility" icon="eye" value={Number.isFinite(current.visibility)?amount(current.visibility/1000,'km'):'—'}/>
-      <DetailTile label="UV index · daily max" icon="clear" value={round(today.uv)}/>
-      {air!==null&&<DetailTile label="Air quality · EU AQI" icon="wind" value={round(air)}/>}
+      <DetailTile label="UV index · daily max" icon="clear" value={round(today.uv)} extra={<span className="tile-note">{uvBand(today.uv)}</span>}/>
+      <DetailTile label="Air quality · EU AQI" icon="wind" value={air!==null?round(air):'—'} extra={<span className="tile-note">{air!==null?aqiBand(air):'Unavailable'}</span>}/>
       <div className="detail-tile sun-tile"><p className="eyebrow"><Icon name="clear" size={17}/> Sunlight</p><SunArc today={today} time={current.time} settings={settings}/></div>
     </div>:<div className="skeleton skeleton-chart"/>}
   </section>;

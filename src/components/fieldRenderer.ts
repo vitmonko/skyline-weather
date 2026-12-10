@@ -1,0 +1,317 @@
+/**
+ * Canvas renderer for the map's continuous weather fields.
+ *
+ * Station readings are spread over a 200×150 grid (in the map's 800×600 SVG units) with
+ * inverse-distance weighting. The grid is coloured, upscaled with smoothing, clipped to
+ * the country outline and overlaid with marching-squares contours, so temperature reads
+ * as banded isotherm "waves" and rain/snow as radar-like cells. Changing hour morphs the
+ * station values over ~0.5 s; rain streaks and snow flecks move unless motion is reduced.
+ */
+export type FieldLayer = 'temperature' | 'precipitation';
+export interface FieldSample { id: string; x: number; y: number; temp: number; rain: number; snow: number; }
+
+export const MAP_W = 800, MAP_H = 600;
+const GW = 200, GH = 150, CELL = MAP_W / GW;
+
+/** Temperature scale (°C). Denser stops between −10 and 10 keep Baltic winters and summers readable. */
+export const tempStops: [number, [number, number, number]][] = [
+  [-20, [52, 62, 150]], [-10, [62, 104, 190]], [-5, [86, 148, 210]], [-0.5, [150, 204, 232]],
+  [0.5, [170, 214, 178]], [5, [112, 184, 136]], [10, [186, 202, 108]], [15, [232, 196, 98]],
+  [20, [234, 148, 80]], [30, [204, 74, 66]],
+];
+export function tempColor(value: number): [number, number, number] {
+  if (value <= tempStops[0][0]) return tempStops[0][1];
+  for (let i = 1; i < tempStops.length; i++) {
+    const [v1, c1] = tempStops[i];
+    if (value <= v1) {
+      const [v0, c0] = tempStops[i - 1];
+      const t = (value - v0) / (v1 - v0);
+      return [c0[0] + (c1[0] - c0[0]) * t, c0[1] + (c1[1] - c0[1]) * t, c0[2] + (c1[2] - c0[2]) * t];
+    }
+  }
+  return tempStops[tempStops.length - 1][1];
+}
+/** Rain rate (mm/h), log-interpolated: light cyan → blue → violet → magenta. */
+export const rainStops: [number, [number, number, number]][] = [
+  [0.1, [128, 208, 240]], [0.5, [84, 170, 232]], [1, [56, 126, 218]], [2, [82, 86, 206]], [5, [140, 72, 196]], [10, [204, 70, 168]],
+];
+function rainColor(value: number): [number, number, number] {
+  const lv = Math.log(Math.max(value, 0.1));
+  for (let i = 1; i < rainStops.length; i++) {
+    if (value <= rainStops[i][0]) {
+      const [v0, c0] = rainStops[i - 1], [v1, c1] = rainStops[i];
+      const t = (lv - Math.log(v0)) / (Math.log(v1) - Math.log(v0));
+      return [c0[0] + (c1[0] - c0[0]) * t, c0[1] + (c1[1] - c0[1]) * t, c0[2] + (c1[2] - c0[2]) * t];
+    }
+  }
+  return rainStops[rainStops.length - 1][1];
+}
+/** Lookup tables: per-cell colour maths runs ~30k times per frame. */
+const TEMP_MIN = -30, TEMP_LUT_STEP = .05, tempLut = Array.from({length: Math.round(75 / TEMP_LUT_STEP) + 1}, (_, i) => tempColor(TEMP_MIN + i * TEMP_LUT_STEP));
+const tempLookup = (v: number) => tempLut[Math.max(0, Math.min(tempLut.length - 1, Math.round((v - TEMP_MIN) / TEMP_LUT_STEP)))];
+const rainLut = Array.from({length: 256}, (_, i) => rainColor(.1 * Math.pow(100, i / 255)));
+const rainLookup = (v: number) => rainLut[Math.max(0, Math.min(255, Math.round(Math.log(Math.max(v, .1) / .1) / Math.log(100) * 255)))];
+const smooth = (edge0: number, edge1: number, x: number) => { const t = Math.max(0, Math.min(1, (x - edge0) / (edge1 - edge0))); return t * t * (3 - 2 * t); };
+/** Isotherm spacing that yields a handful of lines for the current spread. */
+export function isothermStep(min: number, max: number) { const spread = max - min; return spread <= 5 ? 1 : spread <= 12 ? 2 : 5; }
+
+/** Marching squares: appends line segments (in map units) for one threshold. */
+function contour(field: Float32Array, level: number, out: number[]) {
+  for (let j = 0; j < GH - 1; j++) for (let i = 0; i < GW - 1; i++) {
+    const a = field[j * GW + i], b = field[j * GW + i + 1], c = field[(j + 1) * GW + i + 1], d = field[(j + 1) * GW + i];
+    const code = (a >= level ? 8 : 0) | (b >= level ? 4 : 0) | (c >= level ? 2 : 0) | (d >= level ? 1 : 0);
+    if (code === 0 || code === 15) continue;
+    const x = (i + .5) * CELL, y = (j + .5) * CELL;
+    const top = () => [x + CELL * (level - a) / (b - a), y];
+    const right = () => [x + CELL, y + CELL * (level - b) / (c - b)];
+    const bottom = () => [x + CELL * (level - d) / (c - d), y + CELL];
+    const left = () => [x, y + CELL * (level - a) / (d - a)];
+    const seg = (p: number[], q: number[]) => out.push(p[0], p[1], q[0], q[1]);
+    switch (code) {
+      case 1: case 14: seg(left(), bottom()); break;
+      case 2: case 13: seg(bottom(), right()); break;
+      case 3: case 12: seg(left(), right()); break;
+      case 4: case 11: seg(top(), right()); break;
+      case 6: case 9: seg(top(), bottom()); break;
+      case 7: case 8: seg(left(), top()); break;
+      case 5: seg(left(), top()); seg(bottom(), right()); break;
+      case 10: seg(top(), right()); seg(left(), bottom()); break;
+    }
+  }
+}
+function tile(size: number, draw: (ctx: CanvasRenderingContext2D) => void) {
+  const canvas = document.createElement('canvas'); canvas.width = canvas.height = size;
+  draw(canvas.getContext('2d')!); return canvas;
+}
+
+export class FieldRenderer {
+  private ctx: CanvasRenderingContext2D;
+  private width = 0; private height = 0; private dpr = 1;
+  private weights: Float32Array[] = []; private local: Float32Array[] = []; private weightKey = '';
+  private temp = new Float32Array(GW * GH); private rain = new Float32Array(GW * GH); private snow = new Float32Array(GW * GH);
+  private grid = tile(1, () => {}); private base = document.createElement('canvas');
+  /** Per-cell rain/snow particle density (0–1), already zero outside the country. */
+  private rainDensity = new Float32Array(GW * GH); private snowDensity = new Float32Array(GW * GH);
+  private inside = new Uint8Array(GW * GH);
+  private rainDrops: Float32Array; private snowFlakes: Float32Array;
+  private shown: FieldSample[] = []; private from: FieldSample[] = []; private target: FieldSample[] = [];
+  private tweenStart = 0; private tweenFrame = 0; private raf = 0; private segments: [number[], string, number, number[], string][] = []; private lastTexture = 0; private phase = 0;
+  private layer: FieldLayer = 'temperature'; private wet = false;
+  visible = true; motion = true;
+  /** Time spent building the last field frame, in ms. Exposed for performance checks. */
+  lastBuildMs = 0;
+
+  constructor(private canvas: HTMLCanvasElement, private outline: [number, number][]) {
+    this.ctx = canvas.getContext('2d')!;
+    this.grid.width = GW; this.grid.height = GH;
+    const probe = tile(1, () => {}).getContext('2d')!, country = new Path2D();
+    outline.forEach(([x, y], i) => i ? country.lineTo(x, y) : country.moveTo(x, y)); country.closePath();
+    for (let n = 0; n < GW * GH; n++) this.inside[n] = probe.isPointInPath(country, (n % GW + .5) * CELL, (Math.floor(n / GW) + .5) * CELL) ? 1 : 0;
+    // Deterministic particle seeds: [x, y, speed factor] in map units.
+    let seed = 7; const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    this.rainDrops = Float32Array.from({length: 700 * 3}, (_, i) => i % 3 === 0 ? rand() * MAP_W : i % 3 === 1 ? rand() * MAP_H : .75 + rand() * .5);
+    this.snowFlakes = Float32Array.from({length: 420 * 3}, (_, i) => i % 3 === 0 ? rand() * MAP_W : i % 3 === 1 ? rand() * MAP_H : .6 + rand() * .8);
+  }
+  resize(width: number, height: number, dpr: number) {
+    if (width === this.width && height === this.height && dpr === this.dpr) return;
+    Object.assign(this, {width, height, dpr});
+    for (const c of [this.canvas, this.base]) { c.width = Math.round(width * dpr); c.height = Math.round(height * dpr); }
+    this.build(); this.paint(performance.now());
+  }
+  set(samples: FieldSample[], layer: FieldLayer, animate: boolean) {
+    const layerChanged = layer !== this.layer; this.layer = layer;
+    this.from = this.shown.length === samples.length ? this.shown : samples;
+    this.target = samples;
+    this.tweenStart = animate && this.motion && !layerChanged ? performance.now() : 0;
+    this.tweenFrame = 0;
+    if (!this.tweenStart) { this.shown = samples; this.build(); }
+    this.schedule();
+  }
+  setVisible(visible: boolean) { this.visible = visible; this.schedule(); }
+  destroy() { cancelAnimationFrame(this.raf); }
+
+  private schedule() { if (!this.raf) this.raf = requestAnimationFrame(this.tick); }
+  private tick = (now: number) => {
+    this.raf = 0;
+    let busy = false;
+    if (this.tweenStart) {
+      const t = Math.min(1, (now - this.tweenStart) / 520), e = t < .5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2;
+      // The first frame after input would redraw the old hour, so skip it and keep interactions responsive.
+      if (e > .01) {
+        this.shown = this.target.map((s, i) => { const f = this.from[i] ?? s; return {...s, temp: f.temp + (s.temp - f.temp) * e, rain: f.rain + (s.rain - f.rain) * e, snow: f.snow + (s.snow - f.snow) * e}; });
+        // Contours are the costliest step; mid-morph they refresh every third frame, and always on the final one.
+        this.build(t >= 1 || this.tweenFrame++ % 3 === 0);
+      }
+      if (t < 1) busy = true; else this.tweenStart = 0;
+    }
+    const animateTexture = this.motion && this.visible && this.layer === 'precipitation' && this.wet;
+    if (animateTexture && now - this.lastTexture > 33) { this.phase += (now - (this.lastTexture || now)) / 1000; this.lastTexture = now; }
+    if (!animateTexture) this.lastTexture = 0;
+    this.paint(now);
+    if (busy || animateTexture) this.schedule();
+  };
+  private ensureWeights(samples: FieldSample[]) {
+    const key = samples.map(s => s.id).join();
+    if (key === this.weightKey) return;
+    this.weightKey = key;
+    this.weights = samples.map(() => new Float32Array(GW * GH));
+    this.local = samples.map(() => new Float32Array(GW * GH));
+    const sigma2 = 2 * 58 * 58;
+    for (let j = 0; j < GH; j++) for (let i = 0; i < GW; i++) {
+      // A gentle, fixed domain warp (≈±15 map units, ~10 km) turns concentric rings into flowing, wave-like fronts.
+      const x0 = (i + .5) * CELL, y0 = (j + .5) * CELL, idx = j * GW + i;
+      const px = x0 + 10 * Math.sin(y0 / 47 + 1.3) + 5 * Math.sin((x0 + y0) / 31);
+      const py = y0 + 10 * Math.sin(x0 / 53 + .4) + 5 * Math.cos((x0 - y0) / 37);
+      let total = 0, kernel = 0;
+      const raw = samples.map(s => { const w = 1 / Math.pow(Math.hypot(px - s.x, py - s.y) + 22, 2.4); total += w; return w; });
+      const gauss = samples.map(s => { const d2 = (px - s.x) ** 2 + (py - s.y) ** 2; const k = Math.exp(-d2 / sigma2); kernel += k; return k; });
+      raw.forEach((w, k) => { this.weights[k][idx] = w / total; });
+      // Rain and snow use a decaying kernel: far from any wet location the value falls to zero instead of the national mean.
+      gauss.forEach((w, k) => { this.local[k][idx] = w / Math.max(kernel, 1); });
+    }
+  }
+  private clipCountry(ctx: CanvasRenderingContext2D) {
+    ctx.beginPath(); this.outline.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)); ctx.closePath(); ctx.clip();
+  }
+  /** Recompute the grids and redraw the static (non-moving) field into `base`. */
+  private build(contours = true) {
+    const started = performance.now();
+    const samples = this.shown;
+    const g = this.base.getContext('2d')!;
+    g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, this.base.width, this.base.height);
+    if (!samples.length || !this.width) { this.wet = false; return; }
+    this.ensureWeights(samples);
+    this.temp.fill(0); this.rain.fill(0); this.snow.fill(0);
+    // Only the active layer's fields are accumulated; this runs on every tween frame.
+    const size = GW * GH, temperature = this.layer === 'temperature';
+    for (let k = 0; k < samples.length; k++) {
+      const s = samples[k];
+      if (temperature) { const w = this.weights[k], v = s.temp; for (let n = 0; n < size; n++) this.temp[n] += v * w[n]; }
+      else { const l = this.local[k], r = s.rain, sn = s.snow; for (let n = 0; n < size; n++) { this.rain[n] += r * l[n]; this.snow[n] += sn * l[n]; } }
+    }
+
+    const image = new ImageData(GW, GH);
+    let min = Infinity, max = -Infinity, wet = false;
+    if (this.layer === 'temperature') for (let n = 0; n < GW * GH; n++) { min = Math.min(min, this.temp[n]); max = Math.max(max, this.temp[n]); }
+    const band = isothermStep(min, max);
+    for (let n = 0; n < GW * GH; n++) {
+      const o = n * 4;
+      if (this.layer === 'temperature') {
+        const v = this.temp[n];
+        const [r, gg, b] = tempLookup(v);
+        // Subtle ridge shading inside each 1° band gives the field its layered, wave-like relief.
+        // Continuous sawtooth (steep 15 % back-slope) so terraces stay crisp without stair-stepping at grid resolution.
+        const f = v / band - Math.floor(v / band), ramp = f < .85 ? f / .85 : (1 - f) / .15;
+        const shade = 1.06 - .16 * ramp;
+        image.data[o] = r * shade; image.data[o + 1] = gg * shade; image.data[o + 2] = b * shade; image.data[o + 3] = 236;
+      } else {
+        const r = this.rain[n], s = this.snow[n];
+        const ra = smooth(.04, .14, r) * (.55 + .4 * smooth(.1, 3, r)), sa = smooth(.04, .14, s) * (.22 + .4 * smooth(.1, 1.5, s));
+        if (ra > 0 || sa > 0) wet = true;
+        const [rr, rg, rb] = rainLookup(r);
+        // Rain is composited over a pale snow wash, so blue rain cells stay vivid where precipitation is mixed;
+        // the moving flecks and dashed edge identify snow without relying on colour.
+        const alpha = ra + sa * (1 - ra);
+        if (alpha > 0) {
+          image.data[o] = (rr * ra + 238 * sa * (1 - ra)) / alpha; image.data[o + 1] = (rg * ra + 242 * sa * (1 - ra)) / alpha;
+          image.data[o + 2] = (rb * ra + 255 * sa * (1 - ra)) / alpha; image.data[o + 3] = alpha * 255;
+        }
+        this.rainDensity[n] = this.inside[n] * smooth(.06, 1.2, r); this.snowDensity[n] = this.inside[n] * smooth(.06, .8, s);
+      }
+    }
+    this.wet = wet;
+    this.grid.getContext('2d')!.putImageData(image, 0, 0);
+
+    const scale = this.width * this.dpr / MAP_W;
+    g.setTransform(scale, 0, 0, scale, 0, 0);
+    g.save(); this.clipCountry(g);
+    g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'low'; // bilinear is ideal for a 4× upscale
+    g.drawImage(this.grid, 0, 0, MAP_W, MAP_H);
+    const labels: [number, number, string][] = [];
+    if (contours) this.segments = [];
+    const lines = (field: Float32Array, level: number, style: string, width: number, dash: number[] = [], label = '') => {
+      if (contours) { const segs: number[] = []; contour(field, level, segs); this.segments.push([segs, style, width, dash, label]); }
+    };
+    const stroke = ([segs, style, width, dash, label]: [number[], string, number, number[], string]) => {
+      if (!segs.length) return;
+      if (label) { const spot = this.labelSpot(segs, g); if (spot) labels.push([spot[0], spot[1], label]); }
+      g.beginPath(); for (let k = 0; k < segs.length; k += 4) { g.moveTo(segs[k], segs[k + 1]); g.lineTo(segs[k + 2], segs[k + 3]); }
+      g.strokeStyle = style; g.lineWidth = width / scale * this.dpr; g.setLineDash(dash.map(d => d / scale * this.dpr)); g.stroke(); g.setLineDash([]);
+    };
+    g.lineCap = 'round'; g.lineJoin = 'round';
+    if (this.layer === 'temperature') {
+      const step = isothermStep(min, max);
+      for (let level = Math.ceil(min / step) * step; level <= max; level += step) if (level !== 0) lines(this.temp, level, 'rgba(14,34,46,.5)', 1.2, [], this.format(level));
+      lines(this.temp, 0, 'rgba(240,252,255,.95)', 2.2, [], this.format(0));
+    } else {
+      lines(this.rain, .1, 'rgba(150,220,250,.7)', 1);
+      lines(this.rain, 1, 'rgba(225,240,255,.55)', 1);
+      lines(this.rain, 5, 'rgba(255,230,250,.7)', 1);
+      lines(this.snow, .1, 'rgba(240,244,255,.85)', 1.1, [3, 3]);
+    }
+    this.segments.forEach(stroke);
+    g.restore();
+    // Isotherm labels: small pills with the value, placed on each line away from city markers.
+    g.font = '650 ' + (10.5 * this.dpr / scale) + 'px Manrope, Inter, system-ui, sans-serif';
+    g.textAlign = 'center'; g.textBaseline = 'middle';
+    for (const [x, y, text] of labels) {
+      const w = g.measureText(text).width + 8 * this.dpr / scale, h = 15 * this.dpr / scale;
+      g.fillStyle = 'rgba(16,38,50,.78)'; g.beginPath(); g.roundRect(x - w / 2, y - h / 2, w, h, h / 2); g.fill();
+      g.fillStyle = '#eef8f8'; g.fillText(text, x, y + .5 * this.dpr / scale);
+    }
+    this.lastBuildMs = performance.now() - started;
+  }
+  /** Unit-aware isotherm label; set from the component so °F users see °F. */
+  format: (celsius: number) => string = c => Math.round(c) + '°';
+  /** Exclusion points (city markers + labels) that isotherm labels avoid, in map units. */
+  avoid: [number, number][] = [];
+  private labelSpot(segs: number[], g: CanvasRenderingContext2D): [number, number] | null {
+    const mids: [number, number][] = [];
+    for (let k = 0; k < segs.length; k += 4) mids.push([(segs[k] + segs[k + 2]) / 2, (segs[k + 1] + segs[k + 3]) / 2]);
+    const cx = mids.reduce((a, m) => a + m[0], 0) / mids.length, cy = mids.reduce((a, m) => a + m[1], 0) / mids.length;
+    mids.sort((a, b) => Math.hypot(a[0] - cx, a[1] - cy) - Math.hypot(b[0] - cx, b[1] - cy));
+    const path = new Path2D(); this.outline.forEach(([x, y], i) => i ? path.lineTo(x, y) : path.moveTo(x, y)); path.closePath();
+    for (let k = 0; k < mids.length; k += 3) {
+      const [x, y] = mids[k];
+      // Keep clear of each city's dot and the label that sits to its right and below.
+      // City labels are fixed-size in CSS pixels, so convert the keep-out box to map units at the current size.
+      const u = MAP_W / this.width;
+      const clear = this.avoid.every(([ax, ay]) => !(x > ax - 24 * u && x < ax + 104 * u && y > ay - 16 * u && y < ay + 42 * u));
+      if (clear && g.isPointInPath(path, x * (this.width * this.dpr / MAP_W), y * (this.width * this.dpr / MAP_W))) return [x, y];
+    }
+    return null;
+  }
+  private paint(now: number) {
+    const ctx = this.ctx, w = this.canvas.width, h = this.canvas.height;
+    ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, w, h);
+    if (!this.width) return;
+    ctx.drawImage(this.base, 0, 0);
+    if (this.layer !== 'precipitation' || !this.wet) return;
+    const scale = this.width * this.dpr / MAP_W;
+    ctx.setTransform(scale, 0, 0, scale, 0, 0); ctx.lineCap = 'round';
+    // Rain streaks fall steeply and fast; snow flecks drift slowly — motion and shape, not only colour, separate them.
+    // Particles are binned into four opacity buckets so each frame is a handful of path draws.
+    const draw = (seeds: Float32Array, density: Float32Array, fall: number, drift: number, rain: boolean) => {
+      const buckets = [new Path2D(), new Path2D(), new Path2D(), new Path2D()];
+      for (let k = 0; k < seeds.length; k += 3) {
+        const speed = seeds[k + 2];
+        const sway = rain ? 0 : Math.sin(this.phase * 1.3 + seeds[k] * .05) * 4;
+        const x = ((seeds[k] + drift * this.phase * speed + sway) % MAP_W + MAP_W) % MAP_W;
+        const y = (seeds[k + 1] + fall * this.phase * speed) % MAP_H;
+        const d = density[Math.min(GH - 1, Math.floor(y / CELL)) * GW + Math.min(GW - 1, Math.floor(x / CELL))];
+        if (d < .08) continue;
+        const path = buckets[Math.min(3, Math.floor(d * 4))];
+        if (rain) { path.moveTo(x, y); path.lineTo(x - 2.2, y + 9); }
+        else { path.moveTo(x + 1.5, y); path.arc(x, y, 1.5, 0, Math.PI * 2); }
+      }
+      buckets.forEach((path, i) => {
+        ctx.globalAlpha = (rain ? .2 : .3) + i * (rain ? .14 : .17);
+        if (rain) { ctx.strokeStyle = '#e4f4ff'; ctx.lineWidth = 1.1; ctx.stroke(path); } else { ctx.fillStyle = '#ffffff'; ctx.fill(path); }
+      });
+      ctx.globalAlpha = 1;
+    };
+    draw(this.rainDrops, this.rainDensity, 110, -26, true);
+    draw(this.snowFlakes, this.snowDensity, 16, -5, false);
+    void now;
+  }
+}
