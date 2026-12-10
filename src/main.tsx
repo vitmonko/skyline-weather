@@ -11,7 +11,7 @@ import {ClimatePanel,ModelsPanel,ObservedPanel} from './components/InsightPanels
 import {Details,DailyList,Hero,HourlyStrip} from './components/ForecastPanels';
 import {Icon} from './components/Icon';
 import {SearchSheet,SettingsSheet} from './components/SearchSheet';
-import {WeatherMap,type Layer} from './components/WeatherMap';
+import {WeatherMap,defaultMapOptions,type Layer,type MapOptions} from './components/WeatherMap';
 import {ago,staleAfterMinutes} from './format';
 import {useForecast} from './hooks/useForecast';
 import {useSettings,useStored} from './hooks/useSettings';
@@ -33,7 +33,8 @@ function placeFromUrl(params:URLSearchParams):Place|null{
 }
 const initialParams=new URLSearchParams(location.search);
 const urlPlace=placeFromUrl(initialParams);
-const urlLayer:Layer|null=initialParams.get('layer')==='precipitation'?'precipitation':initialParams.get('layer')==='temperature'?'temperature':null;
+const layerParam=initialParams.get('layer');
+const urlLayer:Layer|null=layerParam==='precipitation'||layerParam==='temperature'||layerParam==='wind'||layerParam==='live'?layerParam:null;
 
 function App(){
   const [settings,setSettings]=useSettings();
@@ -44,6 +45,7 @@ function App(){
   const [layer,setLayer]=useState<Layer>(urlLayer??(demo==='rain'?'precipitation':'temperature'));
   const [saved,setSaved]=useStored<Place[]>(demo?'demo-favorites':'favorites',[]);
   const [refresh,setRefresh]=useState(0);
+  const [mapOptions,setMapOptions]=useStored<MapOptions>('map-options',defaultMapOptions);
   const [minutes,setMinutes]=useState(Date.now());
   const [online,setOnline]=useState(navigator.onLine);
   const [sheet,setSheet]=useState<'search'|'settings'|null>(null);
@@ -52,9 +54,9 @@ function App(){
   const touch=useRef<{x:number;y:number}|null>(null);
   const [pull,setPull]=useState(0);
   const isMapped=cities.some(city=>city.id===selected.id);
-  const countryState=useForecast('country-v2',demo?null:fetchCountry,refresh);
+  const countryState=useForecast('country-v3',demo?null:fetchCountry,refresh);
   const placeRequest=useCallback((signal:AbortSignal)=>fetchPlace(selected,signal),[selected]);
-  const local=useForecast('place-v2-'+selected.id,demo||isMapped?null:placeRequest,refresh);
+  const local=useForecast('place-v3-'+selected.id,demo||isMapped?null:placeRequest,refresh);
   const country=sample??countryState.cache?.data;
   const ensembleRequest=useCallback((signal:AbortSignal)=>fetchEnsemble(selected,signal),[selected]);
   const ensembleState=useForecast('models-v1-'+selected.id,demo?null:ensembleRequest,refresh);
@@ -126,18 +128,23 @@ function App(){
         <a href="./" className="wordmark" aria-label="Skyline home"><span className="brand-icon"><Icon name="logo" size={26}/></span><span>Skyline</span></a>
         <div className="top-actions"><button className="search-trigger" onClick={()=>setSheet('search')}><Icon name="search" size={19}/><span>Find a city</span></button><button className="icon-button settings-trigger" aria-label="Settings" onClick={()=>setSheet('settings')}><Icon name="settings" size={21}/></button></div>
       </header>
-      <main className="dashboard">
+      <motion.div initial={{opacity:0}} animate={{opacity:1}} transition={{duration:.3}}>
+        <WeatherMap country={country} observations={observations} forecast={forecast} settings={settings} selected={selected} onSelect={choose} layer={layer} onLayer={setLayer} now={now}
+          options={mapOptions} setOptions={setMapOptions} saved={savedSelected} toggleSave={toggleSave}
+          status={<div className="status" role="status"><span className={'status-dot '+(!online||countryError||placeError||stale?'warning':'')}/><span className="status-text">{status}</span><button className="icon-button refresh map-icon-button" aria-label="Refresh forecast" onClick={retry} disabled={Boolean(demo)}><Icon name="refresh" size={17}/></button></div>}
+          notice={!demo&&(!online||countryError||placeError||stale)?<div className="notice" role="status"><span>{stale?'This forecast was last updated '+ago(age)+' and may be out of date. ':''}{!online?'You’re offline. ':''}{(countryError||!online)&&country?'Showing the last saved map forecast. ':''}{(countryError||!online)&&!country?'The Lithuania forecast is unavailable. ':''}{placeError?(forecast?'Showing the last saved forecast for '+selected.name+'.':'The forecast for '+selected.name+' is unavailable.'):''}</span><button onClick={retry}>Retry</button></div>:undefined}/>
+      </motion.div>
+      <main className="dashboard" id="forecast" tabIndex={-1}>
         <div className="context-row">
-          <div className="country-context">{saved.length>0&&<div className="saved-strip" aria-label="Saved locations">{saved.map(place=><button key={place.id} aria-pressed={selected.id===place.id} onClick={()=>choose(place)}>{place.name}</button>)}</div>}</div>
-          <div className="status" role="status"><span className={'status-dot '+(!online||countryError||placeError||stale?'warning':'')}/>{status}<button className="icon-button refresh" aria-label="Refresh forecast" onClick={retry} disabled={Boolean(demo)}><Icon name="refresh" size={17}/></button></div>
-        </div>
-        {!demo&&(!online||countryError||placeError||stale)&&<div className="notice" role="status"><span>{stale?'This forecast was last updated '+ago(age)+' and may be out of date. ':''}{!online?'You’re offline. ':''}{(countryError||!online)&&country?'Showing the last saved map forecast. ':''}{(countryError||!online)&&!country?'The Lithuania forecast is unavailable. ':''}{placeError?(forecast?'Showing the last saved forecast for '+selected.name+'.':'The forecast for '+selected.name+' is unavailable.'):''}</span><button onClick={retry}>Retry</button></div>}
-        <div className="top-grid">
-          <motion.div initial={{opacity:0,y:8}} animate={{opacity:1,y:0}} transition={{duration:.26}}><WeatherMap country={country} settings={settings} selected={selected} onSelect={choose} layer={layer} onLayer={setLayer} now={now}/></motion.div>
-          <motion.div initial={{opacity:0,y:8}} animate={{opacity:1,y:0}} transition={{duration:.26,delay:.04}}><Hero forecast={forecast} place={selected} settings={settings} saved={savedSelected} toggleSave={toggleSave} now={now} stale={stale}/></motion.div>
+          <h2 className="section-heading">Forecast for {selected.name}</h2>
+          {saved.length>0&&<div className="saved-strip" aria-label="Saved locations">{saved.map(place=><button key={place.id} aria-pressed={selected.id===place.id} onClick={()=>choose(place)}>{place.name}</button>)}</div>}
         </div>
         <HourlyStrip forecast={forecast} settings={settings} now={now} band={modelBand}/>
-        <div className="bottom-grid"><DailyList forecast={forecast} settings={settings}/><Details forecast={forecast} settings={settings} air={air.id===selected.id?air.value:null} now={now}/></div>
+        <div className="detail-grid">
+          <Hero forecast={forecast} place={selected} settings={settings} saved={savedSelected} toggleSave={toggleSave} now={now} stale={stale}/>
+          <DailyList forecast={forecast} settings={settings}/>
+          <Details forecast={forecast} settings={settings} air={air.id===selected.id?air.value:null} now={now}/>
+        </div>
         <div className="insight-grid">
           <ObservedPanel set={observations} phase={demo?'ready':observationState.phase} place={selected} forecast={forecast} settings={settings} now={nowSeconds}/>
           <ModelsPanel agreement={modelAgreement} phase={demo?'ready':ensembleState.phase} forecast={forecast} settings={settings}/>

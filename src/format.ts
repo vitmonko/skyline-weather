@@ -5,9 +5,13 @@ export const temp=(value:number,unit:Settings['temperature'])=>round(unit==='F'?
 export const percent=(value:number)=>Number.isFinite(value)?round(value)+'%':'—';
 export const speed=(value:number,unit:Settings['wind'])=>round(value*(unit==='mph'?0.621371:unit==='m/s'?1/3.6:1))+' '+unit;
 export const compass=(value:number)=>['N','NE','E','SE','S','SW','W','NW'][Math.round(value/45)%8];
-export const clock=(unix:number,setting:Settings['clock'])=>new Intl.DateTimeFormat('en-GB',{timeZone:zone,hour:'2-digit',minute:'2-digit',hourCycle:setting==='24'?'h23':'h12'}).format(unix*1000);
-export const date=(unix:number,options:Intl.DateTimeFormatOptions)=>new Intl.DateTimeFormat('en-GB',{timeZone:zone,...options}).format(unix*1000);
-export const amount=(n:number,unit:string)=>new Intl.NumberFormat('en',{maximumFractionDigits:1}).format(n)+(unit?' '+unit:'');
+/** Intl formatters are costly to construct; cache one per option set (the timeline formats ~150 labels per hour change). */
+const formatters=new Map<string,Intl.DateTimeFormat>();
+const formatter=(options:Intl.DateTimeFormatOptions)=>{const key=JSON.stringify(options);let f=formatters.get(key);if(!f){f=new Intl.DateTimeFormat('en-GB',{timeZone:zone,...options});formatters.set(key,f);}return f;};
+export const clock=(unix:number,setting:Settings['clock'])=>formatter({hour:'2-digit',minute:'2-digit',hourCycle:setting==='24'?'h23':'h12'}).format(unix*1000);
+export const date=(unix:number,options:Intl.DateTimeFormatOptions)=>formatter(options).format(unix*1000);
+const numberFormat=new Intl.NumberFormat('en',{maximumFractionDigits:1});
+export const amount=(n:number,unit:string)=>numberFormat.format(n)+(unit?' '+unit:'');
 export const staleAfterMinutes=180;
 export function ago(minutes:number){
   if(minutes<1)return 'just now';

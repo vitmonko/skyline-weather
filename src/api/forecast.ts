@@ -9,7 +9,7 @@ export function weather(code: number): {kind:Condition;label:string} {
   if(code >= 1) return {kind:'cloud',label:['','Mostly clear','Partly cloudy','Overcast'][code] ?? 'Cloudy'};
   return {kind:'clear',label:'Clear'};
 }
-export interface Hour { time:number; temp:number; rain:number; snow:number; pop:number; code:number; gust?:number; dew?:number; cloud?:number; snowDepth?:number; pressure?:number; }
+export interface Hour { time:number; temp:number; rain:number; snow:number; pop:number; code:number; gust?:number; wind?:number; windDir?:number; dew?:number; cloud?:number; snowDepth?:number; pressure?:number; }
 export interface Day { time:number; min:number; max:number; pop:number; code:number; sunrise:number; sunset:number; uv:number; sunshine?:number; daylight?:number; precipSum?:number; gustMax?:number; }
 export interface Current { time:number; temp:number; feels:number; code:number; day:boolean; wind:number; direction:number; humidity:number; pressure:number; visibility:number; }
 export interface Forecast { current:Current; hours:Hour[]; days:Day[]; }
@@ -17,7 +17,7 @@ export type Country = Record<string, Forecast>;
 export type Cache<T> = {data:T; updated:number};
 interface RawForecast {
   current:{time:number;temperature_2m:number;apparent_temperature:number;weather_code:number;is_day:number;wind_speed_10m:number;wind_direction_10m:number;relative_humidity_2m:number;pressure_msl:number};
-  hourly:{time:number[];temperature_2m:number[];rain:number[];showers:number[];snowfall:number[];precipitation_probability:number[];weather_code:number[];visibility:number[];wind_gusts_10m?:number[];dew_point_2m?:number[];cloud_cover?:number[];snow_depth?:number[];pressure_msl?:number[]};
+  hourly:{time:number[];temperature_2m:number[];rain:number[];showers:number[];snowfall:number[];precipitation_probability:number[];weather_code:number[];visibility:number[];wind_gusts_10m?:number[];wind_speed_10m?:number[];wind_direction_10m?:number[];dew_point_2m?:number[];cloud_cover?:number[];snow_depth?:number[];pressure_msl?:number[]};
   daily:{time:number[];temperature_2m_min:number[];temperature_2m_max:number[];precipitation_probability_max:number[];weather_code:number[];sunrise:number[];sunset:number[];uv_index_max:number[];sunshine_duration?:number[];daylight_duration?:number[];precipitation_sum?:number[];wind_gusts_10m_max?:number[]};
 }
 function decode(raw:RawForecast):Forecast {
@@ -25,7 +25,7 @@ function decode(raw:RawForecast):Forecast {
   const index=Math.max(0,h.time.findIndex(time=>time===c.time-c.time%3600));
   return {
     current:{time:c.time,temp:c.temperature_2m,feels:c.apparent_temperature,code:c.weather_code,day:c.is_day===1,wind:c.wind_speed_10m,direction:c.wind_direction_10m,humidity:c.relative_humidity_2m,pressure:c.pressure_msl,visibility:h.visibility[index]},
-    hours:h.time.map((time,i)=>({time,temp:h.temperature_2m[i],rain:(h.rain[i]??0)+(h.showers[i]??0),snow:h.snowfall[i]??0,pop:h.precipitation_probability[i],code:h.weather_code[i],gust:h.wind_gusts_10m?.[i],dew:h.dew_point_2m?.[i],cloud:h.cloud_cover?.[i],snowDepth:h.snow_depth?.[i],pressure:h.pressure_msl?.[i]})),
+    hours:h.time.map((time,i)=>({time,temp:h.temperature_2m[i],rain:(h.rain[i]??0)+(h.showers[i]??0),snow:h.snowfall[i]??0,pop:h.precipitation_probability[i],code:h.weather_code[i],gust:h.wind_gusts_10m?.[i],wind:h.wind_speed_10m?.[i],windDir:h.wind_direction_10m?.[i],dew:h.dew_point_2m?.[i],cloud:h.cloud_cover?.[i],snowDepth:h.snow_depth?.[i],pressure:h.pressure_msl?.[i]})),
     days:d.time.map((time,i)=>({time,min:d.temperature_2m_min[i],max:d.temperature_2m_max[i],pop:d.precipitation_probability_max[i],code:d.weather_code[i],sunrise:d.sunrise[i],sunset:d.sunset[i],uv:d.uv_index_max[i],sunshine:d.sunshine_duration?.[i],daylight:d.daylight_duration?.[i],precipSum:d.precipitation_sum?.[i],gustMax:d.wind_gusts_10m_max?.[i]}))
   };
 }
@@ -34,7 +34,7 @@ async function request(places:Place[],signal:AbortSignal):Promise<Forecast[]> {
     latitude:places.map(p=>p.lat).join(','),longitude:places.map(p=>p.lon).join(','),
     timezone:'Europe/Vilnius',timeformat:'unixtime',forecast_days:'10',
     current:'temperature_2m,apparent_temperature,weather_code,is_day,wind_speed_10m,wind_direction_10m,relative_humidity_2m,pressure_msl',
-    hourly:'temperature_2m,rain,showers,snowfall,precipitation_probability,weather_code,visibility,wind_gusts_10m,dew_point_2m,cloud_cover,snow_depth,pressure_msl',
+    hourly:'temperature_2m,rain,showers,snowfall,precipitation_probability,weather_code,visibility,wind_gusts_10m,wind_speed_10m,wind_direction_10m,dew_point_2m,cloud_cover,snow_depth,pressure_msl',
     daily:'temperature_2m_min,temperature_2m_max,precipitation_probability_max,weather_code,sunrise,sunset,uv_index_max,sunshine_duration,daylight_duration,precipitation_sum,wind_gusts_10m_max'
   });
   const response=await fetch('https://api.open-meteo.com/v1/forecast?'+params,{signal});
