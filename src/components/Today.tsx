@@ -37,6 +37,8 @@ export function Today({place,forecast,nowcast,warnings,county,warningsReady,sett
   const cond=current?weather(current.code):undefined;
   const tomorrow=forecast?.days[1];
   const cast=nowcast?nowcastText(nowcast,now,settings.clock):null;
+  // When the 15-minute forecast sees rain or snow in the next 2 hours, it speaks for that window.
+  const castWet=Boolean(cast&&cast.ahead.some(st=>st.precip>=0.05||st.snow>=0.02));
   const maxBar=Math.max(0.5,...(cast?.ahead.map(s=>s.precip)??[0]));
   const text=(w:Warning)=>lang()==='lt'&&w.lt?w.lt:w.en;
   const area=county?countyName(county):undefined;
@@ -44,7 +46,7 @@ export function Today({place,forecast,nowcast,warnings,county,warningsReady,sett
     <div className="today-main">
       <p className="eyebrow" id="today-title">{t('Today in {name}',{name:place.name})}</p>
       {forecast&&cond&&current?<>
-        <p className="today-summary"><strong>{temp(current.temp,settings.temperature)}</strong> {cond.label.toLowerCase()}{hours.length>0&&' · '+outlook(hours,unix=>clock(unix,settings.clock),12,current.code)}</p>
+        <p className="today-summary"><strong>{temp(current.temp,settings.temperature)}</strong> {cond.label.toLowerCase()}{hours.length>0&&(castWet?(hours.length>2?' · '+t('later: {text}',{text:outlook(hours.slice(2),unix=>clock(unix,settings.clock),10).toLowerCase()}):''):' · '+outlook(hours,unix=>clock(unix,settings.clock),12,current.code))}</p>
         {tomorrow&&<p className="today-next">{t('Tomorrow {min} to {max}, {cond}',{min:temp(tomorrow.min,settings.temperature),max:temp(tomorrow.max,settings.temperature),cond:weather(tomorrow.code).label.toLowerCase()})}</p>}
       </>:<div className="skeleton skeleton-line"/>}
       <div className="today-cast" aria-live="polite">

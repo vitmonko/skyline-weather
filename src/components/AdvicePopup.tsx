@@ -7,6 +7,7 @@ import type {Settings} from '../hooks/useSettings';
 import {capital,lang,t} from '../i18n';
 import {Icon} from './Icon';
 import {levelName,warningKinds,type Warning} from '../api/warnings';
+import {hazardous,roadLabel,type RoadStation} from '../api/roads';
 
 /** 24×24 line icons for the recommendations (stroke, round caps). */
 const glyphs:Record<string,string>={
@@ -52,14 +53,21 @@ export function Glyph({name,size=18}:{name:string;size?:number}){
 const levelText:Record<Level,string>={good:'Good|advice',fair:'Fair|advice',poor:'Poor|advice'};
 function Chip({level}:{level:Level}){return <span className={'adv-chip '+level}><i aria-hidden="true"/>{t(levelText[level])}</span>;}
 
-export function AdvicePopup({place,forecast,now,settings,sea,warnings=[],close}:{place:Place;forecast?:Forecast;now:number;settings:Settings;sea?:{water:number};warnings?:Warning[];close:()=>void}){
+export function AdvicePopup({place,forecast,now,settings,sea,warnings=[],roads=[],close}:{place:Place;forecast?:Forecast;now:number;settings:Settings;sea?:{water:number};warnings?:Warning[];roads?:{station:RoadStation;distance:number}[];close:()=>void}){
   const dialog=useRef<HTMLDialogElement>(null);
   useEffect(()=>{dialog.current?.showModal();},[]);
   const built=forecast?buildAdvice(forecast,now,sea):null;
   // An official warning caps the driving and outdoor levels: yellow → at best fair, orange/red → poor.
   const worst=Math.max(0,...warnings.map(w=>w.level));
   const cap=(section:Section,headline?:string):Section=>worst>=3?{...section,level:'poor',...(headline?{headline,vars:undefined}:{})}:worst===2&&section.level==='good'?{...section,level:'fair'}:section;
-  const advice=built&&{...built,driving:cap(built.driving,'Official warning in force — drive with extra care'),outdoor:cap(built.outdoor)};
+  const capped=built&&{...built,driving:cap(built.driving,'Official warning in force — drive with extra care'),outdoor:cap(built.outdoor)};
+  // Measured road surfaces nearby (eismoinfo road weather stations) lead the driving card.
+  const bad=roads.filter(r=>hazardous(r.station.cat)&&now-r.station.t<3*3600);
+  const roadTips:Tip[]=bad.slice(0,2).map(({station,distance})=>({icon:station.cat==='ice'||station.cat==='frost'?'ice':station.cat==='snow'?'snow':'ice',level:station.cat==='ice'||station.cat==='snow'?'poor':'fair',
+    text:'Measured on the road at {name} ({km} km): {cond}, surface {temp}',vars:{name:station.name,km:Math.round(distance),cond:t(roadLabel(station.cat)).toLowerCase(),temp:station.surface??0}}));
+  const roadLevel:Level|undefined=bad.some(r=>r.station.cat==='ice'||r.station.cat==='snow')?'poor':bad.length?'fair':undefined;
+  const rank:Record<Level,number>={good:0,fair:1,poor:2};
+  const advice=capped&&{...capped,driving:{...capped.driving,...(roadLevel==='poor'&&worst<3?{headline:'Slippery roads measured nearby — drive with extra care',vars:undefined}:{}),level:roadLevel&&rank[roadLevel]>rank[capped.driving.level]?roadLevel:capped.driving.level,tips:[...roadTips,...capped.driving.tips.filter(tip=>!(roadTips.length&&tip.text==='No weather hazards expected'))]}};
   // Raw rule values → user units and language.
   const fmt=(vars?:Record<string,string|number>)=>{
     if(!vars)return undefined;
