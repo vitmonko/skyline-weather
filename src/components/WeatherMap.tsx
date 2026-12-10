@@ -7,6 +7,7 @@ import {hourAt,type Sea} from '../api/marine';
 import {amount,clock,compass,date,speed,temp} from '../format';
 import type {Settings} from '../hooks/useSettings';
 import {Icon} from './Icon';
+import {capital,count,genitive,t,windFrom} from '../i18n';
 import {FieldRenderer,rainStops,tempColor,tempStops,windStops,type FieldLayer,type FieldSample} from './fieldRenderer';
 
 /** `live` is the observed (LHMT stations) layer; the others are forecast layers. */
@@ -39,9 +40,12 @@ function pointPlace(lat:number,lon:number):Place{
   if(distance<4)return nearest;
   const bearing=(Math.atan2((lon-nearest.lon)*Math.cos(lat*Math.PI/180),lat-nearest.lat)*180/Math.PI+360)%360;
   const r=(v:number)=>Math.round(v*1000)/1000;
-  return {id:'pt-'+r(lat)+','+r(lon),name:Math.round(distance)+' km '+compass(bearing)+' of '+nearest.name,lat:r(lat),lon:r(lon),region:'Selected point'};
+  const rel={km:Math.round(distance),bearing,of:nearest.name};
+  return {id:'pt-'+r(lat)+','+r(lon),name:pointName(rel),rel,lat:r(lat),lon:r(lon),region:'Selected point'};
 }
 
+/** "12 km NW of Kaunas" / "12 km į ŠV nuo Kauno" — rebuilt when the language changes. */
+export const pointName=(rel:{km:number;bearing:number;of:string})=>t('{km} km {dir} of {city}',{km:rel.km,dir:compass(rel.bearing),city:genitive(rel.of)});
 /* ---------- Legends: one readable key per layer ---------- */
 const tempLegend=tempStops.filter(([value])=>value!==0.5).map(([value])=>value===-0.5?0:value);
 const tempGradient='linear-gradient(90deg,'+tempLegend.map((value,i)=>'rgb('+tempColor(value).map(Math.round).join(',')+') '+(i/(tempLegend.length-1)*100).toFixed(1)+'%').join(',')+')';
@@ -50,15 +54,15 @@ const rainGradient='linear-gradient(90deg,'+rainStops.map(([,c],i)=>'rgb('+c.joi
 const windMax=windStops[windStops.length-1][0];
 const windGradient='linear-gradient(90deg,'+windStops.map(([v,c])=>'rgb('+c.join(',')+') '+(v/windMax*100).toFixed(1)+'%').join(',')+')';
 function Legend({layer,settings}:{layer:Layer;settings:Settings}){
-  if(layer==='precipitation')return <div className="map-key"><span className="key-title">Rain in the hour, mm</span><span className="key-scale" style={{background:rainGradient}}/>
+  if(layer==='precipitation')return <div className="map-key"><span className="key-title">{t('Rain in the hour, mm')}</span><span className="key-scale" style={{background:rainGradient}}/>
     <div className="key-ticks">{[[0.1,0],[1,40],[5,80]].map(([value,left])=><span key={value} style={{left:left+'%',translate:left?undefined:'0'}}>{value}</span>)}</div>
-    <span className="key-line"><i className="snow"/> Snow in the hour, cm</span></div>;
-  if(layer==='wind')return <div className="map-key"><span className="key-title">Wind speed, {settings.wind}</span><span className="key-scale" style={{background:windGradient}}/>
+    <span className="key-line"><i className="snow"/> {t('Snow in the hour, cm')}</span></div>;
+  if(layer==='wind')return <div className="map-key"><span className="key-title">{t('Wind speed')}, {settings.wind}</span><span className="key-scale" style={{background:windGradient}}/>
     <div className="key-ticks">{[0,15,30,50].map(v=><span key={v} style={{left:v/windMax*100+'%',translate:v?undefined:'0'}}>{speed(v,settings.wind).split(' ')[0]}</span>)}</div>
-    <span className="key-line"><i className="flow"/> Lines follow the wind</span></div>;
-  return <div className="map-key"><span className="key-title">{layer==='live'?'Observed air temperature':'Air temperature'}, {settings.temperature==='F'?'°F':'°C'}</span><span className="key-scale" style={{background:tempGradient}}/>
+    <span className="key-line"><i className="flow"/> {t('Lines follow the wind')}</span></div>;
+  return <div className="map-key"><span className="key-title">{t(layer==='live'?'Observed air temperature':'Air temperature')}, {settings.temperature==='F'?'°F':'°C'}</span><span className="key-scale" style={{background:tempGradient}}/>
     <div className="key-ticks">{[-15,0,10,20].map(value=><span key={value} style={{left:tickPosition(value)+'%'}}>{temp(value,settings.temperature)}</span>)}</div>
-    <span className="key-line">{layer==='live'?<><i className="station"/> LHMT station</>:<><i className="freeze"/> {settings.temperature==='F'?'32°F':'0°C'} line</>}</span></div>;
+    <span className="key-line">{layer==='live'?<><i className="station"/> {t('LHMT station')}</>:<><i className="freeze"/> {t('{z} line',{z:settings.temperature==='F'?'32°F':'0°C'})}</>}</span></div>;
 }
 
 /* ---------- Canvas field ---------- */
@@ -101,7 +105,7 @@ const fromHour=(id:string,name:string,place:{lat:number;lon:number},h:Hour):Read
 const fromObs=(s:Station,o:Observation):Reading=>{const [x,y]=project(s.lon,s.lat);return {id:s.code,name:stationName(s),x,y,temp:o.temp,rain:o.precip??0,snow:0,wind:o.wind!==null?o.wind*3.6:null,dir:o.dir};};
 function readingText(r:Reading|undefined,layer:Layer,settings:Settings){
   if(!r)return '';
-  if(layer==='precipitation')return [r.rain>=0.1?amount(r.rain,'mm'):null,r.snow>=0.1?amount(r.snow,'cm'):null].filter(Boolean).join(' / ')||'Dry';
+  if(layer==='precipitation')return [r.rain>=0.1?amount(r.rain,'mm'):null,r.snow>=0.1?amount(r.snow,'cm'):null].filter(Boolean).join(' / ')||t('Dry');
   if(layer==='wind')return r.wind!==null?speed(r.wind,settings.wind)+(r.dir!==null?' '+compass(r.dir):''):'';
   return r.temp!==null?temp(r.temp,settings.temperature):'';
 }
@@ -110,19 +114,20 @@ function summarize(readings:Reading[],layer:Layer,settings:Settings){
   if(!valid.length)return '';
   if(layer==='temperature'||layer==='live'){
     const sorted=[...valid].sort((a,b)=>b.temp!-a.temp!);
-    return (layer==='live'?'Observed at '+valid.length+' stations: warmest ':'Warmest in ')+sorted[0].name+' at '+temp(sorted[0].temp!,settings.temperature)+', coldest '+(layer==='live'?'':'in ')+sorted[sorted.length-1].name+' at '+temp(sorted[sorted.length-1].temp!,settings.temperature)+'.';
+    const vars={n:valid.length,a:sorted[0].name,b:temp(sorted[0].temp!,settings.temperature),c:sorted[sorted.length-1].name,d:temp(sorted[sorted.length-1].temp!,settings.temperature)};
+    return t(layer==='live'?'Observed at {n} stations: warmest {a} at {b}, coldest {c} at {d}.':'Warmest in {a} at {b}, coldest in {c} at {d}.',vars);
   }
   if(layer==='wind'){
     const sorted=[...valid].sort((a,b)=>b.wind!-a.wind!);
     const top=sorted[0],low=sorted[sorted.length-1];
-    return 'Strongest in '+top.name+': '+speed(top.wind!,settings.wind)+(top.dir!==null?' from the '+compass(top.dir):'')+'; lightest in '+low.name+' ('+speed(low.wind!,settings.wind)+').';
+    return t('Strongest in {a}: {v} {from}; lightest in {b} ({w}).',{a:top.name,v:speed(top.wind!,settings.wind),from:top.dir!==null?windFrom(top.dir):'',b:low.name,w:speed(low.wind!,settings.wind)});
   }
   const rain=valid.filter(r=>r.rain>=0.1).sort((a,b)=>b.rain-a.rain),snow=valid.filter(r=>r.snow>=0.1).sort((a,b)=>b.snow-a.snow);
-  if(!rain.length&&!snow.length)return 'Dry at all '+valid.length+' forecast locations.';
+  if(!rain.length&&!snow.length)return t('Dry at all {n} forecast locations.',{n:valid.length});
   const parts=[];
-  if(rain.length)parts.push('Rain at '+rain.length+' of '+valid.length+' locations, heaviest in '+rain[0].name+' ('+amount(rain[0].rain,'mm')+')');
-  if(snow.length)parts.push('snow at '+snow.length+', heaviest in '+snow[0].name+' ('+amount(snow[0].snow,'cm')+')');
-  const text=parts.join('; ');return text[0].toUpperCase()+text.slice(1)+'.';
+  if(rain.length)parts.push(t('Rain at {k} of {n} locations, heaviest in {a} ({v})',{k:rain.length,n:valid.length,a:rain[0].name,v:amount(rain[0].rain,'mm')}));
+  if(snow.length)parts.push(t('snow at {k}, heaviest in {a} ({v})',{k:snow.length,a:snow[0].name,v:amount(snow[0].snow,'cm')}));
+  const text=parts.join('; ');return capital(text)+'.';
 }
 
 /* ---------- Swipeable timeline (Flowx-style), slider semantics for keyboard and screen readers ---------- */
@@ -176,16 +181,16 @@ function Timeline({cells,index,onIndex,playing,setPlaying,settings,mode,motion}:
       h:c.temp!==undefined?8+(c.temp-lo)/((hi-lo)||1)*16:0,temp:c.temp!==undefined?temp(c.temp,settings.temperature):'',
       precip:c.precip!==undefined&&c.precip>=0.05?Math.min(10,2+c.precip*4):0,hour:clock(c.time,'24').slice(0,2)}));
   },[cells,settings.temperature]);
-  const valueText=time?(mode==='Observed'?'Observed ':'Forecast ')+date(time,{weekday:'long'})+' '+clock(time,settings.clock):'Unavailable';
+  const valueText=time?t(mode)+' '+date(time,{weekday:'long'})+' '+clock(time,settings.clock):t('Unavailable');
   return <div className="timeline">
-    <button className="play icon-button" aria-label={playing?'Pause':'Play through time'} disabled={count<2} onClick={()=>setPlaying(!playing)}><Icon name={playing?'pause':'play'} size={18}/></button>
+    <button className="play icon-button" aria-label={playing?t('Pause'):t('Play through time')} disabled={count<2} onClick={()=>setPlaying(!playing)}><Icon name={playing?'pause':'play'} size={18}/></button>
     <div className="tl-readout" aria-hidden="true">
-      <span className={'tl-mode '+mode.toLowerCase()}>{mode}</span>
+      <span className={'tl-mode '+mode.toLowerCase()}>{t(mode)}</span>
       <strong>{time?clock(time,settings.clock):'—'}</strong>
-      <span>{time?(first&&date(time,{day:'numeric'})===date(first,{day:'numeric'})&&mode==='Forecast'?'Today':date(time,{weekday:'short',day:'numeric',month:'short'})):''}</span>
+      <span>{time?(first&&date(time,{day:'numeric'})===date(first,{day:'numeric'})&&mode==='Forecast'?t('Today'):capital(date(time,{weekday:'short',day:'numeric',month:'short'}))):''}</span>
     </div>
     <div className="tl-window">
-      <div ref={track} className={'tl-track'+(dragging?' dragging':'')} role="slider" tabIndex={0} aria-label={mode==='Observed'?'Observation time':'Forecast time'}
+      <div ref={track} className={'tl-track'+(dragging?' dragging':'')} role="slider" tabIndex={0} aria-label={mode==='Observed'?t('Observation time'):t('Forecast time')}
         aria-valuemin={0} aria-valuemax={Math.max(0,count-1)} aria-valuenow={index} aria-valuetext={valueText} aria-keyshortcuts="ArrowLeft ArrowRight Home End Space"
         onScroll={onScroll} onKeyDown={key}
         onPointerDown={event=>{if(event.pointerType!=='mouse'||!track.current)return;drag.current={x:event.clientX,left:track.current.scrollLeft};setDragging(true);track.current.setPointerCapture(event.pointerId);}}
@@ -215,29 +220,29 @@ function PlaceCard({place,forecast,layer,time,live,settings,saved,toggleSave}:{p
   const lo=Math.min(...series.map(h=>h.temp)),hi=Math.max(...series.map(h=>h.temp));
   const pts=series.map((h,i)=>[i*(220/Math.max(1,series.length-1)),36-(h.temp-lo)/((hi-lo)||1)*28]);
   let big='—',caption='';
-  if(layer==='live'){big=live?.obs.temp!=null?temp(live.obs.temp,settings.temperature):'—';caption=live?'Observed at '+stationName(live.station)+' · '+Math.round(live.distance)+' km':'No station data';}
+  if(layer==='live'){big=live?.obs.temp!=null?temp(live.obs.temp,settings.temperature):'—';caption=live?t('Observed at {s} · {n} km',{s:stationName(live.station),n:Math.round(live.distance)}):t('No station data');}
   else if(hour){
-    if(layer==='precipitation'){big=hour.rain<0.1&&hour.snow<0.1?'Dry':[hour.rain>=0.1?amount(hour.rain,'mm'):'',hour.snow>=0.1?amount(hour.snow,'cm'):''].filter(Boolean).join(' · ');caption=hour.pop+'% chance of precipitation';}
-    else if(layer==='wind'){big=hour.wind!==undefined?speed(hour.wind,settings.wind):'—';caption=(hour.windDir!==undefined?'From the '+compass(hour.windDir):'')+(hour.gust!==undefined?' · gusts '+speed(hour.gust,settings.wind):'');}
+    if(layer==='precipitation'){big=hour.rain<0.1&&hour.snow<0.1?t('Dry'):[hour.rain>=0.1?amount(hour.rain,'mm'):'',hour.snow>=0.1?amount(hour.snow,'cm'):''].filter(Boolean).join(' · ');caption=t('{p} chance of precipitation',{p:hour.pop+'%'});}
+    else if(layer==='wind'){big=hour.wind!==undefined?speed(hour.wind,settings.wind):'—';caption=(hour.windDir!==undefined?capital(t('From {dir}',{dir:compass(hour.windDir),from:windFrom(hour.windDir)})):'')+(hour.gust!==undefined?' · '+t('gusts {v}',{v:speed(hour.gust,settings.wind)}):'');}
     else {big=temp(hour.temp,settings.temperature);caption=condition?.label??'';}
   }
-  return <aside className="place-card" aria-label={'Forecast for '+place.name}>
+  return <aside className="place-card" aria-label={t('Forecast: {name}',{name:place.name})}>
     <div className="pc-head">
-      <div><h2>{place.name}</h2><p>{place.region??'Lithuania'} · {time?date(time,{weekday:'short'})+' '+clock(time,settings.clock):'—'}</p></div>
-      <button className="icon-button favorite" aria-label={saved?'Remove saved location':'Save location'} aria-pressed={saved} onClick={toggleSave}><Icon name="star" size={17} filled={saved}/></button>
+      <div><h2>{place.name}</h2><p>{t(place.region??'Lithuania')} · {time?capital(date(time,{weekday:'short'}))+' '+clock(time,settings.clock):'—'}</p></div>
+      <button className="icon-button favorite" aria-label={saved?t('Remove saved location'):t('Save location')} aria-pressed={saved} onClick={toggleSave}><Icon name="star" size={17} filled={saved}/></button>
     </div>
     <div className="pc-main">
       {layer==='temperature'&&condition?<Icon name={condition.kind==='clear'&&day&&time&&(time<day.sunrise||time>day.sunset)?'moon':condition.kind} size={34}/>:<Icon name={layer==='precipitation'?'drop':layer==='wind'?'wind':'pin'} size={30}/>}
       <div><strong>{big}</strong><span>{caption}</span></div>
     </div>
-    {series.length>1&&<svg className="pc-spark" viewBox="0 0 220 52" role="img" aria-label={'Next 24 hours: '+temp(lo,settings.temperature)+' to '+temp(hi,settings.temperature)}>
+    {series.length>1&&<svg className="pc-spark" viewBox="0 0 220 52" role="img" aria-label={t('Next 24 hours: {a} to {b}',{a:temp(lo,settings.temperature),b:temp(hi,settings.temperature)})}>
       {series.map((h,i)=>h.rain+h.snow>=0.05&&<rect key={h.time} x={pts[i][0]-2.5} y={52-Math.min(12,2+(h.rain+h.snow)*4)} width="5" height={Math.min(12,2+(h.rain+h.snow)*4)} rx="1.5" className="pc-precip"/>)}
       <path d={'M'+pts.map(p=>p.join(',')).join(' L')} className="pc-line"/>
       <circle cx={pts[0][0]} cy={pts[0][1]} r="3" className="pc-dot"/>
     </svg>}
     <div className="pc-foot">
-      {day&&<span>High {temp(day.max,settings.temperature)} · Low {temp(day.min,settings.temperature)}</span>}
-      <a href="#forecast" className="text-button">Full forecast</a>
+      {day&&<span>{t('High {a} · Low {b}',{a:temp(day.max,settings.temperature),b:temp(day.min,settings.temperature)})}</span>}
+      <a href="#forecast" className="text-button">{t('Full forecast')}</a>
     </div>
   </aside>;
 }
@@ -252,14 +257,14 @@ function OptionsMenu({options,setOptions,systemReduced}:{options:MapOptions;setO
     document.addEventListener('pointerdown',close);document.addEventListener('keydown',close);
     return ()=>{document.removeEventListener('pointerdown',close);document.removeEventListener('keydown',close);};
   },[open]);
-  const row=(key:keyof MapOptions,label:string,note?:string,disabled=false)=><label className="option-row"><input type="checkbox" checked={options[key]&&!disabled} disabled={disabled} onChange={event=>setOptions({...options,[key]:event.target.checked})}/><span>{label}{note&&<small>{note}</small>}</span></label>;
+  const row=(key:keyof MapOptions,label:string,note?:string,disabled=false)=><label className="option-row"><input type="checkbox" checked={options[key]&&!disabled} disabled={disabled} onChange={event=>setOptions({...options,[key]:event.target.checked})}/><span>{t(label)}{note&&<small>{t(note)}</small>}</span></label>;
   return <div className="options" ref={root}>
-    <button className="icon-button map-icon-button" aria-label="Map options" aria-expanded={open} onClick={()=>setOpen(!open)}><Icon name="settings" size={18}/></button>
-    {open&&<div className="options-panel" role="group" aria-label="Map options">
+    <button className="icon-button map-icon-button" aria-label={t('Map options')} aria-expanded={open} onClick={()=>setOpen(!open)}><Icon name="settings" size={18}/></button>
+    {open&&<div className="options-panel" role="group" aria-label={t('Map options')}>
       {row('values','Values on the map','City readings beside each marker')}
       {row('labels','Contour labels','Values on isotherms and wind lines')}
       {row('animate','Animation','Moving rain, snow and wind; smooth hour changes',systemReduced)}
-      {systemReduced&&<p className="option-note">Animation is off because your device asks for reduced motion.</p>}
+      {systemReduced&&<p className="option-note">{t('Animation is off because your device asks for reduced motion.')}</p>}
     </div>}
   </div>;
 }
@@ -331,12 +336,12 @@ export function WeatherMap({country,observations,sea,forecast,settings,selected,
   const seaHour=sea&&current?(()=>{const p=sea.points.find(x=>x.id==='klaipeda');return p?hourAt(p,current):undefined;})():undefined;
   const seaNow=seaHour&&seaHour.sst!==null&&seaHour.wave!==null?{water:(settings.temperature==='F'?Math.round(seaHour.sst*1.8+32):Math.round(seaHour.sst*10)/10)+'°',wave:amount(seaHour.wave,'m')}:null;
   return <section className="map-shell" aria-labelledby="map-title">
-    <h1 id="map-title" className="sr-only">Lithuania weather map</h1>
+    <h1 id="map-title" className="sr-only">{t('Lithuania weather map')}</h1>
     <div className="map-toolbar">
-      <div className="layer-bar" role="group" aria-label="Map layer">
+      <div className="layer-bar" role="group" aria-label={t('Map layer')}>
         {(['Live','Forecast'] as const).map(group=><div key={group} className="layer-group">
-          <span className="group-label">{group}</span>
-          {layers.filter(l=>l.group===group).map(l=><button key={l.id} aria-pressed={layer===l.id} aria-label={l.group==='Live'?'Live: observed temperature at stations':'Forecast: '+l.label} onClick={event=>{onLayer(l.id);event.currentTarget.scrollIntoView({block:'nearest',inline:'nearest'});}} disabled={l.id==='live'&&!observations}><Icon name={l.icon} size={15}/><span className="lbl-full">{l.full}</span><span className="lbl-short">{l.short}</span></button>)}
+          <span className="group-label">{t(group)}</span>
+          {layers.filter(l=>l.group===group).map(l=><button key={l.id} aria-pressed={layer===l.id} aria-label={l.group==='Live'?t('Live: observed temperature at stations'):t('Forecast')+': '+t(l.label)} onClick={event=>{onLayer(l.id);event.currentTarget.scrollIntoView({block:'nearest',inline:'nearest'});}} disabled={l.id==='live'&&!observations}><Icon name={l.icon} size={15}/><span className="lbl-full">{t(l.full)}</span><span className="lbl-short">{t(l.short)}</span></button>)}
         </div>)}
       </div>
       <div className="toolbar-end">{status}<OptionsMenu options={options} setOptions={setOptions} systemReduced={!systemMotion}/></div>
@@ -345,7 +350,7 @@ export function WeatherMap({country,observations,sea,forecast,settings,selected,
     <div className="map-body">
       <div className="map-viewport">
         <div className="map-stage" onClick={tapMap}>
-          <svg className="terrain" viewBox="0 0 800 600" role="img" aria-label={layerMeta.label+' map of Lithuania'+(current?(layer==='live'?', observed ':', forecast for ')+clock(current,settings.clock):'')+'. '+summary}>
+          <svg className="terrain" viewBox="0 0 800 600" role="img" aria-label={t('{layer} map of Lithuania',{layer:t(layerMeta.label)})+(current?(layer==='live'?t(', observed {time}',{time:clock(current,settings.clock)}):t(', forecast for {time}',{time:clock(current,settings.clock)})):'')+'. '+summary}>
             <defs>
               <pattern id="map-grid" width="56" height="48" patternUnits="userSpaceOnUse"><path d="M56 0H0V48" fill="none" stroke="#90b6c8" strokeOpacity=".13" strokeWidth="1" strokeDasharray="2 5"/></pattern>
               <linearGradient id="land" x2="1" y2="1"><stop stopColor="#284756"/><stop offset="1" stopColor="#213947"/></linearGradient>
@@ -359,8 +364,8 @@ export function WeatherMap({country,observations,sea,forecast,settings,selected,
             <path d={lakePath} className="lakes"/>
             <path d={countryPath} fill="none" stroke="#bce2dc" strokeOpacity=".85" strokeWidth="1.3" strokeLinejoin="round"/>
             {layer==='live'&&readings.map(r=><circle key={r.id} cx={r.x} cy={r.y} r="3.2" className="station-dot"/>)}
-            <g className="geo-labels"><text x="458" y="58">LATVIA</text><text x="658" y="435">BELARUS</text><text x="207" y="544">POLAND</text><text x="44" y="372" transform="rotate(-90 44 372)" className="sea-label">BALTIC SEA</text><text x="117" y="494">KALININGRAD</text></g>
-            <g className="compass" transform="translate(760 560)"><text textAnchor="middle" y="-19">N</text><path d="m0-10 7 19-7-4-7 4Z" fill="none" stroke="currentColor"/><path d="m0-10 0 15-7 4Z" fill="currentColor"/></g>
+            <g className="geo-labels"><text x="458" y="58">{t('LATVIA')}</text><text x="658" y="435">{t('BELARUS')}</text><text x="207" y="544">{t('POLAND')}</text><text x="44" y="372" transform="rotate(-90 44 372)" className="sea-label">{t('BALTIC SEA')}</text><text x="117" y="494">{t('KALININGRAD')}</text></g>
+            <g className="compass" transform="translate(760 560)"><text textAnchor="middle" y="-19">{t('N')}</text><path d="m0-10 7 19-7-4-7 4Z" fill="none" stroke="currentColor"/><path d="m0-10 0 15-7 4Z" fill="currentColor"/></g>
             {!isCity&&<g className="map-pin" transform={`translate(${sx} ${sy})`}><path d="M0 0C-7-10-11-15-11-21a11 11 0 0 1 22 0c0 6-4 11-11 21Z"/><circle cy="-21" r="4"/></g>}
           </svg>
           {cities.map(city=>{
@@ -373,21 +378,21 @@ export function WeatherMap({country,observations,sea,forecast,settings,selected,
           })}
         </div>
       </div>
-      {seaNow&&<a className="sea-badge" href="#sea" aria-label={'Baltic Sea off Klaipėda: water '+seaNow.water+', waves '+seaNow.wave+'. Open the Baltic coast section'}>
-        <Icon name="wave" size={14}/><span><strong>{seaNow.water}</strong> water</span><span><strong>{seaNow.wave}</strong> waves</span>
+      {seaNow&&<a className="sea-badge" href="#sea" aria-label={t('Baltic Sea off Klaipėda: water {w}, waves {h}. Open the Baltic coast section',{w:seaNow.water,h:seaNow.wave})}>
+        <Icon name="wave" size={14}/><span><strong>{seaNow.water}</strong> {t('water')}</span><span><strong>{seaNow.wave}</strong> {t('waves')}</span>
       </a>}
       <PlaceCard place={selected} forecast={forecast} layer={layer} time={current} live={liveForSelected} settings={settings} saved={saved} toggleSave={toggleSave}/>
       <Legend layer={layer} settings={settings}/>
-      <p className="map-hint" aria-hidden="true">Tap anywhere for a point forecast</p>
+      <p className="map-hint" aria-hidden="true">{t('Tap anywhere for a point forecast')}</p>
     </div>
     <Timeline cells={cells} index={index} onIndex={setIndex} playing={playing} setPlaying={setPlaying} settings={settings} mode={layer==='live'?'Observed':'Forecast'} motion={motion}/>
     {readings.length>0&&<div className="map-summary">
-      <p><strong>{current?(layer==='live'?'Observed ':'')+clock(current,settings.clock):''}</strong> {summary}</p>
+      <p><strong>{current?(layer==='live'?t('Observed')+' ':'')+clock(current,settings.clock):''}</strong> {summary}</p>
       <details>
-        <summary>{layer==='live'?'All '+readings.length+' stations':'All '+readings.length+' locations'}</summary>
+        <summary>{t('All')} {layer==='live'?count(readings.length,['station','stations'],['stotis','stotys','stočių']):count(readings.length,['location','locations'],['vietovė','vietovės','vietovių'])}</summary>
         <div className="map-table-scroll"><table className="map-table">
-          <caption className="sr-only">{layerMeta.label} at {current?clock(current,settings.clock):'the selected hour'}</caption>
-          <thead><tr><th scope="col">{layer==='live'?'Station':'Location'}</th><th scope="col">Temp.</th><th scope="col">{layer==='live'?'Precip., mm':'Rain, mm'}</th>{layer!=='live'&&<th scope="col">Snow, cm</th>}<th scope="col">Wind</th></tr></thead>
+          <caption className="sr-only">{t(layerMeta.label)} · {current?clock(current,settings.clock):''}</caption>
+          <thead><tr><th scope="col">{t(layer==='live'?'Station':'Location')}</th><th scope="col">{t('Temp.')}</th><th scope="col">{t(layer==='live'?'Precip., mm':'Rain, mm')}</th>{layer!=='live'&&<th scope="col">{t('Snow, cm')}</th>}<th scope="col">{t('Wind')}</th></tr></thead>
           <tbody>{[...readings].sort((a,b)=>a.name.localeCompare(b.name,'lt')).map(r=>{const city=cities.find(c=>c.id===r.id);return <tr key={r.id} aria-current={selected.id===r.id?'true':undefined}>
             <th scope="row">{city?<button onClick={()=>onSelect(city)}>{r.name}</button>:r.name}</th>
             <td>{r.temp!==null?temp(r.temp,settings.temperature):'—'}</td>

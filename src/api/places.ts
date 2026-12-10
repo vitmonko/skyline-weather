@@ -1,4 +1,4 @@
-export interface Place { id: string; name: string; lat: number; lon: number; region?: string; }
+export interface Place { id: string; name: string; lat: number; lon: number; region?: string; /** For tapped map points: distance and bearing from the nearest city, so the name can be re-labelled per language. */ rel?: {km: number; bearing: number; of: string}; }
 export const cities: Place[] = [
   {id:'vilnius',name:'Vilnius',lat:54.6872,lon:25.2797},
   {id:'kaunas',name:'Kaunas',lat:54.8985,lon:23.9036},

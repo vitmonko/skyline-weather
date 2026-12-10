@@ -3,6 +3,7 @@ import type {Day} from '../api/forecast';
 import type {Place} from '../api/places';
 import {clock,date,zone} from '../format';
 import type {Settings} from '../hooks/useSettings';
+import {t} from '../i18n';
 
 /* ---------- Astronomy (NOAA solar position; mean synodic month for the moon) ---------- */
 const rad=Math.PI/180;
@@ -23,7 +24,7 @@ export function solarAltitude(unix:number,lat:number,lon:number){
 const SYNODIC=29.530588853;
 /** Moon age as a fraction of the synodic month (0 new, 0.5 full). */
 export const moonAge=(unix:number)=>{const jd=unix/86400+2440587.5;const a=((jd-2451550.1)/SYNODIC)%1;return a<0?a+1:a;};
-const moonName=(age:number)=>age<0.0339||age>0.9661?'New moon':age<0.2161?'Waxing crescent':age<0.2839?'First quarter':age<0.4661?'Waxing gibbous':age<0.5339?'Full moon':age<0.7161?'Waning gibbous':age<0.7839?'Last quarter':'Waning crescent';
+const moonName=(age:number)=>t(age<0.0339||age>0.9661?'New moon':age<0.2161?'Waxing crescent':age<0.2839?'First quarter':age<0.4661?'Waxing gibbous':age<0.5339?'Full moon':age<0.7161?'Waning gibbous':age<0.7839?'Last quarter':'Waning crescent');
 /** Unix time of the next moment the moon reaches `targetAge`. */
 const nextPhase=(unix:number,targetAge:number)=>{const age=moonAge(unix);let delta=targetAge-age;if(delta<=0.01)delta+=1;return unix+delta*SYNODIC*86400;};
 
@@ -54,7 +55,7 @@ function localMidnight(unix:number){
   const get=(type:string)=>Number(parts.find(p=>p.type===type)?.value??0);
   return unix-get('hour')*3600-get('minute')*60-get('second');
 }
-const fmtDuration=(seconds:number)=>Math.floor(seconds/3600)+' h '+String(Math.round(seconds%3600/60)).padStart(2,'0')+' min';
+const fmtDuration=(seconds:number)=>t('{h} h {m} min',{h:Math.floor(seconds/3600),m:String(Math.round(seconds%3600/60)).padStart(2,'0')});
 
 /**
  * Sun path for the selected place: the sun's altitude through the local day with twilight bands,
@@ -90,7 +91,7 @@ export function SunMoon({place,today,tomorrow,time,settings}:{place:Place;today:
   const dayLabel=date(today.time,{weekday:'long',day:'numeric',month:'long'});
   return <div className={'sunmoon '+(isDay?'is-day':'is-night')}>
     <div className="sm-chart">
-      <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`Sun path for ${place.name} on ${dayLabel}: sunrise ${c(today.sunrise)}, solar noon ${c(noon.t)} at ${Math.round(noon.alt)}° above the horizon, sunset ${c(today.sunset)}. The sun is ${isDay?Math.round(nowAlt)+'° above':Math.round(-nowAlt)+'° below'} the horizon now. Moon: ${moonName(age).toLowerCase()}, ${illum}% lit.`}>
+      <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={t('Sun path for {place} on {day}: sunrise {rise}, solar noon {noon} at {alt}° above the horizon, sunset {set}.',{place:place.name,day:dayLabel,rise:c(today.sunrise),noon:c(noon.t),alt:Math.round(noon.alt),set:c(today.sunset)})+' '+t(isDay?'The sun is {d}° above the horizon now.':'The sun is {d}° below the horizon now.',{d:Math.round(Math.abs(nowAlt))})+' '+t('Moon: {name}, {p}% lit.',{name:moonName(age).toLowerCase(),p:illum})}>
         <defs>
           <linearGradient id={id+'sky'} x1="0" x2="0" y1="0" y2="1"><stop offset="0" stopColor="var(--sm-sky-top)"/><stop offset="1" stopColor="var(--sm-sky-bottom)"/></linearGradient>
           <linearGradient id={id+'sunfill'} x1="0" x2="0" y1="0" y2="1"><stop offset="0" stopColor="#f6c25b" stopOpacity=".55"/><stop offset="1" stopColor="#f6c25b" stopOpacity=".05"/></linearGradient>
@@ -103,7 +104,7 @@ export function SunMoon({place,today,tomorrow,time,settings}:{place:Place;today:
         <rect x="0" y={HORIZON} width={W} height={6*k} className="tw civil"/>
         <rect x="0" y={HORIZON+6*k} width={W} height={6*k} className="tw nautical"/>
         <rect x="0" y={HORIZON+12*k} width={W} height={8*k} className="tw astro"/>
-        {['Civil','Nautical','Astronomical'].map((label,i)=><text key={label} x={W-8} y={HORIZON+(i*6+4)*k} textAnchor="end" dominantBaseline="middle" className="tw-label">{label}</text>)}
+        {['Civil','Nautical','Astronomical'].map((label,i)=><text key={label} x={W-8} y={HORIZON+(i*6+4)*k} textAnchor="end" dominantBaseline="middle" className="tw-label">{t(label)}</text>)}
         {!isDay&&inDay&&stars.map(([sx,sy,sr],i)=><circle key={i} cx={sx} cy={sy} r={sr} className="star"/>)}
         <path d={path+`L${W},${HORIZON}L0,${HORIZON}Z`} fill={`url(#${id}sunfill)`} clipPath={`url(#${id}above)`}/>
         <path d={path} className="sun-curve" clipPath={`url(#${id}above)`}/>
@@ -112,7 +113,7 @@ export function SunMoon({place,today,tomorrow,time,settings}:{place:Place;today:
         {hourTicks.map(h=><g key={h}><line x1={h/24*W} x2={h/24*W} y1={HORIZON+20*k} y2={HORIZON+20*k+5} className="tick"/><text x={Math.min(W-14,Math.max(14,h/24*W))} y={H-2} textAnchor="middle" className="tick-label">{String(h%24).padStart(2,'0')}:00</text></g>)}
         {/* Solar noon */}
         <line x1={x(noon.t)} x2={x(noon.t)} y1={y(noon.alt)} y2={HORIZON} className="noon-line"/>
-        <text x={x(noon.t)} y={Math.max(12,y(noon.alt)-30)} textAnchor="middle" className="noon-label">{Math.round(noon.alt)}° at {c(noon.t)}</text>
+        <text x={x(noon.t)} y={Math.max(12,y(noon.alt)-30)} textAnchor="middle" className="noon-label">{t('{alt}° at {time}',{alt:Math.round(noon.alt),time:c(noon.t)})}</text>
         {/* Sunrise and sunset on the horizon */}
         {[{t:today.sunrise,label:c(today.sunrise),up:true},{t:today.sunset,label:c(today.sunset),up:false}].map(m=><g key={m.label} transform={`translate(${x(m.t)} ${HORIZON})`} className="rise-set">
           <path d="M-9 0a9 9 0 0 1 18 0Z"/>
@@ -126,16 +127,16 @@ export function SunMoon({place,today,tomorrow,time,settings}:{place:Place;today:
       </svg>
     </div>
     <div className="sm-stats">
-      <div className="sm-row"><span className="sm-icon rise" aria-hidden="true"/><div><span className="eyebrow">Sunrise</span><strong>{c(today.sunrise)}</strong></div><span className="sm-icon set" aria-hidden="true"/><div><span className="eyebrow">Sunset</span><strong>{c(today.sunset)}</strong></div></div>
+      <div className="sm-row"><span className="sm-icon rise" aria-hidden="true"/><div><span className="eyebrow">{t('Sunrise')}</span><strong>{c(today.sunrise)}</strong></div><span className="sm-icon set" aria-hidden="true"/><div><span className="eyebrow">{t('Sunset')}</span><strong>{c(today.sunset)}</strong></div></div>
       <dl className="sm-list">
-        <div><dt>Daylight</dt><dd>{today.daylight!==undefined?fmtDuration(today.daylight):fmtDuration(today.sunset-today.sunrise)}{change!==undefined&&change!==0&&<small>{change>0?'+':'−'}{Math.abs(change)} min tomorrow</small>}</dd></div>
-        <div><dt>Solar noon</dt><dd>{c(noon.t)}<small>sun {Math.round(noon.alt)}° high</small></dd></div>
-        <div><dt>Golden hour</dt><dd>{noon.alt<6?'All day — the sun stays low':<>{c(today.sunrise)}–{c(goldenMorningEnd)}<small>evening {c(goldenEveningStart)}–{c(today.sunset)}</small></>}</dd></div>
-        <div><dt>Civil twilight</dt><dd>{c(civilDawn)} · {c(civilDusk)}<small>light enough outdoors without lamps</small></dd></div>
+        <div><dt>{t('Daylight')}</dt><dd>{today.daylight!==undefined?fmtDuration(today.daylight):fmtDuration(today.sunset-today.sunrise)}{change!==undefined&&change!==0&&<small>{t('{v} min tomorrow',{v:(change>0?'+':'−')+Math.abs(change)})}</small>}</dd></div>
+        <div><dt>{t('Solar noon')}</dt><dd>{c(noon.t)}<small>{t('sun {alt}° high',{alt:Math.round(noon.alt)})}</small></dd></div>
+        <div><dt>{t('Golden hour')}</dt><dd>{noon.alt<6?t('All day — the sun stays low'):<>{c(today.sunrise)}–{c(goldenMorningEnd)}<small>{t('evening {a}–{b}',{a:c(goldenEveningStart),b:c(today.sunset)})}</small></>}</dd></div>
+        <div><dt>{t('Civil twilight')}</dt><dd>{c(civilDawn)} · {c(civilDusk)}<small>{t('light enough outdoors without lamps')}</small></dd></div>
       </dl>
       <div className="sm-moon">
         <MoonGlyph age={age} size={46}/>
-        <div><span className="eyebrow">Moon</span><strong>{moonName(age)}</strong><small>{illum}% lit · full {date(nextFull,{day:'numeric',month:'short'})} · new {date(nextNew,{day:'numeric',month:'short'})}</small></div>
+        <div><span className="eyebrow">{t('Moon')}</span><strong>{moonName(age)}</strong><small>{t('{p}% lit · full {full} · new {new}',{p:illum,full:date(nextFull,{day:'numeric',month:'short'}),new:date(nextNew,{day:'numeric',month:'short'})})}</small></div>
       </div>
     </div>
   </div>;
