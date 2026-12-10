@@ -13,11 +13,15 @@ export interface FieldSample { id: string; x: number; y: number; temp: number; r
 export const MAP_W = 800, MAP_H = 600;
 const GW = 200, GH = 150, CELL = MAP_W / GW;
 
-/** Temperature scale (°C). Denser stops between −10 and 10 keep Baltic winters and summers readable. */
+/**
+ * Temperature scale (°C), ordered by hue and lightness from violet (cold) to crimson (hot). Stops are densest
+ * between −8 and 9 °C, where Lithuania spends most of the year, so every 1° step is visibly different
+ * (ΔE ≥ 5); the hue turns from cyan to green at 0 °C, reinforced by the white freezing line.
+ */
 export const tempStops: [number, [number, number, number]][] = [
-  [-20, [52, 62, 150]], [-10, [62, 104, 190]], [-5, [86, 148, 210]], [-0.5, [150, 204, 232]],
-  [0.5, [170, 214, 178]], [5, [112, 184, 136]], [10, [186, 202, 108]], [15, [232, 196, 98]],
-  [20, [234, 148, 80]], [30, [204, 74, 66]],
+  [-25, [88, 60, 160]], [-15, [58, 82, 188]], [-8, [42, 120, 206]], [-3, [36, 160, 212]], [-0.5, [64, 190, 206]],
+  [0.5, [78, 186, 140]], [4, [128, 196, 96]], [9, [198, 204, 76]], [14, [240, 178, 62]], [20, [236, 122, 58]],
+  [27, [206, 64, 70]], [35, [150, 36, 96]],
 ];
 export function tempColor(value: number): [number, number, number] {
   if (value <= tempStops[0][0]) return tempStops[0][1];
@@ -47,7 +51,7 @@ function rainColor(value: number): [number, number, number] {
   return rainStops[rainStops.length - 1][1];
 }
 /** Lookup tables: per-cell colour maths runs ~30k times per frame. */
-const TEMP_MIN = -30, TEMP_LUT_STEP = .05, tempLut = Array.from({length: Math.round(75 / TEMP_LUT_STEP) + 1}, (_, i) => tempColor(TEMP_MIN + i * TEMP_LUT_STEP));
+const TEMP_MIN = -35, TEMP_LUT_STEP = .05, tempLut = Array.from({length: Math.round(80 / TEMP_LUT_STEP) + 1}, (_, i) => tempColor(TEMP_MIN + i * TEMP_LUT_STEP));
 const tempLookup = (v: number) => tempLut[Math.max(0, Math.min(tempLut.length - 1, Math.round((v - TEMP_MIN) / TEMP_LUT_STEP)))];
 const rainLut = Array.from({length: 256}, (_, i) => rainColor(.1 * Math.pow(100, i / 255)));
 const rainLookup = (v: number) => rainLut[Math.max(0, Math.min(255, Math.round(Math.log(Math.max(v, .1) / .1) / Math.log(100) * 255)))];

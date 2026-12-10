@@ -13,6 +13,19 @@ npm run dev
 
 Open the URL Vite prints. For the installable version and offline testing, run `npm run build && npm run preview`. Open the preview while online, wait for the forecast to load, then disconnect and reload. The service worker caches the app shell and browser storage retains the most recent successful country and city forecasts. Service workers and device location require HTTPS or localhost.
 
+## Data sources
+
+Skyline combines three independent sources, each labelled where it appears:
+
+| Source | What it adds | How it is fetched |
+| --- | --- | --- |
+| [Open-Meteo](https://open-meteo.com/) forecast, best-match blend | Map, hourly, 10-day and detail values | Browser, on load and refresh |
+| Open-Meteo per-model forecasts: ECMWF IFS, DWD ICON-EU, NOAA GFS, MET Norway Nordic | **Model agreement**: confidence (mean spread across models), how many expect precipitation, per-model 24 h low/high/total, and the shaded range in the hourly chart | Browser, per selected place |
+| ERA5 reanalysis via the [Open-Meteo historical API](https://open-meteo.com/en/docs/historical-weather-api), 1995–2024 | **Climate context**: normal high/low (±7-day window), records for the calendar date, 10-day anomaly bars, normal precipitation | Browser, once per place; the 366-day summary is kept in local storage |
+| [LHMT](https://www.meteo.lt/) automatic weather stations (52), CC BY-SA 4.0 | **Observed now**: nearest station's latest reading vs the forecast for that hour, 24 h range/precipitation/max gust, snow depth, 3 h pressure trend, and national extremes | `scripts/fetch-lhmt.mjs` in the Pages workflow, hourly and on every push, published as `data/lhmt-observations.json` |
+
+api.meteo.lt does not send CORS headers, so browsers cannot call it directly; the scheduled build is what makes the official observations usable on a static site. If that fetch fails, the deploy still goes ahead and the panel says observations are unavailable. The service worker loads `data/` network-first so the snapshot is never served stale while online.
+
 ## Links and state
 
 The selected city and map layer are kept in the URL, so a view can be shared or bookmarked: `?city=kaunas&layer=precipitation`. Searched places add `name`, `lat` and `lon`. A link overrides the saved city for that visit only.
@@ -25,7 +38,7 @@ The status line shows when the forecast was last fetched. After 3 hours without 
 
 Use `?demo=light`, `?demo=dark`, `?demo=rain`, or `?demo=night` on the local server. These options use deterministic sample forecasts and label them as sample data. Review each at 375px and 1440px.
 
-Verified on 10 December 2026: `npm run build` (type-check and production build) passes. In headless Chromium at 375px and 1440px the demo scenes render without console errors, the page has no horizontal overflow on phones, the layer toggle fits the map panel, choosing a city from the map table updates the forecast and the URL, and a 5-hour-old cached forecast with the API unreachable shows the stale notice and starts the timeline at the current hour. Map fields, same environment: at a 4× CPU slowdown the timeline responds in 72 ms median / 150 ms worst case (INP target 200 ms). The rain and snow animation is capped at 30 fps and stops completely when the map is off screen, the tab is hidden, the temperature layer is shown, or reduced motion is requested; reduced motion also turns the hour morph into an instant change. Screen-reader passes, Lighthouse and field Core Web Vitals remain unverified.
+Verified on 10 December 2026: `npm run build` (type-check and production build) passes. In headless Chromium at 375px and 1440px the demo scenes render without console errors, the page has no horizontal overflow on phones, the layer toggle fits the map panel, choosing a city from the map table updates the forecast and the URL, and a 5-hour-old cached forecast with the API unreachable shows the stale notice and starts the timeline at the current hour. Map fields, same environment: at a 4× CPU slowdown the timeline responds in 72 ms median / 150 ms worst case (INP target 200 ms). The rain and snow animation is capped at 30 fps and stops completely when the map is off screen, the tab is hidden, the temperature layer is shown, or reduced motion is requested; reduced motion also turns the hour morph into an instant change. The 30-year archive request was timed from the live site: 294 KB in 0.6 s, no gaps. The LHMT fetch script was tested against a mocked API, including a failing station; its first real run happens in GitHub Actions. Screen-reader passes, Lighthouse and field Core Web Vitals remain unverified.
 
 ## Trade-offs
 

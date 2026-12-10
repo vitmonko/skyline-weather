@@ -3,6 +3,9 @@ name: Deploy Skyline to GitHub Pages
 on:
   push:
     branches: [main]
+  # Hourly rebuild publishes fresh LHMT station observations (api.meteo.lt blocks browser requests).
+  schedule:
+    - cron: '23 * * * *'
   workflow_dispatch:
 
 permissions:
@@ -24,6 +27,11 @@ jobs:
           node-version: '22'
       - name: Install dependencies
         run: npm install --no-audit --no-fund
+      - name: Fetch LHMT station observations
+        # A failed fetch must not block a deploy: the app shows observations as unavailable instead.
+        continue-on-error: true
+        timeout-minutes: 4
+        run: node scripts/fetch-lhmt.mjs
       - name: Type-check and build
         run: npm run build
       - name: Upload Pages artifact

@@ -18,11 +18,15 @@ const contextPaths=[
 ];
 const outlinePoints=outline.map(([lon,lat])=>project(lon,lat) as [number,number]);
 type Sample={x:number;y:number;point:Hour;city:Place};
-/** Legend ticks sit at equal spacing per scale stop, matching the renderer's colour stops. */
-const tempLegend=tempStops.filter(([value])=>Number.isInteger(value)||value===-0.5);
-const tempGradient='linear-gradient(90deg,'+tempLegend.map(([value],i)=>'rgb('+tempColor(value===-0.5?0:value).map(Math.round).join(',')+') '+(i/(tempLegend.length-1)*100).toFixed(1)+'%').join(',')+')';
-const tempTicks=[-10,0,10,20];
-const tickPosition=(value:number)=>{const index=tempLegend.findIndex(([stop])=>stop===(value===0?-0.5:value));return index/(tempLegend.length-1)*100;};
+/** The legend spaces scale stops evenly (0 °C stands in for the ±0.5 pair), and ticks are placed by interpolation. */
+const tempLegend=tempStops.filter(([value])=>value!==0.5).map(([value])=>value===-0.5?0:value);
+const tempGradient='linear-gradient(90deg,'+tempLegend.map((value,i)=>'rgb('+tempColor(value).map(Math.round).join(',')+') '+(i/(tempLegend.length-1)*100).toFixed(1)+'%').join(',')+')';
+const tempTicks=[-15,0,10,20];
+function tickPosition(value:number){
+  const i=tempLegend.findIndex(stop=>value<=stop);
+  if(i<=0)return 0;
+  return (i-1+(value-tempLegend[i-1])/(tempLegend[i]-tempLegend[i-1]))/(tempLegend.length-1)*100;
+}
 const rainGradient='linear-gradient(90deg,'+rainStops.map(([,c],i)=>'rgb('+c.join(',')+') '+(i/(rainStops.length-1)*100).toFixed(1)+'%').join(',')+')';
 function usePrefersMotion(){
   const [motion,setMotion]=useState(()=>!matchMedia('(prefers-reduced-motion: reduce)').matches);

@@ -1,4 +1,4 @@
-const CACHE = 'skyline-shell-v2';
+const CACHE = 'skyline-shell-v3';
 const shell = ['./','./manifest.webmanifest','./icon.svg','./icon-192.png','./icon-512.png'];
 self.addEventListener('install', event => {
   event.waitUntil(caches.open(CACHE).then(async cache => {
@@ -20,6 +20,14 @@ self.addEventListener('message', event => {
 self.addEventListener('fetch', event => {
   const request = event.request;
   if(request.method!=='GET'||!request.url.startsWith(self.registration.scope))return;
+  // Data snapshots (station observations) change hourly: network first, cached copy only when offline.
+  if(new URL(request.url).pathname.includes('/data/')){
+    event.respondWith(fetch(request).then(response=>{
+      if(response.ok){const copy=response.clone();void caches.open(CACHE).then(cache=>cache.put(request,copy));}
+      return response;
+    }).catch(async()=>await caches.match(request)??Response.error()));
+    return;
+  }
   if(request.mode==='navigate'){
     event.respondWith(fetch(request).catch(async()=>await caches.match('./')??Response.error()));
     return;
