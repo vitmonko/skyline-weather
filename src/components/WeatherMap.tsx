@@ -9,8 +9,9 @@ import type {Settings} from '../hooks/useSettings';
 import {Icon} from './Icon';
 import {airports,type Airport} from '../api/airports';
 import {counties} from '../api/counties';
+import {mainRoads,roadLabels} from '../api/mainroads';
 import {countyLevels,levelName,SEA_AREA,warningKinds,type WarningSet} from '../api/warnings';
-import {gripLabel,nearestRoad,roadCategories,roadColor,roadLabel,type RoadSet} from '../api/roads';
+import {gripLabel,hazardous,nearestRoad,roadCategories,roadColor,roadLabel,type RoadSet} from '../api/roads';
 import {loadMosaic,mosaicX,mosaicY,RADAR_BOUNDS,type RadarSet} from '../api/radar';
 import {PlaneIcon} from './AirportPopup';
 import {capital,count,genitive,t,windFrom} from '../i18n';
@@ -20,8 +21,16 @@ import {FieldRenderer,rainStops,tempColor,tempStops,windStops,type FieldLayer,ty
 export type Layer='live'|'radar'|'roads'|'temperature'|'precipitation'|'wind';
 /** Layers of observations: their timeline ends at the latest report. */
 const observedLayer=(layer:Layer)=>layer==='live'||layer==='radar'||layer==='roads';
-export interface MapOptions { values:boolean; labels:boolean; animate:boolean; airports?:boolean; warnings?:boolean; }
-export const defaultMapOptions:MapOptions={values:true,labels:true,animate:true,airports:true,warnings:true};
+export interface MapOptions { values:boolean; labels:boolean; animate:boolean; airports?:boolean; warnings?:boolean; roads?:boolean; }
+const phoneQuery='(max-width:760px)';
+// Phones start calmer: no contour labels, airports or road lines until asked for.
+const phone=typeof matchMedia!=='undefined'&&matchMedia(phoneQuery).matches;
+export const defaultMapOptions:MapOptions={values:true,labels:!phone,animate:true,airports:!phone,warnings:true,roads:!phone};
+function usePhone(){
+  const [is,setIs]=useState(()=>matchMedia(phoneQuery).matches);
+  useEffect(()=>{const m=matchMedia(phoneQuery);const on=()=>setIs(m.matches);m.addEventListener('change',on);return ()=>m.removeEventListener('change',on);},[]);
+  return is;
+}
 type Props={
   country?:Country;observations?:ObservationSet;sea?:Sea;forecast?:Forecast;settings:Settings;selected:Place;onSelect:(place:Place)=>void;onAdvice:()=>void;onAirport:(airport:Airport)=>void;warnings?:WarningSet;radar?:RadarSet;roads?:RoadSet;
   layer:Layer;onLayer:(layer:Layer)=>void;now?:number;options:MapOptions;setOptions:(options:MapOptions)=>void;
@@ -37,6 +46,13 @@ const layers:{id:Layer;label:string;full:string;short:string;icon:string;group:'
 ];
 // The Lithuanian Baltic coast and Curonian Lagoon, as a band for marine warnings.
 const seaStrip='M'+[[20.5,56.07],[21.0,56.07],[21.02,55.92],[21.03,55.75],[21.0,55.6],[20.96,55.45],[20.92,55.3],[20.6,55.3],[20.42,55.6],[20.42,56.0]].map(([lon,lat])=>project(lon,lat).map(v=>v.toFixed(1)).join(',')).join('L')+'Z';
+const roadLine=(pts:[number,number][])=>'M'+pts.map(([lon,lat])=>project(lon,lat).map(v=>v.toFixed(1)).join(',')).join('L');
+const majorRoadPath=mainRoads.filter(r=>r.major).map(r=>roadLine(r.pts)).join('');
+const otherRoadPath=mainRoads.filter(r=>!r.major).map(r=>roadLine(r.pts)).join('');
+// Shields stay clear of city markers and their labels (which sit to the right of and below the dot).
+const cityPoints=cities.map(c=>project(c.lon,c.lat));
+const clear=(x:number,y:number)=>cityPoints.every(([cx,cy])=>!(x>cx-16&&x<cx+72&&y>cy-14&&y<cy+30));
+const roadShields=roadLabels.flatMap(l=>{const spot=l.at.map(([lon,lat])=>project(lon,lat)).find(([x,y])=>clear(x,y));return spot?[{ref:l.ref,x:spot[0],y:spot[1]}]:[];});
 const countyPaths=counties.map(c=>({id:c.id,d:'M'+c.rings.map(r=>r.map(([lon,lat])=>project(lon,lat).map(v=>v.toFixed(1)).join(',')).join('L')).join('ZM')+'Z'}));
 const toPath=(rings:[number,number][][])=>rings.map(ring=>'M'+ring.map(([lon,lat])=>project(lon,lat).map(v=>v.toFixed(1)).join(',')).join('L')+'Z').join('');
 /** Lithuania (mainland + Curonian Spit), neighbours and lakes from Natural Earth 1:10m. */
@@ -74,7 +90,7 @@ function Legend({layer,settings}:{layer:Layer;settings:Settings}){
     <span className="key-title key-sub">{t('Snow|radar')}</span><span className="key-scale thin" style={{background:radarSnow}}/>
     <span className="key-line"><a href="https://www.rainviewer.com/" target="_blank" rel="noreferrer">{t('Radar data by RainViewer')}</a></span></div>;
   if(layer==='roads')return <div className="map-key road-key"><span className="key-title">{t('Road surface')}</span>
-    <ul>{roadCategories.filter(c=>c.id!=='unknown').map(c=><li key={c.id}><i style={{background:c.color}}/>{t(c.label)}</li>)}</ul>
+    <ul>{roadCategories.filter(c=>c.id!=='unknown').map(c=><li key={c.id}><i className={hazardous(c.id)?'diamond':''} style={{background:c.color}}/>{t(c.label)}</li>)}</ul>
     <span className="key-line">{t('Road weather stations · eismoinfo.lt')}</span></div>;
   if(layer==='precipitation')return <div className="map-key"><span className="key-title">{t('Rain in the hour, mm')}</span><span className="key-scale" style={{background:rainGradient}}/>
     <div className="key-ticks">{[[0.1,0],[1,40],[5,80]].map(([value,left])=><span key={value} style={{left:left+'%',translate:left?undefined:'0'}}>{amount(value,'')}</span>)}</div>
@@ -190,6 +206,7 @@ function summarize(readings:Reading[],layer:Layer,settings:Settings){
 const CELL=52;
 interface TimelineCell { time:number; temp?:number; precip?:number; }
 function Timeline({cells,index,onIndex,playing,setPlaying,settings,mode,motion}:{cells:TimelineCell[];index:number;onIndex:(i:number)=>void;playing:boolean;setPlaying:(p:boolean)=>void;settings:Settings;mode:'Observed'|'Forecast';motion:boolean}){
+  const nowIndex=mode==='Observed'?cells.length-1:0;
   const track=useRef<HTMLDivElement>(null);
   const programmatic=useRef(0);
   const frame=useRef(0);
@@ -245,6 +262,7 @@ function Timeline({cells,index,onIndex,playing,setPlaying,settings,mode,motion}:
       <strong>{time?clock(time,settings.clock):'—'}</strong>
       <span>{time?(first&&date(time,{day:'numeric'})===date(first,{day:'numeric'})&&mode==='Forecast'?t('Today'):capital(date(time,{weekday:'short',day:'numeric',month:'short'}))):''}</span>
     </div>
+    <span className="tl-now-slot">{index!==nowIndex&&cells.length>1&&<button className="tl-now" onClick={()=>{setPlaying(false);onIndex(nowIndex);}}>{t(mode==='Observed'?'Latest':'Now')}</button>}</span>
     <div className="tl-window">
       <div ref={track} className={'tl-track'+(dragging?' dragging':'')} role="slider" tabIndex={0} aria-label={mode==='Observed'?t('Observation time'):t('Forecast time')}
         aria-valuemin={0} aria-valuemax={Math.max(0,count-1)} aria-valuenow={index} aria-valuetext={valueText} aria-keyshortcuts="ArrowLeft ArrowRight Home End Space"
@@ -322,6 +340,7 @@ function OptionsMenu({options,setOptions,systemReduced}:{options:MapOptions;setO
     {open&&<div className="options-panel" role="group" aria-label={t('Map options')}>
       {row('values','Values on the map','City readings beside each marker')}
       {row('labels','Contour labels','Values on isotherms and wind lines')}
+      {row('roads','Main roads','A roads (motorways and main national roads)')}
       {row('warnings','Warning areas','Counties and sea areas under a weather warning')}
       {row('airports','Airports','Flights and airport weather')}
       {row('animate','Animation','Moving rain, snow and wind; smooth hour changes',systemReduced)}
@@ -345,6 +364,8 @@ function RoadSummary({set,settings}:{set:RoadSet;settings:Settings}){
 export function WeatherMap({country,observations,sea,forecast,settings,selected,onSelect,onAdvice,onAirport,warnings,radar,roads,layer,onLayer,now,options,setOptions,saved,toggleSave,status,notice}:Props){
   const systemMotion=usePrefersMotion();
   const motion=systemMotion&&options.animate;
+  const isPhone=usePhone();
+  const [legendOpen,setLegendOpen]=useState(false);
   const nowSec=now??Math.floor(Date.now()/1000);
   const tint=useMemo(()=>countyLevels(warnings,nowSec),[warnings,nowSec]);
   const seaWarning=tint[SEA_AREA]??0;
@@ -416,6 +437,8 @@ export function WeatherMap({country,observations,sea,forecast,settings,selected,
   // Sea conditions off Klaipėda at the selected time, shown on the Baltic.
   const seaHour=sea&&current?(()=>{const p=sea.points.find(x=>x.id==='klaipeda');return p?hourAt(p,current):undefined;})():undefined;
   const seaNow=seaHour&&seaHour.sst!==null&&seaHour.wave!==null?{water:amount(settings.temperature==='F'?Math.round(seaHour.sst*1.8+32):Math.round(seaHour.sst*10)/10,'')+'°',wave:amount(seaHour.wave,'m')}:null;
+  // On phones the timeline sits right under the map, so scrubbing and the map stay on screen together.
+  const timeline=<Timeline cells={cells} index={index} onIndex={setIndex} playing={playing} setPlaying={setPlaying} settings={settings} mode={observedLayer(layer)?'Observed':'Forecast'} motion={motion}/>;
   return <section className="map-shell" aria-labelledby="map-title">
     <h1 id="map-title" className="sr-only">{t('Lithuania weather map')}</h1>
     <div className="map-toolbar">
@@ -443,13 +466,18 @@ export function WeatherMap({country,observations,sea,forecast,settings,selected,
           <FieldCanvas samples={samples} layer={fieldLayer} motion={motion} labels={options.labels} format={format} windFormat={windFormat} avoid={avoid}/>
           {layer==='radar'&&radar&&<RadarCanvas set={radar} time={current}/>}
           <svg className="terrain overlay" viewBox="0 0 800 600" aria-hidden="true">
+            {(options.roads!==false||layer==='roads')&&<g className={'main-roads'+(layer==='roads'?' strong':'')}><path d={otherRoadPath} className="road-minor"/><path d={majorRoadPath} className="road-major"/></g>}
             {options.warnings!==false&&countyPaths.filter(c=>tint[c.id]).map(c=><path key={c.id} d={c.d} className={'warn-area level-'+tint[c.id]}/>)}
             <path d={lakePath} className="lakes"/>
             <path d={countryPath} fill="none" stroke="#bce2dc" strokeOpacity=".85" strokeWidth="1.3" strokeLinejoin="round"/>
             {layer==='live'&&readings.map(r=><circle key={r.id} cx={r.x} cy={r.y} r="3.2" className="station-dot"/>)}
             {options.warnings!==false&&seaWarning>0&&<path d={seaStrip} className={'warn-sea level-'+seaWarning}/>}
-            {layer==='roads'&&roads?.stations.map(r=>{const [x,y]=project(r.lon,r.lat);return <circle key={r.id} cx={x} cy={y} r={r.id===roadForSelected?.station.id?6.5:4.6} className={'road-dot'+(r.id===roadForSelected?.station.id?' near':'')} style={{fill:roadColor(r.cat)}}/>;})}
+            {layer==='roads'&&roads?.stations.map(r=>{const [x,y]=project(r.lon,r.lat);const near=r.id===roadForSelected?.station.id;const k=near?1.4:1;
+              // Hazardous surfaces are diamonds, the rest circles: shape carries the meaning as well as colour.
+              return hazardous(r.cat)?<path key={r.id} d={`M${x} ${y-6*k}L${x+6*k} ${y}L${x} ${y+6*k}L${x-6*k} ${y}Z`} className={'road-dot'+(near?' near':'')} style={{fill:roadColor(r.cat)}}/>
+                :<circle key={r.id} cx={x} cy={y} r={4.4*k} className={'road-dot'+(near?' near':'')} style={{fill:roadColor(r.cat)}}/>;})}
             <g className="geo-labels"><text x="458" y="58">{t('LATVIA')}</text><text x="658" y="435">{t('BELARUS')}</text><text x="207" y="544">{t('POLAND')}</text><text x="44" y="372" transform="rotate(-90 44 372)" className="sea-label">{t('BALTIC SEA')}</text><text x="117" y="494">{t('KALININGRAD')}</text></g>
+            {(options.roads!==false||layer==='roads')&&<g className="road-shields">{roadShields.map(r=><g key={r.ref+r.x} transform={`translate(${r.x} ${r.y})`}><rect x={-r.ref.length*3.6-4} y="-7" width={r.ref.length*7.2+8} height="14" rx="3"/><text textAnchor="middle" y="3.6">{r.ref}</text></g>)}</g>}
             <g className="compass" transform="translate(760 560)"><text textAnchor="middle" y="-19">{t('N')}</text><path d="m0-10 7 19-7-4-7 4Z" fill="none" stroke="currentColor"/><path d="m0-10 0 15-7 4Z" fill="currentColor"/></g>
             {!isCity&&<g className="map-pin" transform={`translate(${sx} ${sy})`}><path d="M0 0C-7-10-11-15-11-21a11 11 0 0 1 22 0c0 6-4 11-11 21Z"/><circle cy="-21" r="4"/></g>}
           </svg>
@@ -471,6 +499,7 @@ export function WeatherMap({country,observations,sea,forecast,settings,selected,
           })}
         </div>
       </div>
+      {isPhone&&timeline}
       {activeWarnings.length>0&&(()=>{const top=activeWarnings[0];const kind=warningKinds[top.type];return <a className={'warn-badge level-'+top.level} href="#today" aria-label={t('{n} weather warnings in force or coming in the next 24 hours. Show details',{n:activeWarnings.length})}>
         <Icon name={kind?.icon??'spark'} size={14}/><span><strong>{t(levelName[top.level])}</strong> · {t(kind?.label??'Warning')}</span>{activeWarnings.length>1&&<span className="warn-more">+{activeWarnings.length-1}</span>}
       </a>;})()}
@@ -478,10 +507,12 @@ export function WeatherMap({country,observations,sea,forecast,settings,selected,
         <Icon name="wave" size={14}/><span><strong>{seaNow.water}</strong> {t('water')}</span><span><strong>{seaNow.wave}</strong> {t('waves')}</span>
       </a>}
       <PlaceCard place={selected} forecast={forecast} layer={layer} time={current} live={liveForSelected} road={roadForSelected} settings={settings} saved={saved} toggleSave={toggleSave} onAdvice={onAdvice}/>
-      <Legend layer={layer} settings={settings}/>
+      {isPhone?<details className="legend-chip" open={legendOpen} onToggle={event=>setLegendOpen((event.currentTarget as HTMLDetailsElement).open)}>
+        <summary>{t('Legend')}</summary><Legend layer={layer} settings={settings}/>
+      </details>:<Legend layer={layer} settings={settings}/>}
       <p className="map-hint" aria-hidden="true">{t('Tap anywhere for a point forecast')}</p>
     </div>
-    <Timeline cells={cells} index={index} onIndex={setIndex} playing={playing} setPlaying={setPlaying} settings={settings} mode={observedLayer(layer)?'Observed':'Forecast'} motion={motion}/>
+    {!isPhone&&timeline}
     {layer==='roads'&&roads&&<RoadSummary set={roads} settings={settings}/>}
     {layer==='radar'&&<div className="map-summary"><p><strong>{current?t('Observed')+' '+clock(current,settings.clock):''}</strong> {radar?t('Radar precipitation over the last hour in 10-minute steps; press play to see it move.'):t('Radar is unavailable right now.')}</p></div>}
     {readings.length>0&&<div className="map-summary">

@@ -302,4 +302,10 @@ export const lt:Record<string,string>={
   'Precipitation observed at {time}':'Stebėti krituliai {time}',
   'Measured on the road at {name} ({km} km): {cond}, surface {temp}':'Kelio stotelė {name} ({km} km): {cond}, danga {temp}',
   'later: {text}':'vėliau: {text}',
+  // Major UX pass
+  'last reported {time}':'paskutiniai duomenys {time}',
+  'Legend':'Legenda',
+  'Latest':'Naujausi',
+  'Main roads':'Pagrindiniai keliai',
+  'A roads (motorways and main national roads)':'Magistraliniai A keliai',
 };

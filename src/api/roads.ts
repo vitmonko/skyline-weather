@@ -19,14 +19,16 @@ export async function fetchRoads(signal:AbortSignal):Promise<RoadSet>{
 }
 
 /** Worst first: the order used for colours, legends and summaries. */
+// Road surfaces use a cool "winter" scale (violet ice → white snow → cyan freezing → blue wet), so they never
+// borrow the yellow/orange/red reserved for official weather warnings. Hazards are also drawn as diamonds.
 export const roadCategories:{id:RoadCategory;label:string;color:string}[]=[
-  {id:'ice',label:'Ice',color:'#e0453e'},
-  {id:'snow',label:'Snow or slush',color:'#f08a2c'},
-  {id:'frost',label:'Frost',color:'#d9a5f0'},
-  {id:'freezing',label:'Wet, at or below 0°',color:'#e8c23a'},
-  {id:'wet',label:'Wet',color:'#4aa3e8'},
-  {id:'dry',label:'Dry|road',color:'#4cb87a'},
-  {id:'unknown',label:'No surface data',color:'#9aa9b1'},
+  {id:'ice',label:'Ice',color:'#a78bfa'},
+  {id:'snow',label:'Snow or slush',color:'#f1f5fb'},
+  {id:'frost',label:'Frost',color:'#d9c9ff'},
+  {id:'freezing',label:'Wet, at or below 0°',color:'#5fd3ec'},
+  {id:'wet',label:'Wet',color:'#3d8fe0'},
+  {id:'dry',label:'Dry|road',color:'#7cc79a'},
+  {id:'unknown',label:'No surface data',color:'#8a9aa3'},
 ];
 export const roadColor=(cat:RoadCategory)=>roadCategories.find(c=>c.id===cat)?.color??'#9aa9b1';
 export const roadLabel=(cat:RoadCategory)=>roadCategories.find(c=>c.id===cat)?.label??'No surface data';

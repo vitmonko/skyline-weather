@@ -29,8 +29,9 @@ function nowcastText(steps:NowcastStep[],now:number,setting:Settings['clock']){
   return {text:t('{kind} from about {time} (in {n} min)',{kind:kind(ahead[first]),time:clock(ahead[first].time,setting),n:mins}),ahead};
 }
 
-export function Today({place,forecast,nowcast,warnings,county,warningsReady,settings,now,onAdvice}:{
+export function Today({place,forecast,nowcast,warnings,county,warningsReady,settings,now,onAdvice,saved,toggleSave,stale}:{
   place:Place;forecast?:Forecast;nowcast?:NowcastStep[];warnings:Warning[];county?:string;warningsReady:boolean;settings:Settings;now:number;onAdvice:()=>void;
+  saved:boolean;toggleSave:()=>void;stale?:boolean;
 }){
   const hours=forecast?nextHours(forecast,24,now):[];
   const current=forecast?.current;
@@ -44,9 +45,18 @@ export function Today({place,forecast,nowcast,warnings,county,warningsReady,sett
   const area=county?countyName(county):undefined;
   return <section className="panel today" id="today" aria-labelledby="today-title">
     <div className="today-main">
-      <p className="eyebrow" id="today-title">{t('Today in {name}',{name:place.name})}</p>
+      <div className="today-head">
+        <div><p className="eyebrow">{t('Today')}</p><h3 id="today-title">{current?capital(date(current.time,{weekday:'long',day:'numeric',month:'long'})):t('Today')}</h3>{stale&&current&&<p className="today-date">{t('last reported {time}',{time:clock(current.time,settings.clock)})}</p>}</div>
+        <button className="icon-button favorite" aria-label={saved?t('Remove saved location'):t('Save location')} aria-pressed={saved} onClick={toggleSave}><Icon name="star" size={17} filled={saved}/></button>
+      </div>
       {forecast&&cond&&current?<>
-        <p className="today-summary"><strong>{temp(current.temp,settings.temperature)}</strong> {cond.label.toLowerCase()}{hours.length>0&&(castWet?(hours.length>2?' · '+t('later: {text}',{text:outlook(hours.slice(2),unix=>clock(unix,settings.clock),10).toLowerCase()}):''):' · '+outlook(hours,unix=>clock(unix,settings.clock),12,current.code))}</p>
+        <div className="today-now">
+          <Icon name={!current.day&&cond.kind==='clear'?'moon':cond.kind} size={46}/>
+          <strong className="today-temp">{temp(current.temp,settings.temperature)}</strong>
+          <div className="today-cond"><span>{cond.label}</span><small>{t('Feels like {temp}',{temp:temp(current.feels,settings.temperature)})}</small>
+            {forecast.days[0]&&<small>{t('High {a} · Low {b}',{a:temp(forecast.days[0].max,settings.temperature),b:temp(forecast.days[0].min,settings.temperature)})}</small>}</div>
+        </div>
+        {hours.length>0&&<p className="today-summary">{castWet?(hours.length>2?capital(t('later: {text}',{text:outlook(hours.slice(2),unix=>clock(unix,settings.clock),10).toLowerCase()})):''):outlook(hours,unix=>clock(unix,settings.clock),12,current.code)}</p>}
         {tomorrow&&<p className="today-next">{t('Tomorrow {min} to {max}, {cond}',{min:temp(tomorrow.min,settings.temperature),max:temp(tomorrow.max,settings.temperature),cond:weather(tomorrow.code).label.toLowerCase()})}</p>}
       </>:<div className="skeleton skeleton-line"/>}
       <div className="today-cast" aria-live="polite">

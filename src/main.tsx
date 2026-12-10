@@ -21,7 +21,7 @@ import {fetchRadar} from './api/radar';
 import {fetchRoads,roadsAround} from './api/roads';
 import {AdvicePopup} from './components/AdvicePopup';
 import {hourAt} from './api/marine';
-import {Details,DailyList,Hero,HourlyStrip} from './components/ForecastPanels';
+import {Details,DailyList,HourlyStrip} from './components/ForecastPanels';
 import {Icon} from './components/Icon';
 import {SearchSheet,SettingsSheet} from './components/SearchSheet';
 import {WeatherMap,defaultMapOptions,type Layer,type MapOptions} from './components/WeatherMap';
@@ -65,8 +65,8 @@ function App(){
   const choose=useCallback((place:Place)=>{setUrlOverride(null);setSelected(place);},[setSelected]);
   const [adviceOpen,setAdviceOpen]=useState(false);
   const [airport,setAirport]=useState<Airport|null>(null);
-  // Choosing a place on the map opens its recommendations.
-  const pick=useCallback((place:Place)=>{choose(place);setAdviceOpen(true);},[choose]);
+  // Choosing a place on the map selects it; recommendations are one tap away on the place and Today cards.
+  const pick=choose;
   const [layer,setLayer]=useState<Layer>(urlLayer??(demo==='rain'?'precipitation':'temperature'));
   const [saved,setSaved]=useStored<Place[]>(demo?'demo-favorites':'favorites',[]);
   const [refresh,setRefresh]=useState(0);
@@ -185,11 +185,10 @@ function App(){
           <h2 className="section-heading">{t('Forecast for {name}',{name:selected.name})}</h2>
           {saved.length>0&&<div className="saved-strip" aria-label={t('Saved locations')}>{saved.map(place=><button key={place.id} aria-pressed={selected.id===place.id} onClick={()=>choose(place)}>{place.name}</button>)}</div>}
         </div>
-        <Today place={selected} forecast={forecast} nowcast={demo?sampleNowcast(nowSeconds,demo):nowcastState.cache?.data} warnings={placeWarnings} county={county} warningsReady={Boolean(warningState.cache)} settings={settings} now={nowSeconds||Math.floor(minutes/1000)} onAdvice={()=>setAdviceOpen(true)}/>
+        <Today place={selected} forecast={forecast} nowcast={demo?sampleNowcast(nowSeconds,demo):nowcastState.cache?.data} warnings={placeWarnings} county={county} warningsReady={Boolean(warningState.cache)} settings={settings} now={nowSeconds||Math.floor(minutes/1000)} onAdvice={()=>setAdviceOpen(true)} saved={savedSelected} toggleSave={toggleSave} stale={stale}/>
         <section className="page-section" aria-labelledby="now-heading">
           <h3 className="section-label" id="now-heading">{t('Right now')}</h3>
-          <div className="row-3">
-            <Hero forecast={forecast} place={selected} settings={settings} saved={savedSelected} toggleSave={toggleSave} now={now} stale={stale}/>
+          <div className="row-2">
             <ObservedPanel set={observations} phase={demo?'ready':observationState.phase} place={selected} forecast={forecast} settings={settings} now={nowSeconds}/>
             <NationalPanel set={observations} phase={demo?'ready':observationState.phase} settings={settings} now={nowSeconds}/>
           </div>
