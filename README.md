@@ -1,6 +1,14 @@
 # Skyline
 
-Skyline opens on a map of Lithuania. Choose **Temperature** to compare hourly air temperatures, or **Rain / Snow** to see hourly accumulations at the forecast locations. Both layers share a timeline. Choose any labeled city for its current conditions, 36-hour trend, 10-day forecast, and weather details.
+Skyline is a map-first weather app for Lithuania. The map fills the first screen; layer controls sit above it and one shared timeline below it.
+
+- **Layers.** *Live → Stations* shows observed temperature from 52 LHMT stations over the past 24 hours. *Forecast → Temperature, Rain & snow, Wind* cover the next 48 hours. Each layer has its own legend with units. The selected time is shared: switching between forecast layers keeps the hour, and the live layer snaps to the nearest observation.
+- **Wind** is drawn as moving particles that follow the interpolated wind over a speed field, with 20/40/60 km/h contours. With reduced motion (system setting or *Map options → Animation*) it becomes a static arrow grid.
+- **Point forecast.** Tap or click anywhere in Lithuania for a forecast at that point ("12 km NW of Kaunas"), shown in a compact card with the layer's value at the selected time, the next 24 hours and a link to the full forecast below. Cities can be selected from the map, the search, or the readings table.
+- **Timeline.** Swipe, drag, scroll the wheel or use the keyboard (←/→ one hour, Page Up/Down six hours, Home/End, Space to play). The strip doubles as a graph of temperature and precipitation for the selected place, with a large timestamp and a Forecast/Observed badge.
+- **Map options** (secondary control): values on the map, contour labels, animation.
+
+Below the map: hourly forecast with the model range, current conditions, 10-day forecast, weather details, and the observed, model-agreement and climate panels.
 
 ## Run locally
 
@@ -28,7 +36,7 @@ api.meteo.lt does not send CORS headers, so browsers cannot call it directly; th
 
 ## Links and state
 
-The selected city and map layer are kept in the URL, so a view can be shared or bookmarked: `?city=kaunas&layer=precipitation`. Searched places add `name`, `lat` and `lon`. A link overrides the saved city for that visit only.
+The selected place and map layer are kept in the URL, so a view can be shared or bookmarked: `?city=kaunas&layer=wind` (layers: `live`, `temperature`, `precipitation`, `wind`). Searched and tapped places add `name`, `lat` and `lon`. A link overrides the saved city for that visit only.
 
 ## Data freshness
 
@@ -38,7 +46,7 @@ The status line shows when the forecast was last fetched. After 3 hours without 
 
 Use `?demo=light`, `?demo=dark`, `?demo=rain`, or `?demo=night` on the local server. These options use deterministic sample forecasts and label them as sample data. Review each at 375px and 1440px.
 
-Verified on 10 December 2026: `npm run build` (type-check and production build) passes. In headless Chromium at 375px and 1440px the demo scenes render without console errors, the page has no horizontal overflow on phones, the layer toggle fits the map panel, choosing a city from the map table updates the forecast and the URL, and a 5-hour-old cached forecast with the API unreachable shows the stale notice and starts the timeline at the current hour. Map fields, same environment: at a 4× CPU slowdown the timeline responds in 72 ms median / 150 ms worst case (INP target 200 ms). The rain and snow animation is capped at 30 fps and stops completely when the map is off screen, the tab is hidden, the temperature layer is shown, or reduced motion is requested; reduced motion also turns the hour morph into an instant change. The 30-year archive request was timed from the live site: 294 KB in 0.6 s, no gaps. The LHMT fetch script was tested against a mocked API, including a failing station; its first real run happens in GitHub Actions. Screen-reader passes, Lighthouse and field Core Web Vitals remain unverified.
+Verified on 10 December 2026: `npm run build` (type-check and production build) passes. In headless Chromium at 375px and 1440px the demo scenes render without console errors, the page has no horizontal overflow on phones, the layer toggle fits the map panel, choosing a city from the map table updates the forecast and the URL, and a 5-hour-old cached forecast with the API unreachable shows the stale notice and starts the timeline at the current hour. Map fields, same environment: at a 4× CPU slowdown the timeline responds in 72 ms median / 150 ms worst case (INP target 200 ms). The rain and snow animation is capped at 30 fps and stops completely when the map is off screen, the tab is hidden, the temperature layer is shown, or reduced motion is requested; reduced motion also turns the hour morph into an instant change. Map-first redesign, same environment: swipe, keyboard (arrows, Page Up/Down, Home/End, Space), layer switching with the shared time, tap-to-point with URL update, and map options were exercised in headless Chromium at 390 and 1440 px with no console errors or horizontal overflow. At 4× CPU slowdown a timeline step paints in 38–133 ms median depending on layer (worst cases up to ~240 ms on the wind layer while its animation runs); rebuilds without animation are deferred until after the interaction's paint. The 30-year archive request was timed from the live site: 294 KB in 0.6 s, no gaps. The LHMT fetch script was tested against a mocked API, including a failing station; its first real run happens in GitHub Actions. Screen-reader passes, Lighthouse and field Core Web Vitals remain unverified.
 
 ## Trade-offs
 

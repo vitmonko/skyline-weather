@@ -1,15 +1,29 @@
-import {useCallback,useEffect,useMemo,useRef,useState} from 'react';
+import {useCallback,useEffect,useMemo,useRef,useState,type ReactNode} from 'react';
 import {cities,outline,project,type Place} from '../api/places';
-import {nextHours,type Country,type Hour} from '../api/forecast';
-import {amount,clock,date,temp} from '../format';
+import {nextHours,weather,type Country,type Forecast,type Hour} from '../api/forecast';
+import {stationName,type ObservationSet,type Observation,type Station} from '../api/observations';
+import {amount,clock,compass,date,speed,temp} from '../format';
 import type {Settings} from '../hooks/useSettings';
 import {Icon} from './Icon';
-import {FieldRenderer,rainStops,tempColor,tempStops,type FieldSample} from './fieldRenderer';
+import {FieldRenderer,rainStops,tempColor,tempStops,windStops,type FieldLayer,type FieldSample} from './fieldRenderer';
 
-export type Layer='temperature'|'precipitation';
-type Props={country?:Country;settings:Settings;selected:Place;onSelect:(place:Place)=>void;layer:Layer;onLayer:(layer:Layer)=>void;now?:number};
+/** `live` is the observed (LHMT stations) layer; the others are forecast layers. */
+export type Layer='live'|'temperature'|'precipitation'|'wind';
+export interface MapOptions { values:boolean; labels:boolean; animate:boolean; }
+export const defaultMapOptions:MapOptions={values:true,labels:true,animate:true};
+type Props={
+  country?:Country;observations?:ObservationSet;forecast?:Forecast;settings:Settings;selected:Place;onSelect:(place:Place)=>void;
+  layer:Layer;onLayer:(layer:Layer)=>void;now?:number;options:MapOptions;setOptions:(options:MapOptions)=>void;
+  saved:boolean;toggleSave:()=>void;status:ReactNode;notice?:ReactNode;
+};
+const layers:{id:Layer;label:string;full:string;short:string;icon:string;group:'Live'|'Forecast'}[]=[
+  {id:'live',label:'Observed temperature',full:'Stations',short:'Stations',icon:'pin',group:'Live'},
+  {id:'temperature',label:'Temperature',full:'Temperature',short:'Temp.',icon:'temp',group:'Forecast'},
+  {id:'precipitation',label:'Rain & snow',full:'Rain & snow',short:'Rain/snow',icon:'drop',group:'Forecast'},
+  {id:'wind',label:'Wind',full:'Wind',short:'Wind',icon:'wind',group:'Forecast'},
+];
 const polygon=outline.map(([lon,lat])=>project(lon,lat).join(',')).join(' ');
-const [width,height]=[800,600];
+const [MW,MH]=[800,600];
 const contextPaths=[
   'M90 -10 C102 47 104 70 95 108 S75 183 84 219 S95 250 93 284 S80 327 94 360 S108 409 79 447 S66 495 67 600',
   'M96 276 C119 315 130 347 117 386 S107 435 99 481',
@@ -17,33 +31,53 @@ const contextPaths=[
   'M714 0 C704 83 768 119 750 206 S745 286 800 340',
 ];
 const outlinePoints=outline.map(([lon,lat])=>project(lon,lat) as [number,number]);
-type Sample={x:number;y:number;point:Hour;city:Place};
-/** The legend spaces scale stops evenly (0 °C stands in for the ±0.5 pair), and ticks are placed by interpolation. */
+const unproject=(x:number,y:number)=>({lon:x/112+20.25,lat:56.85-y/192});
+const km=(a:{lat:number;lon:number},b:{lat:number;lon:number})=>{const r=Math.PI/180,dLat=(b.lat-a.lat)*r,dLon=(b.lon-a.lon)*r;return 12742*Math.asin(Math.sqrt(Math.sin(dLat/2)**2+Math.cos(a.lat*r)*Math.cos(b.lat*r)*Math.sin(dLon/2)**2));};
+/** "12 km NW of Kaunas" for a tapped point, or the city itself when within 4 km. */
+function pointPlace(lat:number,lon:number):Place{
+  const nearest=[...cities].sort((a,b)=>km(a,{lat,lon})-km(b,{lat,lon}))[0];
+  const distance=km(nearest,{lat,lon});
+  if(distance<4)return nearest;
+  const bearing=(Math.atan2((lon-nearest.lon)*Math.cos(lat*Math.PI/180),lat-nearest.lat)*180/Math.PI+360)%360;
+  const r=(v:number)=>Math.round(v*1000)/1000;
+  return {id:'pt-'+r(lat)+','+r(lon),name:Math.round(distance)+' km '+compass(bearing)+' of '+nearest.name,lat:r(lat),lon:r(lon),region:'Selected point'};
+}
+
+/* ---------- Legends: one readable key per layer ---------- */
 const tempLegend=tempStops.filter(([value])=>value!==0.5).map(([value])=>value===-0.5?0:value);
 const tempGradient='linear-gradient(90deg,'+tempLegend.map((value,i)=>'rgb('+tempColor(value).map(Math.round).join(',')+') '+(i/(tempLegend.length-1)*100).toFixed(1)+'%').join(',')+')';
-const tempTicks=[-15,0,10,20];
-function tickPosition(value:number){
-  const i=tempLegend.findIndex(stop=>value<=stop);
-  if(i<=0)return 0;
-  return (i-1+(value-tempLegend[i-1])/(tempLegend[i]-tempLegend[i-1]))/(tempLegend.length-1)*100;
-}
+function tickPosition(value:number){const i=tempLegend.findIndex(stop=>value<=stop);if(i<=0)return 0;return (i-1+(value-tempLegend[i-1])/(tempLegend[i]-tempLegend[i-1]))/(tempLegend.length-1)*100;}
 const rainGradient='linear-gradient(90deg,'+rainStops.map(([,c],i)=>'rgb('+c.join(',')+') '+(i/(rainStops.length-1)*100).toFixed(1)+'%').join(',')+')';
+const windMax=windStops[windStops.length-1][0];
+const windGradient='linear-gradient(90deg,'+windStops.map(([v,c])=>'rgb('+c.join(',')+') '+(v/windMax*100).toFixed(1)+'%').join(',')+')';
+function Legend({layer,settings}:{layer:Layer;settings:Settings}){
+  if(layer==='precipitation')return <div className="map-key"><span className="key-title">Rain in the hour, mm</span><span className="key-scale" style={{background:rainGradient}}/>
+    <div className="key-ticks">{[[0.1,0],[1,40],[5,80]].map(([value,left])=><span key={value} style={{left:left+'%',translate:left?undefined:'0'}}>{value}</span>)}</div>
+    <span className="key-line"><i className="snow"/> Snow in the hour, cm</span></div>;
+  if(layer==='wind')return <div className="map-key"><span className="key-title">Wind speed, {settings.wind}</span><span className="key-scale" style={{background:windGradient}}/>
+    <div className="key-ticks">{[0,15,30,50].map(v=><span key={v} style={{left:v/windMax*100+'%',translate:v?undefined:'0'}}>{speed(v,settings.wind).split(' ')[0]}</span>)}</div>
+    <span className="key-line"><i className="flow"/> Lines follow the wind</span></div>;
+  return <div className="map-key"><span className="key-title">{layer==='live'?'Observed air temperature':'Air temperature'}, {settings.temperature==='F'?'°F':'°C'}</span><span className="key-scale" style={{background:tempGradient}}/>
+    <div className="key-ticks">{[-15,0,10,20].map(value=><span key={value} style={{left:tickPosition(value)+'%'}}>{temp(value,settings.temperature)}</span>)}</div>
+    <span className="key-line">{layer==='live'?<><i className="station"/> LHMT station</>:<><i className="freeze"/> {settings.temperature==='F'?'32°F':'0°C'} line</>}</span></div>;
+}
+
+/* ---------- Canvas field ---------- */
 function usePrefersMotion(){
   const [motion,setMotion]=useState(()=>!matchMedia('(prefers-reduced-motion: reduce)').matches);
   useEffect(()=>{const media=matchMedia('(prefers-reduced-motion: reduce)');const on=()=>setMotion(!media.matches);media.addEventListener('change',on);return ()=>media.removeEventListener('change',on);},[]);
   return motion;
 }
-function FieldCanvas({samples,layer,format}:{samples:Sample[];layer:Layer;format:(celsius:number)=>string}){
+function FieldCanvas({samples,layer,motion,labels,format,windFormat,avoid}:{samples:FieldSample[];layer:FieldLayer;motion:boolean;labels:boolean;format:(c:number)=>string;windFormat:(k:number)=>string;avoid:[number,number][]}){
   const canvas=useRef<HTMLCanvasElement>(null);
   const renderer=useRef<FieldRenderer|null>(null);
-  const motion=usePrefersMotion();
   useEffect(()=>{
     const element=canvas.current!;
     const instance=new FieldRenderer(element,outlinePoints);
     renderer.current=instance;
     const resize=new ResizeObserver(([entry])=>instance.resize(entry.contentRect.width,entry.contentRect.height,Math.min(2,devicePixelRatio||1)));
     resize.observe(element);
-    // Pause the rain/snow texture loop when the map is off screen or the tab is hidden.
+    // Pause animation when the map is off screen or the tab is hidden.
     let onScreen=true;
     const update=()=>instance.setVisible(onScreen&&document.visibilityState==='visible');
     const seen=new IntersectionObserver(([entry])=>{onScreen=entry.isIntersecting;update();});
@@ -51,123 +85,310 @@ function FieldCanvas({samples,layer,format}:{samples:Sample[];layer:Layer;format
     document.addEventListener('visibilitychange',update);
     return ()=>{resize.disconnect();seen.disconnect();document.removeEventListener('visibilitychange',update);instance.destroy();renderer.current=null;};
   },[]);
-  const previousLayer=useRef(layer);
+  const previous=useRef({layer,ids:''});
   useEffect(()=>{
     const instance=renderer.current;if(!instance)return;
-    instance.motion=motion;
-    instance.format=format;
-    // Klaipėda's label sits to the left of its dot; hidden phone labels are still avoided to keep spacing consistent.
-    instance.avoid=samples.map(({x,y,city})=>city.id==='klaipeda'?[x-90,y]:[x,y]);
-    instance.set(samples.map(({x,y,point,city})=>({id:city.id,x,y,temp:point.temp,rain:point.rain,snow:point.snow})),layer,previousLayer.current===layer);
-    previousLayer.current=layer;
-  },[samples,layer,motion,format]);
+    Object.assign(instance,{motion,labels,format,windFormat,avoid});
+    const ids=samples.map(s=>s.id).join();
+    instance.set(samples,layer,previous.current.layer===layer&&previous.current.ids===ids);
+    previous.current={layer,ids};
+  },[samples,layer,motion,labels,format,windFormat,avoid]);
   return <canvas ref={canvas} className="field-canvas" aria-hidden="true"/>;
 }
-const heaviest=(samples:Sample[],key:'rain'|'snow')=>samples.filter(s=>s.point[key]>=0.1).sort((a,b)=>b.point[key]-a.point[key]);
-function summarize(samples:Sample[],layer:Layer,settings:Settings){
-  if(!samples.length)return '';
-  if(layer==='temperature'){
-    const sorted=[...samples].sort((a,b)=>b.point.temp-a.point.temp);
-    const warm=sorted[0],cold=sorted[sorted.length-1];
-    return 'Warmest in '+warm.city.name+' at '+temp(warm.point.temp,settings.temperature)+', coldest in '+cold.city.name+' at '+temp(cold.point.temp,settings.temperature)+'.';
-  }
-  const rain=heaviest(samples,'rain'),snow=heaviest(samples,'snow');
-  if(!rain.length&&!snow.length)return 'Dry at all '+samples.length+' forecast locations.';
-  const parts=[];
-  if(rain.length)parts.push('Rain at '+rain.length+' of '+samples.length+' locations, heaviest in '+rain[0].city.name+' ('+amount(rain[0].point.rain,'mm')+')');
-  if(snow.length)parts.push('snow at '+snow.length+', heaviest in '+snow[0].city.name+' ('+amount(snow[0].point.snow,'cm')+')');
-  const text=parts.join('; ');
-  return text[0].toUpperCase()+text.slice(1)+'.';
+
+/* ---------- Readings and summaries ---------- */
+interface Reading { id:string; name:string; x:number; y:number; temp:number|null; rain:number; snow:number; wind:number|null; dir:number|null; }
+const fromHour=(id:string,name:string,place:{lat:number;lon:number},h:Hour):Reading=>{const [x,y]=project(place.lon,place.lat);return {id,name,x,y,temp:h.temp,rain:h.rain,snow:h.snow,wind:h.wind??null,dir:h.windDir??null};};
+const fromObs=(s:Station,o:Observation):Reading=>{const [x,y]=project(s.lon,s.lat);return {id:s.code,name:stationName(s),x,y,temp:o.temp,rain:o.precip??0,snow:0,wind:o.wind!==null?o.wind*3.6:null,dir:o.dir};};
+function readingText(r:Reading|undefined,layer:Layer,settings:Settings){
+  if(!r)return '';
+  if(layer==='precipitation')return [r.rain>=0.1?amount(r.rain,'mm'):null,r.snow>=0.1?amount(r.snow,'cm'):null].filter(Boolean).join(' / ')||'Dry';
+  if(layer==='wind')return r.wind!==null?speed(r.wind,settings.wind)+(r.dir!==null?' '+compass(r.dir):''):'';
+  return r.temp!==null?temp(r.temp,settings.temperature):'';
 }
-export function WeatherMap({country,settings,selected,onSelect,layer,onLayer:setLayer,now}:Props){
-  const [hour,setHour]=useState(0);
-  const [playing,setPlaying]=useState(false);
-  const forecasts=useMemo(()=>country?cities.filter(city=>country[city.id]).map(city=>({city,hours:nextHours(country[city.id],25,now)})):[],[country,now]);
-  const frameCount=forecasts[0]?.hours.length??0;
-  const frame=Math.min(hour,Math.max(0,frameCount-1));
-  useEffect(()=>{
-    if(!playing||frameCount<2)return;
-    const timer=window.setInterval(()=>setHour(previous=>(previous+1)%frameCount),850);
-    return ()=>window.clearInterval(timer);
-  },[playing,frameCount]);
-  const samples=useMemo(()=>forecasts.flatMap(({city,hours})=>{
-    const point=hours[frame];
-    if(!point||!Number.isFinite(point.temp))return [];
-    const [x,y]=project(city.lon,city.lat);
-    return [{x,y,point,city}];
-  }),[forecasts,frame]);
-  const summary=summarize(samples,layer,settings);
-  const isothermFormat=useCallback((celsius:number)=>temp(celsius,settings.temperature),[settings.temperature]);
-  const hourTime=forecasts[0]?.hours[frame]?.time;
-  const nextDay=hourTime&&forecasts[0]?.hours[0]&&date(hourTime,{day:'numeric'})!==date(forecasts[0].hours[0].time,{day:'numeric'});
-  function showReading(point:Hour){
-    if(layer==='temperature')return temp(point.temp,settings.temperature);
-    return [point.rain>=0.1?amount(point.rain,'mm'):null,point.snow>=0.1?amount(point.snow,'cm'):null].filter(Boolean).join(' / ')||'Dry';
+function summarize(readings:Reading[],layer:Layer,settings:Settings){
+  const valid=readings.filter(r=>layer==='wind'?r.wind!==null:r.temp!==null);
+  if(!valid.length)return '';
+  if(layer==='temperature'||layer==='live'){
+    const sorted=[...valid].sort((a,b)=>b.temp!-a.temp!);
+    return (layer==='live'?'Observed at '+valid.length+' stations: warmest ':'Warmest in ')+sorted[0].name+' at '+temp(sorted[0].temp!,settings.temperature)+', coldest '+(layer==='live'?'':'in ')+sorted[sorted.length-1].name+' at '+temp(sorted[sorted.length-1].temp!,settings.temperature)+'.';
   }
-  return <section className="panel map-panel" aria-labelledby="map-title">
-    <div className="map-header">
-      <div><p className="eyebrow map-kicker"><span className="signal"/> Regional forecast</p><h1 id="map-title">Lithuania</h1></div>
-      <div className="segmented map-toggle" role="group" aria-label="Map layer">
-        <button aria-pressed={layer==='temperature'} onClick={()=>setLayer('temperature')}><Icon name="temp" size={16}/> <span>Temperature</span></button>
-        <button aria-pressed={layer==='precipitation'} onClick={()=>setLayer('precipitation')}><Icon name="drop" size={15}/> <span>Rain / Snow</span></button>
+  if(layer==='wind'){
+    const sorted=[...valid].sort((a,b)=>b.wind!-a.wind!);
+    const top=sorted[0],low=sorted[sorted.length-1];
+    return 'Strongest in '+top.name+': '+speed(top.wind!,settings.wind)+(top.dir!==null?' from the '+compass(top.dir):'')+'; lightest in '+low.name+' ('+speed(low.wind!,settings.wind)+').';
+  }
+  const rain=valid.filter(r=>r.rain>=0.1).sort((a,b)=>b.rain-a.rain),snow=valid.filter(r=>r.snow>=0.1).sort((a,b)=>b.snow-a.snow);
+  if(!rain.length&&!snow.length)return 'Dry at all '+valid.length+' forecast locations.';
+  const parts=[];
+  if(rain.length)parts.push('Rain at '+rain.length+' of '+valid.length+' locations, heaviest in '+rain[0].name+' ('+amount(rain[0].rain,'mm')+')');
+  if(snow.length)parts.push('snow at '+snow.length+', heaviest in '+snow[0].name+' ('+amount(snow[0].snow,'cm')+')');
+  const text=parts.join('; ');return text[0].toUpperCase()+text.slice(1)+'.';
+}
+
+/* ---------- Swipeable timeline (Flowx-style), slider semantics for keyboard and screen readers ---------- */
+const CELL=52;
+interface TimelineCell { time:number; temp?:number; precip?:number; }
+function Timeline({cells,index,onIndex,playing,setPlaying,settings,mode,motion}:{cells:TimelineCell[];index:number;onIndex:(i:number)=>void;playing:boolean;setPlaying:(p:boolean)=>void;settings:Settings;mode:'Observed'|'Forecast';motion:boolean}){
+  const track=useRef<HTMLDivElement>(null);
+  const programmatic=useRef(0);
+  const frame=useRef(0);
+  const drag=useRef<{x:number;left:number}|null>(null);
+  const [dragging,setDragging]=useState(false);
+  const count=cells.length;
+  // Keep the strip centred on the selected hour when it changes elsewhere (play, keys, layer switch).
+  useEffect(()=>{
+    const el=track.current;if(!el||!count)return;
+    if(Math.round(el.scrollLeft/CELL)===index)return;
+    programmatic.current=Date.now();
+    el.scrollTo({left:index*CELL,behavior:motion&&!playing?'smooth':'auto'});
+  },[index,count,motion,playing]);
+  function onScroll(){
+    cancelAnimationFrame(frame.current);
+    frame.current=requestAnimationFrame(()=>{
+      const el=track.current;if(!el)return;
+      if(Date.now()-programmatic.current<450)return;
+      const i=Math.max(0,Math.min(count-1,Math.round(el.scrollLeft/CELL)));
+      if(i!==index){setPlaying(false);onIndex(i);}
+    });
+  }
+  useEffect(()=>{
+    const el=track.current;if(!el)return;
+    // A vertical mouse wheel scrubs through time instead of doing nothing.
+    const wheel=(event:WheelEvent)=>{if(Math.abs(event.deltaY)>Math.abs(event.deltaX)){event.preventDefault();el.scrollLeft+=event.deltaY;}};
+    el.addEventListener('wheel',wheel,{passive:false});
+    return ()=>el.removeEventListener('wheel',wheel);
+  },[]);
+  function key(event:React.KeyboardEvent){
+    const step={ArrowRight:1,ArrowLeft:-1,PageUp:6,PageDown:-6,ArrowUp:1,ArrowDown:-1}[event.key];
+    if(step!==undefined){event.preventDefault();setPlaying(false);onIndex(Math.max(0,Math.min(count-1,index+step)));}
+    else if(event.key==='Home'){event.preventDefault();setPlaying(false);onIndex(0);}
+    else if(event.key==='End'){event.preventDefault();setPlaying(false);onIndex(count-1);}
+    else if(event.key===' '||event.key==='k'){event.preventDefault();setPlaying(!playing);}
+  }
+  const time=cells[index]?.time;
+  const first=cells[0]?.time;
+  // Labels depend only on the cells, not on the selected index, so changing hour re-renders cheaply.
+  const meta=useMemo(()=>{
+    const temps=cells.map(c=>c.temp).filter((v):v is number=>v!==undefined);
+    const lo=Math.min(...temps),hi=Math.max(...temps);
+    return cells.map((c,i)=>({time:c.time,
+      day:i>0&&date(c.time,{day:'numeric'})!==date(cells[i-1].time,{day:'numeric'})?date(c.time,{weekday:'short'}):'',
+      h:c.temp!==undefined?8+(c.temp-lo)/((hi-lo)||1)*16:0,temp:c.temp!==undefined?temp(c.temp,settings.temperature):'',
+      precip:c.precip!==undefined&&c.precip>=0.05?Math.min(10,2+c.precip*4):0,hour:clock(c.time,'24').slice(0,2)}));
+  },[cells,settings.temperature]);
+  const valueText=time?(mode==='Observed'?'Observed ':'Forecast ')+date(time,{weekday:'long'})+' '+clock(time,settings.clock):'Unavailable';
+  return <div className="timeline">
+    <button className="play icon-button" aria-label={playing?'Pause':'Play through time'} disabled={count<2} onClick={()=>setPlaying(!playing)}><Icon name={playing?'pause':'play'} size={18}/></button>
+    <div className="tl-readout" aria-hidden="true">
+      <span className={'tl-mode '+mode.toLowerCase()}>{mode}</span>
+      <strong>{time?clock(time,settings.clock):'—'}</strong>
+      <span>{time?(first&&date(time,{day:'numeric'})===date(first,{day:'numeric'})&&mode==='Forecast'?'Today':date(time,{weekday:'short',day:'numeric',month:'short'})):''}</span>
+    </div>
+    <div className="tl-window">
+      <div ref={track} className={'tl-track'+(dragging?' dragging':'')} role="slider" tabIndex={0} aria-label={mode==='Observed'?'Observation time':'Forecast time'}
+        aria-valuemin={0} aria-valuemax={Math.max(0,count-1)} aria-valuenow={index} aria-valuetext={valueText} aria-keyshortcuts="ArrowLeft ArrowRight Home End Space"
+        onScroll={onScroll} onKeyDown={key}
+        onPointerDown={event=>{if(event.pointerType!=='mouse'||!track.current)return;drag.current={x:event.clientX,left:track.current.scrollLeft};setDragging(true);track.current.setPointerCapture(event.pointerId);}}
+        onPointerMove={event=>{if(drag.current&&track.current)track.current.scrollLeft=drag.current.left-(event.clientX-drag.current.x);}}
+        onPointerUp={()=>{if(!drag.current||!track.current)return;drag.current=null;setDragging(false);const i=Math.round(track.current.scrollLeft/CELL);track.current.scrollTo({left:i*CELL,behavior:'smooth'});}}>
+        <div className="tl-cells" style={{width:count*CELL}}>
+          {meta.map((m,i)=><button key={m.time} tabIndex={-1} aria-hidden="true" className={'tl-cell'+(i===index?' active':'')+(m.day?' new-day':'')} onClick={()=>{setPlaying(false);onIndex(i);}}>
+            {m.day&&<span className="tl-day">{m.day}</span>}
+            <span className="tl-temp" style={{bottom:m.h+34}}>{i%3===0||i===index?m.temp:''}</span>
+            <i className="tl-dot" style={{bottom:m.h+28}}/>
+            {m.precip>0&&<i className="tl-precip" style={{height:m.precip}}/>}
+            <span className="tl-hour">{m.hour}</span>
+          </button>)}
+        </div>
       </div>
+      <i className="tl-cursor" aria-hidden="true"/>
     </div>
-    <div className="map-stage">
-      <svg className="terrain" viewBox="0 0 800 600" role="img" aria-label={(layer==='temperature'?'Map of Lithuania showing interpolated air temperature':'Map of Lithuania showing hourly rain and snow')+(hourTime?' at '+clock(hourTime,settings.clock):'')+'. '+summary}>
-        <defs>
-          <pattern id="map-grid" width="56" height="48" patternUnits="userSpaceOnUse"><path d="M56 0H0V48" fill="none" stroke="#90b6c8" strokeOpacity=".13" strokeWidth="1" strokeDasharray="2 5"/></pattern>
-          <linearGradient id="land" x2="1" y2="1"><stop stopColor="#284756"/><stop offset="1" stopColor="#213947"/></linearGradient>
-        </defs>
-        <rect width={width} height={height} fill="url(#map-grid)"/>
-        {contextPaths.map(path=><path key={path} d={path} fill="none" stroke="#567989" strokeOpacity=".36" strokeWidth="1.1"/>)}
-        <polygon points={polygon} fill="url(#land)" stroke="#aac8c8" strokeWidth="1.6"/>
-      </svg>
-      <FieldCanvas samples={samples} layer={layer} format={isothermFormat}/>
-      <svg className="terrain overlay" viewBox="0 0 800 600" aria-hidden="true">
-        <polygon points={polygon} fill="none" stroke="#bce2dc" strokeOpacity=".82" strokeWidth="1.5"/>
-        <g className="geo-labels"><text x="458" y="58">LATVIA</text><text x="658" y="435">BELARUS</text><text x="207" y="544">POLAND</text><text x="24" y="407">BALTIC SEA</text><text x="117" y="494">KALININGRAD</text></g>
-        <g className="compass" transform="translate(744 84)"><text textAnchor="middle" y="-19">N</text><path d="m0-10 7 19-7-4-7 4Z" fill="none" stroke="currentColor"/><path d="m0-10 0 15-7 4Z" fill="currentColor"/></g>
-      </svg>
-      {cities.map(city=>{
-        const [x,y]=project(city.lon,city.lat);
-        const point=samples.find(sample=>sample.city.id===city.id)?.point;
-        const reading=point?showReading(point):'';
-        return <button key={city.id} className={'map-city '+(selected.id===city.id?'selected ':'')+(city.id==='klaipeda'?'coastal ':'')+(city.id==='birzai'||city.id==='rokiskis'?'minor':'')} aria-pressed={selected.id===city.id} aria-label={[city.name,reading].filter(Boolean).join(', ')} style={{left:x/width*100+'%',top:y/height*100+'%'}} onClick={()=>onSelect(city)}>
-          <span className="city-dot"/><span className="city-info"><span>{city.name}</span>{reading&&<strong>{reading}</strong>}</span>
-        </button>;
-      })}
-      <div className="map-key">
-        {layer==='temperature'?<>
-          <span className="key-title">Air temperature, {settings.temperature==='F'?'°F':'°C'}</span>
-          <span className="key-scale" style={{background:tempGradient}}/>
-          <div className="key-ticks">{tempTicks.map(value=><span key={value} style={{left:tickPosition(value)+'%'}}>{temp(value,settings.temperature)}</span>)}</div>
-          <span className="key-line"><i className="freeze"/> {settings.temperature==='F'?'32°F':'0°C'} line</span>
-        </>:<>
-          <span className="key-title">Rain in the hour, mm</span>
-          <span className="key-scale rain" style={{background:rainGradient}}/>
-          <div className="key-ticks">{[[0.1,0],[1,40],[5,80]].map(([value,left])=><span key={value} style={{left:left+'%',translate:left?undefined:'0'}}>{value}</span>)}</div>
-          <span className="key-line"><i className="snow"/> Snow in the hour, cm</span>
-        </>}
+  </div>;
+}
+
+/* ---------- Compact place card (Windy-style) ---------- */
+function PlaceCard({place,forecast,layer,time,live,settings,saved,toggleSave}:{place:Place;forecast?:Forecast;layer:Layer;time?:number;live?:{station:Station;obs:Observation;distance:number};settings:Settings;saved:boolean;toggleSave:()=>void}){
+  const hour=forecast&&time?forecast.hours.find(h=>h.time===time):undefined;
+  const day=forecast&&time?forecast.days.find(d=>date(d.time,{day:'numeric',month:'numeric'})===date(time,{day:'numeric',month:'numeric'})):undefined;
+  const condition=hour?weather(hour.code):undefined;
+  const series=forecast?nextHours(forecast,24,time):[];
+  const lo=Math.min(...series.map(h=>h.temp)),hi=Math.max(...series.map(h=>h.temp));
+  const pts=series.map((h,i)=>[i*(220/Math.max(1,series.length-1)),36-(h.temp-lo)/((hi-lo)||1)*28]);
+  let big='—',caption='';
+  if(layer==='live'){big=live?.obs.temp!=null?temp(live.obs.temp,settings.temperature):'—';caption=live?'Observed at '+stationName(live.station)+' · '+Math.round(live.distance)+' km':'No station data';}
+  else if(hour){
+    if(layer==='precipitation'){big=hour.rain<0.1&&hour.snow<0.1?'Dry':[hour.rain>=0.1?amount(hour.rain,'mm'):'',hour.snow>=0.1?amount(hour.snow,'cm'):''].filter(Boolean).join(' · ');caption=hour.pop+'% chance of precipitation';}
+    else if(layer==='wind'){big=hour.wind!==undefined?speed(hour.wind,settings.wind):'—';caption=(hour.windDir!==undefined?'From the '+compass(hour.windDir):'')+(hour.gust!==undefined?' · gusts '+speed(hour.gust,settings.wind):'');}
+    else {big=temp(hour.temp,settings.temperature);caption=condition?.label??'';}
+  }
+  return <aside className="place-card" aria-label={'Forecast for '+place.name}>
+    <div className="pc-head">
+      <div><h2>{place.name}</h2><p>{place.region??'Lithuania'} · {time?date(time,{weekday:'short'})+' '+clock(time,settings.clock):'—'}</p></div>
+      <button className="icon-button favorite" aria-label={saved?'Remove saved location':'Save location'} aria-pressed={saved} onClick={toggleSave}><Icon name="star" size={17} filled={saved}/></button>
+    </div>
+    <div className="pc-main">
+      {layer==='temperature'&&condition?<Icon name={condition.kind} size={34}/>:<Icon name={layer==='precipitation'?'drop':layer==='wind'?'wind':'pin'} size={30}/>}
+      <div><strong>{big}</strong><span>{caption}</span></div>
+    </div>
+    {series.length>1&&<svg className="pc-spark" viewBox="0 0 220 52" role="img" aria-label={'Next 24 hours: '+temp(lo,settings.temperature)+' to '+temp(hi,settings.temperature)}>
+      {series.map((h,i)=>h.rain+h.snow>=0.05&&<rect key={h.time} x={pts[i][0]-2.5} y={52-Math.min(12,2+(h.rain+h.snow)*4)} width="5" height={Math.min(12,2+(h.rain+h.snow)*4)} rx="1.5" className="pc-precip"/>)}
+      <path d={'M'+pts.map(p=>p.join(',')).join(' L')} className="pc-line"/>
+      <circle cx={pts[0][0]} cy={pts[0][1]} r="3" className="pc-dot"/>
+    </svg>}
+    <div className="pc-foot">
+      {day&&<span>High {temp(day.max,settings.temperature)} · Low {temp(day.min,settings.temperature)}</span>}
+      <a href="#forecast" className="text-button">Full forecast</a>
+    </div>
+  </aside>;
+}
+
+/* ---------- Map options (secondary control) ---------- */
+function OptionsMenu({options,setOptions,systemReduced}:{options:MapOptions;setOptions:(o:MapOptions)=>void;systemReduced:boolean}){
+  const [open,setOpen]=useState(false);
+  const root=useRef<HTMLDivElement>(null);
+  useEffect(()=>{
+    if(!open)return;
+    const close=(event:Event)=>{if(event instanceof KeyboardEvent?event.key==='Escape':!root.current?.contains(event.target as Node))setOpen(false);};
+    document.addEventListener('pointerdown',close);document.addEventListener('keydown',close);
+    return ()=>{document.removeEventListener('pointerdown',close);document.removeEventListener('keydown',close);};
+  },[open]);
+  const row=(key:keyof MapOptions,label:string,note?:string,disabled=false)=><label className="option-row"><input type="checkbox" checked={options[key]&&!disabled} disabled={disabled} onChange={event=>setOptions({...options,[key]:event.target.checked})}/><span>{label}{note&&<small>{note}</small>}</span></label>;
+  return <div className="options" ref={root}>
+    <button className="icon-button map-icon-button" aria-label="Map options" aria-expanded={open} onClick={()=>setOpen(!open)}><Icon name="settings" size={18}/></button>
+    {open&&<div className="options-panel" role="group" aria-label="Map options">
+      {row('values','Values on the map','City readings beside each marker')}
+      {row('labels','Contour labels','Values on isotherms and wind lines')}
+      {row('animate','Animation','Moving rain, snow and wind; smooth hour changes',systemReduced)}
+      {systemReduced&&<p className="option-note">Animation is off because your device asks for reduced motion.</p>}
+    </div>}
+  </div>;
+}
+
+/* ---------- The map explorer ---------- */
+export function WeatherMap({country,observations,forecast,settings,selected,onSelect,layer,onLayer,now,options,setOptions,saved,toggleSave,status,notice}:Props){
+  const systemMotion=usePrefersMotion();
+  const motion=systemMotion&&options.animate;
+  const [time,setTime]=useState<number|null>(null);
+  const [playing,setPlaying]=useState(false);
+  const forecasts=useMemo(()=>country?cities.filter(city=>country[city.id]).map(city=>({city,hours:nextHours(country[city.id],49,now)})):[],[country,now]);
+  const forecastTimes=useMemo(()=>forecasts[0]?.hours.map(h=>h.time)??[],[forecasts]);
+  const liveTimes=useMemo(()=>{
+    if(!observations)return [];
+    const all=new Set<number>();observations.stations.forEach(s=>s.obs.forEach(o=>{if(o.temp!==null)all.add(o.t);}));
+    return [...all].sort((a,b)=>a-b).slice(-24);
+  },[observations]);
+  const times=layer==='live'?liveTimes:forecastTimes;
+  // The selected time is shared by every layer; when it is outside a layer's range, the nearest end is used.
+  let index=time===null?(layer==='live'?times.length-1:0):times.indexOf(time);
+  if(index<0)index=layer==='live'?times.length-1:times.reduce((best,t,i)=>Math.abs(t-time!)<Math.abs(times[best]-time!)?i:best,0);
+  index=Math.max(0,Math.min(index,times.length-1));
+  const current=times[index];
+  const setIndex=useCallback((i:number)=>setTime(times[i]??null),[times]);
+  useEffect(()=>{
+    if(!playing||times.length<2)return;
+    const timer=window.setInterval(()=>setTime(previous=>{const i=previous===null?0:times.indexOf(previous);return times[(i+1)%times.length];}),layer==='precipitation'?650:850);
+    return ()=>window.clearInterval(timer);
+  },[playing,times,layer]);
+  const readings=useMemo<Reading[]>(()=>{
+    if(layer==='live')return observations?observations.stations.flatMap(s=>{const o=s.obs.find(x=>x.t===current);return o&&o.temp!==null?[fromObs(s,o)]:[];}):[];
+    return forecasts.flatMap(({city,hours})=>{const h=hours.find(x=>x.time===current);return h&&Number.isFinite(h.temp)?[fromHour(city.id,city.name,city,h)]:[];});
+  },[layer,observations,forecasts,current]);
+  const samples=useMemo<FieldSample[]>(()=>readings.filter(r=>r.temp!==null).map(r=>({id:r.id,x:r.x,y:r.y,temp:r.temp!,rain:r.rain,snow:r.snow,wind:r.wind??0,dir:r.dir??0})),[readings]);
+  const fieldLayer:FieldLayer=layer==='live'?'temperature':layer;
+  const avoid=useMemo<[number,number][]>(()=>cities.map(c=>{const [x,y]=project(c.lon,c.lat);return c.id==='klaipeda'?[x-90,y]:[x,y];}),[]);
+  const format=useCallback((c:number)=>temp(c,settings.temperature),[settings.temperature]);
+  const windFormat=useCallback((k:number)=>speed(k,settings.wind),[settings.wind]);
+  const summary=summarize(readings,layer,settings);
+  // Each city marker shows the layer's value; on the live layer, the nearest station within 25 km.
+  const cityReading=(city:Place)=>{
+    if(layer!=='live')return readings.find(r=>r.id===city.id);
+    let best:Reading|undefined,bestD=25;
+    for(const r of readings){const p=unproject(r.x,r.y);const d=km(city,p);if(d<bestD){best=r;bestD=d;}}
+    return best;
+  };
+  const liveForSelected=useMemo(()=>{
+    if(!observations)return undefined;
+    let best:{station:Station;obs:Observation;distance:number}|undefined;
+    for(const s of observations.stations){const o=s.obs.find(x=>x.t===current);if(!o||o.temp===null)continue;const d=km(selected,s);if(!best||d<best.distance)best={station:s,obs:o,distance:d};}
+    return best;
+  },[observations,current,selected]);
+  const cells=useMemo<TimelineCell[]>(()=>times.map(t=>{
+    if(layer==='live'){const s=liveForSelected?.station;const o=s?.obs.find(x=>x.t===t);return {time:t,temp:o?.temp??undefined,precip:o?.precip??undefined};}
+    const h=forecast?.hours.find(x=>x.time===t);return {time:t,temp:h?.temp,precip:h?h.rain+h.snow:undefined};
+  }),[times,layer,forecast,liveForSelected]);
+  const [sx,sy]=project(selected.lon,selected.lat);
+  const isCity=cities.some(c=>c.id===selected.id);
+  function tapMap(event:React.MouseEvent<HTMLDivElement>){
+    if((event.target as HTMLElement).closest('button'))return;
+    const rect=event.currentTarget.getBoundingClientRect();
+    const x=(event.clientX-rect.left)/rect.width*MW,y=(event.clientY-rect.top)/rect.height*MH;
+    const {lat,lon}=unproject(x,y);
+    if(lat<53.85||lat>56.5||lon<20.9||lon>26.9)return;
+    onSelect(pointPlace(lat,lon));
+  }
+  const layerMeta=layers.find(l=>l.id===layer)!;
+  return <section className="map-shell" aria-labelledby="map-title">
+    <h1 id="map-title" className="sr-only">Lithuania weather map</h1>
+    <div className="map-toolbar">
+      <div className="layer-bar" role="group" aria-label="Map layer">
+        {(['Live','Forecast'] as const).map(group=><div key={group} className="layer-group">
+          <span className="group-label">{group}</span>
+          {layers.filter(l=>l.group===group).map(l=><button key={l.id} aria-pressed={layer===l.id} aria-label={l.group==='Live'?'Live: observed temperature at stations':'Forecast: '+l.label} onClick={event=>{onLayer(l.id);event.currentTarget.scrollIntoView({block:'nearest',inline:'nearest'});}} disabled={l.id==='live'&&!observations}><Icon name={l.icon} size={15}/><span className="lbl-full">{l.full}</span><span className="lbl-short">{l.short}</span></button>)}
+        </div>)}
       </div>
+      <div className="toolbar-end">{status}<OptionsMenu options={options} setOptions={setOptions} systemReduced={!systemMotion}/></div>
     </div>
-    <div className="map-timeline">
-      <button className="play icon-button" aria-label={playing?'Pause forecast':'Play forecast'} disabled={frameCount<2} onClick={()=>setPlaying(!playing)}><Icon name={playing?'pause':'play'} size={17}/></button>
-      <div className="timeline-track"><input type="range" min="0" max={Math.max(1,frameCount-1)} value={frame} disabled={frameCount<2} aria-label="Forecast hour" aria-valuetext={hourTime?clock(hourTime,settings.clock):'Unavailable'} onChange={event=>{setPlaying(false);setHour(Number(event.target.value));}}/><div className="timeline-labels"><span>Now</span><span>+6h</span><span>+12h</span><span>+18h</span><span>+24h</span></div></div>
-      <output>{hourTime?clock(hourTime,settings.clock):'—'}{nextDay&&hourTime?<small>{date(hourTime,{weekday:'short'})}</small>:null}</output>
+    {notice}
+    <div className="map-body">
+      <div className="map-viewport">
+        <div className="map-stage" onClick={tapMap}>
+          <svg className="terrain" viewBox="0 0 800 600" role="img" aria-label={layerMeta.label+' map of Lithuania'+(current?(layer==='live'?', observed ':', forecast for ')+clock(current,settings.clock):'')+'. '+summary}>
+            <defs>
+              <pattern id="map-grid" width="56" height="48" patternUnits="userSpaceOnUse"><path d="M56 0H0V48" fill="none" stroke="#90b6c8" strokeOpacity=".13" strokeWidth="1" strokeDasharray="2 5"/></pattern>
+              <linearGradient id="land" x2="1" y2="1"><stop stopColor="#284756"/><stop offset="1" stopColor="#213947"/></linearGradient>
+            </defs>
+            <rect width={MW} height={MH} fill="url(#map-grid)"/>
+            {contextPaths.map(path=><path key={path} d={path} fill="none" stroke="#567989" strokeOpacity=".36" strokeWidth="1.1"/>)}
+            <polygon points={polygon} fill="url(#land)" stroke="#aac8c8" strokeWidth="1.6"/>
+          </svg>
+          <FieldCanvas samples={samples} layer={fieldLayer} motion={motion} labels={options.labels} format={format} windFormat={windFormat} avoid={avoid}/>
+          <svg className="terrain overlay" viewBox="0 0 800 600" aria-hidden="true">
+            <polygon points={polygon} fill="none" stroke="#bce2dc" strokeOpacity=".82" strokeWidth="1.5"/>
+            {layer==='live'&&readings.map(r=><circle key={r.id} cx={r.x} cy={r.y} r="3.2" className="station-dot"/>)}
+            <g className="geo-labels"><text x="458" y="58">LATVIA</text><text x="658" y="435">BELARUS</text><text x="207" y="544">POLAND</text><text x="24" y="407">BALTIC SEA</text><text x="117" y="494">KALININGRAD</text></g>
+            <g className="compass" transform="translate(760 560)"><text textAnchor="middle" y="-19">N</text><path d="m0-10 7 19-7-4-7 4Z" fill="none" stroke="currentColor"/><path d="m0-10 0 15-7 4Z" fill="currentColor"/></g>
+            {!isCity&&<g className="map-pin" transform={`translate(${sx} ${sy})`}><path d="M0 0C-7-10-11-15-11-21a11 11 0 0 1 22 0c0 6-4 11-11 21Z"/><circle cy="-21" r="4"/></g>}
+          </svg>
+          {cities.map(city=>{
+            const [x,y]=project(city.lon,city.lat);
+            const reading=cityReading(city);
+            const text=readingText(reading,layer,settings);
+            return <button key={city.id} className={'map-city '+(selected.id===city.id?'selected ':'')+(city.id==='klaipeda'?'coastal ':'')+(city.id==='birzai'||city.id==='rokiskis'?'minor':'')} aria-pressed={selected.id===city.id} aria-label={[city.name,text].filter(Boolean).join(', ')} style={{left:x/MW*100+'%',top:y/MH*100+'%'}} onClick={()=>onSelect(city)}>
+              <span className="city-dot"/><span className="city-info"><span>{city.name}</span>{options.values&&text&&<strong>{layer==='wind'&&reading?.dir!=null&&<i className="wind-arrow" style={{rotate:reading.dir+180+'deg'}}>↑</i>}{text}</strong>}</span>
+            </button>;
+          })}
+        </div>
+      </div>
+      <PlaceCard place={selected} forecast={forecast} layer={layer} time={current} live={liveForSelected} settings={settings} saved={saved} toggleSave={toggleSave}/>
+      <Legend layer={layer} settings={settings}/>
+      <p className="map-hint" aria-hidden="true">Tap anywhere for a point forecast</p>
     </div>
-    {samples.length>0&&<div className="map-summary">
-      <p><strong>{hourTime?(nextDay?date(hourTime,{weekday:'short'})+' ':'')+clock(hourTime,settings.clock):''}</strong> {summary}</p>
+    <Timeline cells={cells} index={index} onIndex={setIndex} playing={playing} setPlaying={setPlaying} settings={settings} mode={layer==='live'?'Observed':'Forecast'} motion={motion}/>
+    {readings.length>0&&<div className="map-summary">
+      <p><strong>{current?(layer==='live'?'Observed ':'')+clock(current,settings.clock):''}</strong> {summary}</p>
       <details>
-        <summary>All {samples.length} locations</summary>
+        <summary>{layer==='live'?'All '+readings.length+' stations':'All '+readings.length+' locations'}</summary>
         <div className="map-table-scroll"><table className="map-table">
-          <caption className="sr-only">Forecast for {hourTime?clock(hourTime,settings.clock):'the selected hour'} at every map location</caption>
-          <thead><tr><th scope="col">Location</th><th scope="col">Temp.</th><th scope="col">Rain, mm</th><th scope="col">Snow, cm</th></tr></thead>
-          <tbody>{[...samples].sort((a,b)=>a.city.name.localeCompare(b.city.name,'lt')).map(({city,point})=><tr key={city.id} aria-current={selected.id===city.id?'true':undefined}>
-            <th scope="row"><button onClick={()=>onSelect(city)}>{city.name}</button></th>
-            <td>{temp(point.temp,settings.temperature)}</td>
-            <td>{point.rain>=0.1?amount(point.rain,''):'0'}</td>
-            <td>{point.snow>=0.1?amount(point.snow,''):'0'}</td>
-          </tr>)}</tbody>
+          <caption className="sr-only">{layerMeta.label} at {current?clock(current,settings.clock):'the selected hour'}</caption>
+          <thead><tr><th scope="col">{layer==='live'?'Station':'Location'}</th><th scope="col">Temp.</th><th scope="col">{layer==='live'?'Precip., mm':'Rain, mm'}</th>{layer!=='live'&&<th scope="col">Snow, cm</th>}<th scope="col">Wind</th></tr></thead>
+          <tbody>{[...readings].sort((a,b)=>a.name.localeCompare(b.name,'lt')).map(r=>{const city=cities.find(c=>c.id===r.id);return <tr key={r.id} aria-current={selected.id===r.id?'true':undefined}>
+            <th scope="row">{city?<button onClick={()=>onSelect(city)}>{r.name}</button>:r.name}</th>
+            <td>{r.temp!==null?temp(r.temp,settings.temperature):'—'}</td>
+            <td>{r.rain>=0.1?amount(r.rain,''):'0'}</td>
+            {layer!=='live'&&<td>{r.snow>=0.1?amount(r.snow,''):'0'}</td>}
+            <td>{r.wind!==null?speed(r.wind,settings.wind)+(r.dir!==null?' '+compass(r.dir):''):'—'}</td>
+          </tr>;})}</tbody>
         </table></div>
       </details>
     </div>}

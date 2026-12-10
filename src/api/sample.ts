@@ -9,7 +9,7 @@ export function sampleCountry(scene=''):Country {
     const code=scene==='rain'?61:night?0:3;
     const forecast:Forecast={
       current:{time:base,temp,feels:temp-4,code,day:!night,wind:17,direction:247,humidity:82,pressure:1018,visibility:16000},
-      hours:Array.from({length:48},(_,i)=>({time:base+i*3600,temp:temp+Math.round(Math.sin(i/4)*3-(i/31)),rain:index<6?Math.max(0, Math.sin((i+index)/5)*1.5):0,snow:index>=4?Math.max(0,Math.sin((i+index)/4)*0.8):0,pop:Math.round(20+Math.abs(Math.sin(i/5))*62),code:i%7>3?61:code,gust:28+Math.round(Math.sin(i/3)*9),dew:temp-3,cloud:70+Math.round(Math.sin(i/6)*25),snowDepth:index>=4?0.04:0,pressure:1018-i*0.35})),
+      hours:Array.from({length:48},(_,i)=>({time:base+i*3600,temp:temp+Math.round(Math.sin(i/4)*3-(i/31)),rain:index<6?Math.max(0, Math.sin((i+index)/5)*1.5):0,snow:index>=4?Math.max(0,Math.sin((i+index)/4)*0.8):0,pop:Math.round(20+Math.abs(Math.sin(i/5))*62),code:i%7>3?61:code,gust:28+Math.round(Math.sin(i/3)*9),wind:Math.round(12+index*1.6+Math.sin(i/4+index)*6+(index===2?10:0)),windDir:Math.round((235+index*6+i*2.5)%360),dew:temp-3,cloud:70+Math.round(Math.sin(i/6)*25),snowDepth:index>=4?0.04:0,pressure:1018-i*0.35})),
       days:Array.from({length:10},(_,i)=>({time:sampleTime+i*86400,min:temp-6+Math.round(Math.sin(i)*4),max:temp+1+Math.round(Math.cos(i)*3),pop:[42,70,65,20,15,40,47,50,21,17][i],code:[code,61,71,2,0,3,61,3,2,0][i],sunrise:sampleTime+i*86400-12600,sunset:sampleTime+i*86400+14400,uv:1,sunshine:[1.2,0,0.4,3.1,4.6,2,0,0.8,2.5,4][i]*3600,daylight:(7*60+5-i*1.1)*60,precipSum:[1.2,6.4,4.1,0.3,0,1.5,3.2,2.2,0.2,0][i],gustMax:[38,52,46,30,24,35,44,40,29,22][i]}))
     };
     return [city.id,forecast];
