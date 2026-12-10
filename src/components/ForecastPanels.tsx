@@ -13,11 +13,9 @@ import type {Agreement} from '../api/ensemble';
 function isNight(forecast:Forecast,time:number){const day=forecast.days.find(d=>time>=d.time&&time<d.time+86400);return day?time<day.sunrise||time>day.sunset:false;}
 export function Hero({forecast,place,settings,saved,toggleSave,now,stale}:{forecast?:Forecast;place:Place;settings:Settings;saved:boolean;toggleSave:()=>void;now?:number;stale?:boolean}){
   const current=forecast?.current,today=forecast?.days[0],condition=current&&weather(current.code);
-  const summary=forecast?outlook(nextHours(forecast,12,now),time=>clock(time,settings.clock),12,forecast.current.code):'';
   return <section className="panel hero" aria-label={t('Current conditions: {name}',{name:place.name})}>
     <div className="hero-head"><p className="eyebrow"><Icon name="pin" size={16}/> {stale?t('Last reported conditions'):t('Current conditions')}</p><button className="icon-button favorite" aria-label={saved?t('Remove saved location'):t('Save location')} aria-pressed={saved} onClick={toggleSave}><Icon name="star" size={19} filled={saved}/></button></div>
     <h3 className="hero-place">{place.name}</h3><p className="hero-date">{current?date(current.time,{weekday:'long',day:'numeric',month:'long'})+(stale?' · '+clock(current.time,settings.clock):''):t('Forecast location')}</p>
-    {summary&&<p className="hero-outlook"><Icon name="clock" size={16}/>{summary}</p>}
     <div className="hero-center">
       {current&&condition?<><motion.div className="temperature" key={place.id+current.temp+settings.temperature} initial={{opacity:.35,y:6}} animate={{opacity:1,y:0}} transition={{duration:.26}}>{temp(current.temp,settings.temperature)}</motion.div><Icon name={!current.day&&condition.kind==='clear'?'moon':condition.kind} size={66}/></>:<div className="skeleton hero-temp"/>}
     </div>
@@ -30,7 +28,7 @@ export function HourlyStrip({forecast,settings,now,band}:{forecast?:Forecast;set
   const hours=forecast?nextHours(forecast,48,now):[];
   const spread=hours.map(hour=>band?.find(b=>b.time===hour.time));
   const low=Math.min(...hours.map(hour=>hour.temp),...spread.flatMap(b=>b?[b.min]:[])),high=Math.max(...hours.map(hour=>hour.temp),...spread.flatMap(b=>b?[b.max]:[]));
-  const minIndex=hours.findIndex(hour=>hour.temp===low),maxIndex=hours.findIndex(hour=>hour.temp===high);
+  const temps=hours.map(hour=>hour.temp),minIndex=temps.indexOf(Math.min(...temps)),maxIndex=temps.indexOf(Math.max(...temps));
   const y=(value:number)=>64-(value-low)/(high-low||1)*40;
   const points=hours.map((hour,i)=>[i*66+33,y(hour.temp)]);
   const banded=spread.map((b,i)=>b?{x:i*66+33,top:y(b.max),bottom:y(b.min)}:null).filter((b):b is {x:number;top:number;bottom:number}=>b!==null);
@@ -40,8 +38,8 @@ export function HourlyStrip({forecast,settings,now,band}:{forecast?:Forecast;set
     <div className="section-title"><Icon name="clock" size={19}/><h3 id="hourly-title">{t('Hourly forecast')}</h3><span>{bandPath?<><i className="band-swatch" aria-hidden="true"/>{t('Model range')} · </>:null}{t('Next 48 hours')}</span></div>
     {hours.length>0?<div className="hourly-scroll" tabIndex={0} aria-label={t('Scrollable hourly forecast')}>
       <div className="hourly-content" style={{width:hours.length*66}}>
-        <svg className="hour-chart" width={hours.length*66} height="76" aria-hidden="true"><defs><linearGradient id="hour-fill" x2="0" y2="1"><stop stopColor="currentColor" stopOpacity=".22"/><stop offset="1" stopColor="currentColor" stopOpacity="0"/></linearGradient></defs>{bandPath&&<path d={bandPath} className="model-band"/>}<path d={curve+' V76 H33Z'} fill="url(#hour-fill)"/><path d={curve} fill="none" stroke="currentColor" strokeWidth="2"/>{points.map(([x,y],i)=>(i===0||i===minIndex||i===maxIndex)&&<g key={x}><circle cx={x} cy={y} r="3" fill="currentColor"/><text x={x} y={Math.max(12,y-8)} textAnchor="middle" fill="currentColor">{temp(hours[i].temp,settings.temperature)}</text></g>)}</svg>
-        <div className="hour-list" role="list">{hours.map((hour,i)=><div className="hour-cell" role="listitem" key={hour.time}><span>{i===0?t('Now'):clock(hour.time,settings.clock)}</span><Icon name={weather(hour.code).kind==='clear'&&forecast&&isNight(forecast,hour.time)?'moon':weather(hour.code).kind} size={19}/><div className="bar-well"><span style={{height:percent(hour.pop)}}/></div><span className="sr-only">{temp(hour.temp,settings.temperature)}, {weather(hour.code).label}, {t('{p} chance of precipitation',{p:percent(hour.pop)})}</span></div>)}</div>
+        <svg className="hour-chart" width={hours.length*66} height="76" aria-hidden="true"><defs><linearGradient id="hour-fill" x2="0" y2="1"><stop stopColor="currentColor" stopOpacity=".22"/><stop offset="1" stopColor="currentColor" stopOpacity="0"/></linearGradient></defs>{bandPath&&<path d={bandPath} className="model-band"/>}<path d={curve+' V76 H33Z'} fill="url(#hour-fill)"/><path d={curve} fill="none" stroke="currentColor" strokeWidth="2"/>{points.map(([x,y],i)=>(i===0||i===minIndex||i===maxIndex)&&<circle key={x} cx={x} cy={y} r="3" fill="currentColor"/>)}</svg>
+        <div className="hour-list" role="list">{hours.map((hour,i)=><div className="hour-cell" role="listitem" key={hour.time}><span>{i===0?t('Now'):clock(hour.time,settings.clock)}</span><strong className={'hour-temp'+(i===minIndex?' low':i===maxIndex?' high':'')} aria-hidden="true">{temp(hour.temp,settings.temperature)}</strong><Icon name={weather(hour.code).kind==='clear'&&forecast&&isNight(forecast,hour.time)?'moon':weather(hour.code).kind} size={19}/><div className="bar-well"><span style={{height:percent(hour.pop)}}/></div><small className="hour-pop" aria-hidden="true">{hour.pop>=20?percent(hour.pop):'\u00a0'}</small><span className="sr-only">{temp(hour.temp,settings.temperature)}, {weather(hour.code).label}, {t('{p} chance of precipitation',{p:percent(hour.pop)})}</span></div>)}</div>
       </div>
     </div>:<div className="skeleton skeleton-chart"/>}
   </section>;

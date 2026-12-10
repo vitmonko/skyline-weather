@@ -36,7 +36,8 @@ const km=(a:{lat:number;lon:number},b:{lat:number;lon:number})=>{const r=Math.PI
 /** The nearest road station within `limit` km, with its distance. */
 export function nearestRoad(set:RoadSet|undefined,place:{lat:number;lon:number},limit=35){
   let best:{station:RoadStation;distance:number}|undefined;
-  for(const station of set?.stations??[]){const d=km(place,station);if(d<=limit&&(!best||d<best.distance))best={station,distance:d};}
+  // Prefer stations that report a surface temperature.
+  for(const station of (set?.stations??[]).filter(s=>s.surface!==null)){const d=km(place,station);if(d<=limit&&(!best||d<best.distance))best={station,distance:d};}
   return best;
 }
 /** Stations within `radius` km, worst condition first. */

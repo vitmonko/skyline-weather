@@ -27,7 +27,7 @@ h1,h2,h3,p { margin:0; }
 .icon-button { display:inline-grid; place-items:center; width:42px; height:42px; padding:0; border:1px solid var(--hair); border-radius:12px; background:var(--glass); flex-shrink:0; }
 .icon-button:hover:not(:disabled),.search-trigger:hover { background:var(--soft); }
 .search-trigger { display:flex; align-items:center; gap:10px; border:1px solid var(--hair); border-radius:12px; background:var(--glass); height:42px; padding:0 16px; }
-.search-trigger span { font-size:13px; font-weight:600; }
+.search-trigger span { font-size:13px; font-weight:600; white-space:nowrap; }
 .context-row { display:flex; align-items:center; justify-content:space-between; min-height:67px; gap:14px; }
 .country-context,.status { display:flex; align-items:center; gap:8px; font-size:13px; min-width:0; }
 .country-context { font-weight:600; }
@@ -530,7 +530,7 @@ footer { flex-wrap:wrap; align-items:baseline; }
 @media(max-width:480px){ .lang-switch button{min-width:30px;height:30px;font-size:11px} .top-actions{gap:6px} }
 
 /* Season countdowns */
-.seasons { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:18px; }
+.seasons { list-style:none; margin:0; padding:0; display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:18px; }
 .season-card { display:flex; gap:16px; align-items:center; padding:16px 18px; border-radius:20px; background:var(--glass); border:1px solid var(--hair); backdrop-filter:blur(18px); }
 .season-ring { position:relative; width:76px; height:76px; flex-shrink:0; }
 .season-ring svg:first-child { width:100%; height:100%; rotate:-90deg; }
@@ -553,7 +553,7 @@ footer { flex-wrap:wrap; align-items:baseline; }
 .season-gain { margin:0; padding:10px 14px; border-radius:14px; background:var(--soft); text-align:right; min-width:150px; }
 .season-gain .eyebrow { display:block; color:var(--muted); }
 .season-gain strong { display:block; font-size:20px; font-weight:600; letter-spacing:-.02em; margin-top:2px; font-variant-numeric:tabular-nums; }
-.season-card.spring .season-gain strong { color:#3f9a5c; } .season-card.summer .season-gain strong { color:#d4861f; }
+.season-card.spring .season-gain strong { color:#1f6534; } .season-card.summer .season-gain strong { color:#844905; }
 .app[data-theme="dark"] .season-card.spring .season-gain strong { color:#8fd19e; } .app[data-theme="dark"] .season-card.summer .season-gain strong { color:#ffc56b; }
 @media(max-width:1100px) and (min-width:761px){ .season-card{grid-template-columns:auto minmax(0,1fr)} .season-gain{grid-column:1/-1;text-align:left;display:flex;gap:10px;align-items:baseline} }
 @media(max-width:760px){ .season-card{grid-template-columns:auto minmax(0,1fr)} .season-gain{grid-column:1/-1;text-align:left;display:flex;flex-wrap:wrap;gap:4px 10px;align-items:baseline} }
@@ -752,7 +752,7 @@ footer { flex-wrap:wrap; align-items:baseline; }
 @media(prefers-reduced-motion:reduce){ .today .warning summary::after{transition:none} }
 
 /* Warning areas on the map and the map badge */
-.warn-area { fill:var(--lvl); fill-opacity:.14; stroke:var(--lvl); stroke-width:2; stroke-dasharray:6 4; stroke-linejoin:round; --lvl:#e5b52b; }
+.warn-area { fill:var(--lvl); fill-opacity:.07; stroke:var(--lvl); stroke-width:1.6; stroke-opacity:.9; stroke-dasharray:5 4; stroke-linejoin:round; --lvl:#e5b52b; }
 .warn-area.level-3 { --lvl:#ef7d26; } .warn-area.level-4 { --lvl:#d8403a; }
 .warn-badge { position:absolute; z-index:4; top:12px; left:12px; display:flex; align-items:center; gap:7px; padding:6px 11px 6px 8px; border-radius:999px; background:rgba(14,30,40,.86); border:1.5px solid var(--lvl); color:#fbefd6; font-size:12px; text-decoration:none; backdrop-filter:blur(6px); --lvl:#e5b52b; }
 .warn-badge.level-3 { --lvl:#ef7d26; } .warn-badge.level-4 { --lvl:#d8403a; }
@@ -787,3 +787,20 @@ footer { flex-wrap:wrap; align-items:baseline; }
 @media(max-width:760px){ .road-key ul{grid-template-columns:1fr} }
 @media(max-width:760px){ .map-key.road-key{grid-template-columns:1fr} .map-key.road-key ul{grid-template-columns:1fr 1fr;gap:3px 12px} .map-key.road-key .key-line{grid-column:1/-1} }
 @media(max-width:760px){ .map-key.radar-key{grid-template-columns:1fr} .map-key.radar-key>*{grid-column:1 !important;grid-row:auto !important} .map-key.radar-key .key-ticks{position:relative;height:12px} }
+
+/* ---------- UX review fixes ---------- */
+/* Page background follows the theme, so overscroll and the area below short pages never flash light. */
+:root:has(.app[data-theme="dark"]) { background:#14293a; color-scheme:dark; }
+/* Hourly strip: every hour shows its temperature and, when likely, the chance of precipitation. */
+.hour-temp { font-size:14px; font-weight:650; color:var(--ink); font-variant-numeric:tabular-nums; margin-top:2px; }
+.hour-temp.low { color:#245d94; } .hour-temp.high { color:#9a4510; }
+.app[data-theme="dark"] .hour-temp.low { color:#8cc4ff; } .app[data-theme="dark"] .hour-temp.high { color:#ffb27a; }
+.hour-pop { font-size:11px; color:#245d94; min-height:13px; font-variant-numeric:tabular-nums; }
+.app[data-theme="dark"] .hour-pop { color:#8cc4ff; }
+@media(max-width:760px){
+  /* The search button keeps its icon; the label would wrap on narrow phones. */
+  .search-trigger { padding:0 12px; }
+  .search-trigger span { display:none; }
+  /* A soft edge shows that the layer bar scrolls sideways. */
+  .layer-bar { -webkit-mask-image:linear-gradient(90deg,#000 85%,transparent); mask-image:linear-gradient(90deg,#000 85%,transparent); padding-right:24px; }
+}
