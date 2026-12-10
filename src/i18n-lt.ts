@@ -328,4 +328,7 @@ export const lt:Record<string,string>={
   '{mm} of rain or snow':'{mm} lietaus ar sniego','feels like {temp}':'juntama kaip {temp}','wind {v}':'vėjas {v}','after dark':'sutemus',
   'No good window in the next 36 hours':'Artimiausias 36 val. tinkamo laiko nėra','Avoid {from}–{to}: rain or snow':'Venkite {from}–{to}: lietus ar sniegas','Plan':'Planas',
   'Scores weigh rain and snow, feels-like temperature, wind, ice risk and darkness for the chosen activity. Shaded hours are dark.':'Įvertinimas atsižvelgia į lietų ir sniegą, juntamą temperatūrą, vėją, plikledžio riziką ir tamsą pasirinktai veiklai. Užtamsintos valandos – tamsus paros metas.',
+  'Search cities worldwide':'Ieškoti miestų visame pasaulyje','No places found.':'Vietų nerasta.','Times in {zone}':'Laikas: {zone}','local time':'vietos laikas',
+  'Weather warnings, stations and road data cover Lithuania only.':'Orų įspėjimai, stotys ir kelių duomenys – tik Lietuvoje.','Live data covers Lithuania only':'Tiesioginiai duomenys – tik Lietuvoje',
+  '{name} is outside the map. Its forecast is below':'{name} – už žemėlapio ribų. Prognozė žemiau',
 };

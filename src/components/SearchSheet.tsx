@@ -29,7 +29,7 @@ export function SearchSheet({close,onSelect,saved,setSaved}:{close:()=>void;onSe
     const controller=new AbortController();
     setResults(localPlaces(text));setStatus(t('Searching…'));
     const timer=window.setTimeout(async()=>{
-      try{const matches=await searchPlaces(text,controller.signal);if(!controller.signal.aborted){setResults(matches);setStatus(matches.length?'':t('No Lithuanian cities found.'));}}
+      try{const matches=await searchPlaces(text,controller.signal);if(!controller.signal.aborted){setResults(matches);setStatus(matches.length?'':t('No places found.'));}}
       catch{if(!controller.signal.aborted){setFailed(true);setStatus(t('Online search is unavailable. Choose a listed city or try again.'));}}
     },280);
     return ()=>{clearTimeout(timer);controller.abort();};
@@ -40,7 +40,7 @@ export function SearchSheet({close,onSelect,saved,setSaved}:{close:()=>void;onSe
     setSaved(changed);
   }
   return <Sheet title={t('Locations')} close={close}>
-    <label className="search-field"><Icon name="search"/><input autoFocus value={query} onChange={event=>setQuery(event.target.value)} placeholder={t('Search Lithuanian cities')} aria-label={t('Search Lithuanian cities')}/></label>
+    <label className="search-field"><Icon name="search"/><input autoFocus value={query} onChange={event=>setQuery(event.target.value)} placeholder={t('Search cities worldwide')} aria-label={t('Search cities worldwide')}/></label>
     <button className="locate-button" disabled={locating} onClick={()=>locate(select)}><Icon name="locate"/> {locating?t('Finding location…'):t('Use my location')}</button>
     {locationError&&<p className="sheet-status" role="status">{locationError}</p>}
     {query.trim().length>=2?<><p className="sheet-status" role="status">{status}{failed&&<> <button className="text-button" onClick={()=>setAttempt(value=>value+1)}>{t('Try again')}</button></>}</p><ul className="place-list">{results.map(place=><li key={place.id}><button className="place-result" onClick={()=>select(place)}>{place.name}{place.region&&<small>{place.region}</small>}</button></li>)}</ul></>:<>

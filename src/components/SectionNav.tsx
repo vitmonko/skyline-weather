@@ -5,7 +5,8 @@ const sections=[['today','Today'],['plan','Plan'],['now','Now|section'],['hours'
 const OFFSET=96;
 
 /** Sticky jump links for the long forecast page; the section being read is marked as current. */
-export function SectionNav(){
+/** Calendar seasons are northern-hemisphere; `hide` drops links to sections that are not shown. */
+export function SectionNav({hide=[]}:{hide?:string[]}){
   const [active,setActive]=useState<string>('today');
   useEffect(()=>{
     let frame=0;
@@ -32,6 +33,6 @@ export function SectionNav(){
     history.replaceState(null,'','#'+id);
   }
   return <nav className="section-nav" aria-label={t('Page sections')}>
-    {sections.map(([id,label])=><a key={id} href={'#'+id} aria-current={active===id?'location':undefined} onClick={event=>go(event,id)}>{t(label)}</a>)}
+    {sections.filter(([id])=>!hide.includes(id)).map(([id,label])=><a key={id} href={'#'+id} aria-current={active===id?'location':undefined} onClick={event=>go(event,id)}>{t(label)}</a>)}
   </nav>;
 }

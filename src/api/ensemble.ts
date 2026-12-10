@@ -1,4 +1,4 @@
-import type {Place} from './places';
+import {placeZone,type Place} from './places';
 
 /** Independent global/regional models served by Open-Meteo. Comparing them shows how certain the forecast is. */
 export const models = [
@@ -14,7 +14,7 @@ export interface Ensemble { models:ModelSeries[]; }
 export async function fetchEnsemble(place:Place,signal:AbortSignal):Promise<Ensemble>{
   const params=new URLSearchParams({
     latitude:String(place.lat),longitude:String(place.lon),hourly:'temperature_2m,precipitation',
-    models:models.map(m=>m.id).join(','),forecast_days:'3',timeformat:'unixtime',timezone:'Europe/Vilnius',
+    models:models.map(m=>m.id).join(','),forecast_days:'3',timeformat:'unixtime',timezone:placeZone(place),
   });
   const response=await fetch('https://api.open-meteo.com/v1/forecast?'+params,{signal});
   if(!response.ok)throw new Error('Model comparison unavailable');

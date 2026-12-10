@@ -8,7 +8,7 @@ import {Icon} from './Icon';
 import {Glyph} from './AdvicePopup';
 import {useState} from 'react';
 import {changes} from '../api/plan';
-import {STALE_FEED} from '../format';
+import {HOME_ZONE,STALE_FEED,zone,zoneOffset} from '../format';
 import {StationStrip} from './InsightPanels';
 import {latest,nearestStation,stationName,type ObservationSet} from '../api/observations';
 
@@ -34,16 +34,16 @@ function nowcastText(steps:NowcastStep[],now:number,setting:Settings['clock']){
   return {text:t('{kind} from about {time} (in {n} min)',{kind:kind(ahead[first]),time:clock(ahead[first].time,setting),n:mins}),ahead};
 }
 
-export function Today({place,forecast,nowcast,warnings,county,warningsReady,settings,now,onAdvice,saved,toggleSave,stale,observations,warningsAt}:{
+export function Today({place,forecast,nowcast,warnings,county,warningsReady,settings,now,onAdvice,saved,toggleSave,stale,observations,warningsAt,covered=true}:{
   place:Place;forecast?:Forecast;nowcast?:NowcastStep[];warnings:Warning[];county?:string;warningsReady:boolean;settings:Settings;now:number;onAdvice:()=>void;
-  saved:boolean;toggleSave:()=>void;stale?:boolean;observations?:ObservationSet;warningsAt?:number;
+  saved:boolean;toggleSave:()=>void;stale?:boolean;observations?:ObservationSet;warningsAt?:number;covered?:boolean;
 }){
   const hours=forecast?nextHours(forecast,24,now):[];
   const current=forecast?.current;
   const cond=current?weather(current.code):undefined;
   // A nearby, recent station reading is the truest "now"; the forecast value then sits beside it.
   const near=observations?nearestStation(observations,place):null;
-  const reading=near&&near.distance<=15?latest(near.station):null;
+  const reading=covered&&near&&near.distance<=15?latest(near.station):null;
   const measured=reading&&reading.temp!==null&&now-reading.t<=90*60?{temp:reading.temp,feels:reading.feels,t:reading.t,name:stationName(near!.station),km:Math.round(near!.distance)}:null;
   // The 2-hour line only speaks when it adds something to a dry 12-hour outlook.
   const dry12=hours.slice(0,12).every(h=>h.code<51&&h.rain+h.snow<0.1);
@@ -71,7 +71,7 @@ export function Today({place,forecast,nowcast,warnings,county,warningsReady,sett
   return <section className="panel today" id="today" aria-labelledby="today-title">
     <div className="today-main">
       <div className="today-head">
-        <div><p className="eyebrow">{t('Today')}</p><h3 id="today-title">{current?capital(date(current.time,{weekday:'long',day:'numeric',month:'long'})):t('Today')}</h3>{stale&&current&&<p className="today-date">{t('last reported {time}',{time:clock(current.time,settings.clock)})}</p>}</div>
+        <div><p className="eyebrow">{t('Today')}{zone!==HOME_ZONE&&current&&<> · {t('local time')} ({zoneOffset(current.time)})</>}</p><h3 id="today-title">{current?capital(date(current.time,{weekday:'long',day:'numeric',month:'long'})):t('Today')}</h3>{stale&&current&&<p className="today-date">{t('last reported {time}',{time:clock(current.time,settings.clock)})}</p>}</div>
         <div className="today-actions">
           <button className="icon-button" aria-label={t('Share this forecast')} onClick={share}><Icon name="share" size={17}/></button>
           <button className="icon-button favorite" aria-label={saved?t('Remove saved location'):t('Save location')} aria-pressed={saved} onClick={toggleSave}><Icon name="star" size={17} filled={saved}/></button>
@@ -100,7 +100,8 @@ export function Today({place,forecast,nowcast,warnings,county,warningsReady,sett
       <button className="pc-advice today-advice" onClick={onAdvice}><Icon name="spark" size={15}/>{t('Recommendations')}</button>
     </div>
     <div className="today-warnings">
-      {warnings.length?<ul>{warnings.map(w=>{const kind=warningKinds[w.type];const tx=text(w);return <li key={w.id} className={'warning level-'+w.level}>
+      {!covered?<p className="no-warnings muted"><Icon name="pin" size={16}/>{t('Weather warnings, stations and road data cover Lithuania only.')}</p>
+      :warnings.length?<ul>{warnings.map(w=>{const kind=warningKinds[w.type];const tx=text(w);return <li key={w.id} className={'warning level-'+w.level}>
         <details>
           <summary>
             <span className="warning-icon"><Icon name={kind?.icon??'spark'} size={18}/></span>
@@ -113,8 +114,8 @@ export function Today({place,forecast,nowcast,warnings,county,warningsReady,sett
       :warningsReady&&warningsStale?<p className="no-warnings stale"><Icon name="clock" size={16}/>{t('No warnings in the last data, from {time}. It may be out of date.',{time:capital(date(warningsAt!,{weekday:'short'}))+' '+clock(warningsAt!,settings.clock)})}</p>
       :warningsReady?<p className="no-warnings"><Glyph name="check" size={16}/>{area?t('No weather warnings for {county} county',{county:genitive(area)}):t('No weather warnings for this place')}</p>
       :<p className="no-warnings muted">{t('Weather warnings unavailable')}</p>}
-      <p className="warning-source">{t('Warnings: LHMT via')} <a href="https://meteoalarm.org/en/live/region/LT" target="_blank" rel="noreferrer">MeteoAlarm</a>{warningsAt!==undefined&&<> · <span className={warningsStale?'feed-stale':''}>{t('checked {time}',{time:(sameDay(warningsAt,now)?'':capital(date(warningsAt,{weekday:'short'}))+' ')+clock(warningsAt,settings.clock)})}</span></>}</p>
+      {covered&&<p className="warning-source">{t('Warnings: LHMT via')} <a href="https://meteoalarm.org/en/live/region/LT" target="_blank" rel="noreferrer">MeteoAlarm</a>{warningsAt!==undefined&&<> · <span className={warningsStale?'feed-stale':''}>{t('checked {time}',{time:(sameDay(warningsAt,now)?'':capital(date(warningsAt,{weekday:'short'}))+' ')+clock(warningsAt,settings.clock)})}</span></>}</p>}
     </div>
-    <StationStrip set={observations} place={place} settings={settings} now={now}/>
+    {covered&&<StationStrip set={observations} place={place} settings={settings} now={now}/>}
   </section>;
 }

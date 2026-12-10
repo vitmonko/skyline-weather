@@ -1023,3 +1023,9 @@ footer { flex-wrap:wrap; align-items:baseline; }
 .bt-note { margin-top:6px; font-size:12px; color:var(--muted); }
 .best-time .adv-chip.good { color:#1d6a3f; } .best-time .adv-chip.fair { color:#7f520a; } .best-time .adv-chip.poor { color:#9b2f1f; }
 .app[data-theme="dark"] .best-time .adv-chip.good { color:#8fe0b0; } .app[data-theme="dark"] .best-time .adv-chip.fair { color:#f2c675; } .app[data-theme="dark"] .best-time .adv-chip.poor { color:#ff9f8f; }
+
+/* Release B: a place outside Lithuania keeps the Lithuania map, with a pointer to its forecast. */
+.outside-note { position:absolute; z-index:4; left:50%; bottom:16px; transform:translateX(-50%); max-width:calc(100% - 32px); padding:8px 14px; border-radius:999px; background:rgba(14,32,42,.9); border:1px solid rgba(158,227,214,.45); color:#e6f6f3; font-size:13px; font-weight:650; text-decoration:none; text-align:center; backdrop-filter:blur(8px); }
+.outside-note:hover { background:rgba(24,52,64,.95); }
+.outside-note:focus-visible { outline:2px solid #9ee3d6; outline-offset:2px; }
+@media(max-width:760px){ .outside-note { bottom:auto; top:52px; font-size:12px; } }

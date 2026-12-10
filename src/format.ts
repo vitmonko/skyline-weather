@@ -1,6 +1,14 @@
 import type {Settings} from './hooks/useSettings';
 import {compassLabel,locale,t} from './i18n';
-export const zone='Europe/Vilnius';
+export const HOME_ZONE='Europe/Vilnius';
+/** Display time zone: the selected place's own. A live binding, so modules importing `zone` see changes. */
+export let zone=HOME_ZONE;
+export function setZone(next:string){
+  try{new Intl.DateTimeFormat('en',{timeZone:next});}catch{next=HOME_ZONE;}
+  zone=next;
+}
+/** "UTC+9" style offset of the display zone at a moment, for labels. */
+export const zoneOffset=(unix:number)=>new Intl.DateTimeFormat('en-GB',{timeZone:zone,timeZoneName:'shortOffset'}).formatToParts(unix*1000).find(p=>p.type==='timeZoneName')?.value.replace('GMT','UTC')??'';
 export const round=(value:number)=>String(Math.round(value)).replace('-','−');
 export const temp=(value:number,unit:Settings['temperature'])=>round(unit==='F'?value*1.8+32:value)+'°';
 export const percent=(value:number)=>Number.isFinite(value)?round(value)+'%':'—';
@@ -8,7 +16,7 @@ export const speed=(value:number,unit:Settings['wind'])=>round(value*(unit==='mp
 export const compass=(value:number)=>compassLabel(value);
 /** Intl formatters are costly to construct; cache one per option set (the timeline formats ~150 labels per hour change). */
 const formatters=new Map<string,Intl.DateTimeFormat>();
-const formatter=(options:Intl.DateTimeFormatOptions)=>{const loc=locale(),key=loc+JSON.stringify(options);let f=formatters.get(key);if(!f){f=new Intl.DateTimeFormat(loc,{timeZone:zone,...options});formatters.set(key,f);}return f;};
+const formatter=(options:Intl.DateTimeFormatOptions)=>{const loc=locale(),key=zone+loc+JSON.stringify(options);let f=formatters.get(key);if(!f){f=new Intl.DateTimeFormat(loc,{timeZone:zone,...options});formatters.set(key,f);}return f;};
 export const clock=(unix:number,setting:Settings['clock'])=>formatter({hour:'2-digit',minute:'2-digit',hourCycle:setting==='24'?'h23':'h12'}).format(unix*1000);
 export const date=(unix:number,options:Intl.DateTimeFormatOptions)=>{
   // Lithuanian short day+month renders numerically ("12-10"); use the written form ("gruodžio 10 d.") instead.

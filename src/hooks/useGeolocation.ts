@@ -1,3 +1,4 @@
+import {inLithuania} from '../api/places';
 import {useState} from 'react';
 import type {Place} from '../api/places';
 export function useGeolocation(){
@@ -11,7 +12,7 @@ export function useGeolocation(){
       setLocating(false);
       const lat=Math.round(coords.latitude*10000)/10000;
       const lon=Math.round(coords.longitude*10000)/10000;
-      onPlace({id:'location-'+lat+':'+lon,name:'My location',lat,lon});
+      onPlace({id:'location-'+lat+':'+lon,name:'My location',lat,lon,...(inLithuania({lat,lon})?{}:{tz:Intl.DateTimeFormat().resolvedOptions().timeZone})});
     },error=>{
       setLocating(false);
       setError(error.code===1?'Location access is blocked. Allow it in your browser settings or search for a city.':'Your location could not be found. Try again or search for a city.');
