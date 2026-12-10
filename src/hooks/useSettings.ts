@@ -1,6 +1,8 @@
 import {useEffect,useState} from 'react';
-export interface Settings { temperature:'C'|'F'; wind:'km/h'|'mph'|'m/s'; clock:'24'|'12'; theme:'auto'|'light'|'dark'; }
-export const defaults:Settings={temperature:'C',wind:'km/h',clock:'24',theme:'auto'};
+export interface Settings { temperature:'C'|'F'; wind:'km/h'|'mph'|'m/s'; clock:'24'|'12'; theme:'auto'|'light'|'dark'; lang?:'en'|'lt'; }
+/** Lithuanian by default when the browser prefers it. */
+const browserLang:'en'|'lt'=typeof navigator!=='undefined'&&navigator.language?.toLowerCase().startsWith('lt')?'lt':'en';
+export const defaults:Settings={temperature:'C',wind:'km/h',clock:'24',theme:'auto',lang:browserLang};
 export function load<T>(key:string,fallback:T):T {
   try {const value=localStorage.getItem('skyline:'+key);return value?JSON.parse(value) as T:fallback;} catch{return fallback;}
 }

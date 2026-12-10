@@ -25,7 +25,8 @@ export async function fetchMarine(signal:AbortSignal):Promise<Sea>{
   })};
 }
 /** Douglas sea-state wording for significant wave height (m). */
+import {t} from '../i18n';
 export function seaState(wave:number){
-  return wave<0.1?'Calm':wave<0.5?'Smooth':wave<1.25?'Slight':wave<2.5?'Moderate':wave<4?'Rough':wave<6?'Very rough':'High';
+  return t((wave<0.1?'Calm':wave<0.5?'Smooth':wave<1.25?'Slight':wave<2.5?'Moderate':wave<4?'Rough':wave<6?'Very rough':'High')+'|sea');
 }
 export const hourAt=(point:SeaPoint,time:number)=>point.hours.find(h=>h.time===Math.floor(time/3600)*3600);

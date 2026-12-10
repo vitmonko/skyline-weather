@@ -1,4 +1,4 @@
-import {useCallback,useEffect,useRef,useState,type CSSProperties} from 'react';
+import {useCallback,useEffect,useMemo,useRef,useState,type CSSProperties} from 'react';
 import {createRoot} from 'react-dom/client';
 import {MotionConfig,motion} from 'framer-motion';
 import {fetchAir,fetchCountry,fetchPlace} from './api/forecast';
@@ -10,6 +10,9 @@ import {fetchClimate,type Climate} from './api/climate';
 import {fetchObservations} from './api/observations';
 import {ClimatePanel,ModelsPanel,NationalPanel,ObservedPanel,SeaPanel} from './components/InsightPanels';
 import {nextHours} from './api/forecast';
+import {setLang,t,type Lang} from './i18n';
+import {pointName} from './components/WeatherMap';
+import {Seasons} from './components/Seasons';
 import {Details,DailyList,Hero,HourlyStrip} from './components/ForecastPanels';
 import {Icon} from './components/Icon';
 import {SearchSheet,SettingsSheet} from './components/SearchSheet';
@@ -38,11 +41,19 @@ const urlPlace=placeFromUrl(initialParams);
 const layerParam=initialParams.get('layer');
 const urlLayer:Layer|null=layerParam==='precipitation'||layerParam==='temperature'||layerParam==='wind'||layerParam==='live'?layerParam:null;
 
+const urlLang=initialParams.get('lang');
 function App(){
   const [settings,setSettings]=useSettings();
+  // Language: ?lang= overrides once, otherwise the stored setting (defaults to the browser language).
+  const [langOverride,setLangOverride]=useState<Lang|null>(urlLang==='lt'||urlLang==='en'?urlLang:null);
+  const lang:Lang=langOverride??settings.lang??'en';
+  setLang(lang);
+  const setLanguage=(next:Lang)=>{setLangOverride(null);setSettings({...settings,lang:next});};
   const [storedSelected,setSelected]=useStored<Place>(demo?'demo-selected':'selected',urlPlace??cities[0]);
   const [urlOverride,setUrlOverride]=useState(urlPlace);
-  const selected=urlOverride??storedSelected;
+  const rawSelected=urlOverride??storedSelected;
+  // Tapped points keep their distance/bearing so their name follows the language.
+  const selected=useMemo(()=>rawSelected.rel?{...rawSelected,name:pointName(rawSelected.rel)}:rawSelected,[rawSelected,lang]);
   const choose=useCallback((place:Place)=>{setUrlOverride(null);setSelected(place);},[setSelected]);
   const [layer,setLayer]=useState<Layer>(urlLayer??(demo==='rain'?'precipitation':'temperature'));
   const [saved,setSaved]=useStored<Place[]>(demo?'demo-favorites':'favorites',[]);
@@ -100,13 +111,14 @@ function App(){
   },[retry]);
   useEffect(()=>{
     const params=new URLSearchParams(location.search);
-    for(const key of ['city','name','lat','lon','layer'])params.delete(key);
+    for(const key of ['city','name','lat','lon','layer','lang'])params.delete(key);
+    if(lang!==(settings.lang??'en'))params.set('lang',lang);
     if(selected.id!==cities[0].id||urlPlace)params.set('city',selected.id);
     if(!cities.some(city=>city.id===selected.id)){params.set('name',selected.name);params.set('lat',String(selected.lat));params.set('lon',String(selected.lon));}
     if(layer!=='temperature')params.set('layer',layer);
     const query=params.toString();
     history.replaceState(null,'',location.pathname+(query?'?'+query:'')+location.hash);
-  },[selected,layer]);
+  },[selected,layer,lang,settings.lang]);
   useEffect(()=>{
     if(demo){setClimate({id:selected.id,data:sampleClimate(),phase:'ready'});return;}
     const controller=new AbortController();
@@ -120,7 +132,7 @@ function App(){
     fetchAir(selected,controller.signal).then(value=>{if(!controller.signal.aborted)setAir({id:selected.id,value});}).catch(()=>{});
     return ()=>controller.abort();
   },[selected,refresh]);
-  const status=demo?'Sample forecast':!online?'Offline':updated?'Updated '+ago(age):countryError||placeError?'Forecast unavailable':'Updating forecast';
+  const status=demo?t('Sample forecast'):!online?t('Offline'):updated?t('Updated {age}',{age:ago(age)}):countryError||placeError?t('Forecast unavailable'):t('Updating forecast');
   const savedSelected=saved.some(place=>place.id===selected.id);
   function toggleSave(){setSaved(previous=>savedSelected?previous.filter(place=>place.id!==selected.id):[...previous,selected]);}
   return <MotionConfig reducedMotion="user">
@@ -129,24 +141,24 @@ function App(){
       onTouchMove={event=>{if(!touch.current)return;const dy=event.touches[0].clientY-touch.current.y;if(dy>0&&Math.abs(event.touches[0].clientX-touch.current.x)<40)setPull(Math.min(dy,90));}}
       onTouchEnd={()=>{if(pull>=72)retry();touch.current=null;setPull(0);}} onTouchCancel={()=>{touch.current=null;setPull(0);}}>
       <div className="ambience" aria-hidden="true"><div className="atmosphere"/>{(atmosphere==='rain'||atmosphere==='snow')&&<div className={'particles '+atmosphere}>{Array.from({length:12},(_,i)=><i key={i} style={{left:(i*23%100)+'%',animationDelay:-(i*1.7)+'s',animationDuration:(6+i%5)+'s'}}/>)}</div>}</div>
-      {pull>24&&<div className="pull-status" role="status">{pull>=72?'Release to refresh':'Pull to refresh'}</div>}
+      {pull>24&&<div className="pull-status" role="status">{pull>=72?t('Release to refresh'):t('Pull to refresh')}</div>}
       <header className="top-bar">
-        <a href="./" className="wordmark" aria-label="Skyline home"><span className="brand-icon"><Icon name="logo" size={26}/></span><span>Skyline</span></a>
-        <div className="top-actions"><button className="search-trigger" onClick={()=>setSheet('search')}><Icon name="search" size={19}/><span>Find a city</span></button><button className="icon-button settings-trigger" aria-label="Settings" onClick={()=>setSheet('settings')}><Icon name="settings" size={21}/></button></div>
+        <a href="./" className="wordmark" aria-label={t('Skyline home')}><span className="brand-icon"><Icon name="logo" size={26}/></span><span>Skyline</span></a>
+        <div className="top-actions"><button className="search-trigger" onClick={()=>setSheet('search')}><Icon name="search" size={19}/><span>{t('Find a city')}</span></button><div className="lang-switch" role="group" aria-label={t('Language')}>{(['en','lt'] as const).map(code=><button key={code} lang={code} aria-pressed={lang===code} aria-label={code==='en'?'English':'Lietuvių'} onClick={()=>setLanguage(code)}>{code.toUpperCase()}</button>)}</div><button className="icon-button settings-trigger" aria-label={t('Settings')} onClick={()=>setSheet('settings')}><Icon name="settings" size={21}/></button></div>
       </header>
       <motion.div initial={{opacity:0}} animate={{opacity:1}} transition={{duration:.3}}>
         <WeatherMap country={country} observations={observations} sea={sea} forecast={forecast} settings={settings} selected={selected} onSelect={choose} layer={layer} onLayer={setLayer} now={now}
           options={mapOptions} setOptions={setMapOptions} saved={savedSelected} toggleSave={toggleSave}
-          status={<div className="status" role="status"><span className={'status-dot '+(!online||countryError||placeError||stale?'warning':'')}/><span className="status-text">{status}</span><button className="icon-button refresh map-icon-button" aria-label="Refresh forecast" onClick={retry} disabled={Boolean(demo)}><Icon name="refresh" size={17}/></button></div>}
-          notice={!demo&&(!online||countryError||placeError||stale)?<div className="notice" role="status"><span>{stale?'This forecast was last updated '+ago(age)+' and may be out of date. ':''}{!online?'You’re offline. ':''}{(countryError||!online)&&country?'Showing the last saved map forecast. ':''}{(countryError||!online)&&!country?'The Lithuania forecast is unavailable. ':''}{placeError?(forecast?'Showing the last saved forecast for '+selected.name+'.':'The forecast for '+selected.name+' is unavailable.'):''}</span><button onClick={retry}>Retry</button></div>:undefined}/>
+          status={<div className="status" role="status"><span className={'status-dot '+(!online||countryError||placeError||stale?'warning':'')}/><span className="status-text">{status}</span><button className="icon-button refresh map-icon-button" aria-label={t('Refresh forecast')} onClick={retry} disabled={Boolean(demo)}><Icon name="refresh" size={17}/></button></div>}
+          notice={!demo&&(!online||countryError||placeError||stale)?<div className="notice" role="status"><span>{stale?t('This forecast was last updated {age} and may be out of date.',{age:ago(age)})+' ':''}{!online?t('You’re offline.')+' ':''}{(countryError||!online)&&country?t('Showing the last saved map forecast.')+' ':''}{(countryError||!online)&&!country?t('The Lithuania forecast is unavailable.')+' ':''}{placeError?(forecast?t('Showing the last saved forecast: {name}.',{name:selected.name}):t('Forecast unavailable: {name}.',{name:selected.name})):''}</span><button onClick={retry}>{t('Retry')}</button></div>:undefined}/>
       </motion.div>
       <main className="dashboard" id="forecast" tabIndex={-1}>
         <div className="context-row">
-          <h2 className="section-heading">Forecast for {selected.name}</h2>
-          {saved.length>0&&<div className="saved-strip" aria-label="Saved locations">{saved.map(place=><button key={place.id} aria-pressed={selected.id===place.id} onClick={()=>choose(place)}>{place.name}</button>)}</div>}
+          <h2 className="section-heading">{t('Forecast for {name}',{name:selected.name})}</h2>
+          {saved.length>0&&<div className="saved-strip" aria-label={t('Saved locations')}>{saved.map(place=><button key={place.id} aria-pressed={selected.id===place.id} onClick={()=>choose(place)}>{place.name}</button>)}</div>}
         </div>
         <section className="page-section" aria-labelledby="now-heading">
-          <h3 className="section-label" id="now-heading">Right now</h3>
+          <h3 className="section-label" id="now-heading">{t('Right now')}</h3>
           <div className="row-3">
             <Hero forecast={forecast} place={selected} settings={settings} saved={savedSelected} toggleSave={toggleSave} now={now} stale={stale}/>
             <ObservedPanel set={observations} phase={demo?'ready':observationState.phase} place={selected} forecast={forecast} settings={settings} now={nowSeconds}/>
@@ -154,29 +166,33 @@ function App(){
           </div>
         </section>
         <section className="page-section" aria-labelledby="hours-heading">
-          <h3 className="section-label" id="hours-heading">Next 48 hours</h3>
+          <h3 className="section-label" id="hours-heading">{t('Next 48 hours')}</h3>
           <HourlyStrip forecast={forecast} settings={settings} now={now} band={modelBand}/>
         </section>
         <section className="page-section" aria-labelledby="days-heading">
-          <h3 className="section-label" id="days-heading">Coming days</h3>
+          <h3 className="section-label" id="days-heading">{t('Coming days')}</h3>
           <div className="row-3">
             <DailyList forecast={forecast} settings={settings}/>
             <ModelsPanel agreement={modelAgreement} phase={demo?'ready':ensembleState.phase} forecast={forecast} settings={settings}/>
             <ClimatePanel climate={climate.id===selected.id?climate.data:undefined} phase={climate.phase} forecast={forecast} settings={settings}/>
           </div>
         </section>
+        <section className="page-section" aria-labelledby="seasons-heading">
+          <h3 className="section-label" id="seasons-heading">{t('Seasons')}</h3>
+          <Seasons place={selected} now={nowSeconds||Math.floor(minutes/1000)} todayLength={forecast?.days[0]?.daylight} settings={settings}/>
+        </section>
         <section className="page-section" id="sea" aria-labelledby="sea-heading">
-          <h3 className="section-label" id="sea-heading">Baltic coast</h3>
+          <h3 className="section-label" id="sea-heading">{t('Baltic coast')}</h3>
           <SeaPanel sea={sea} phase={demo?'ready':marineState.phase} settings={settings} now={nowSeconds} coastWind={coastWind}/>
         </section>
         <section className="page-section" aria-labelledby="details-heading">
-          <h3 className="section-label" id="details-heading">All details · {selected.name}</h3>
+          <h3 className="section-label" id="details-heading">{t('All details')} · {selected.name}</h3>
           <Details forecast={forecast} settings={settings} air={air.id===selected.id?air.value:null} now={now} place={selected}/>
         </section>
         <footer>
-          <span>Forecasts: <a href="https://open-meteo.com/">Open-Meteo</a> (best match; ECMWF, DWD ICON, NOAA GFS and MET Norway for comparison) · Observations: <a href="https://www.meteo.lt/">LHMT</a>, CC BY-SA 4.0 · Marine: Open-Meteo Marine · Climate: ERA5 via Open-Meteo</span>
-          <span>Times in Europe/Vilnius</span>
-          <span className="credit">Designed &amp; developed by <strong>Opus Meum</strong></span>
+          <span>{t('Forecasts:')} <a href="https://open-meteo.com/">Open-Meteo</a> {t('(best match; ECMWF, DWD ICON, NOAA GFS and MET Norway for comparison)')} · {t('Observations:')} <a href="https://www.meteo.lt/">LHMT</a>, CC BY-SA 4.0 · {t('Marine:')} Open-Meteo Marine · {t('Climate:')} {t('ERA5 via Open-Meteo')}</span>
+          <span>{t('Times in Europe/Vilnius')}</span>
+          <span className="credit">{t('Designed & developed by')} <strong>Opus Meum</strong></span>
         </footer>
       </main>
       {sheet==='search'&&<SearchSheet saved={saved} setSaved={setSaved} onSelect={choose} close={()=>setSheet(null)}/>}

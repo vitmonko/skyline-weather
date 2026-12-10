@@ -43,6 +43,14 @@ Skyline combines three independent sources, each labelled where it appears:
 
 api.meteo.lt does not send CORS headers, so browsers cannot call it directly; the scheduled build is what makes the official observations usable on a static site. If that fetch fails, the deploy still goes ahead and the panel says observations are unavailable. The service worker loads `data/` network-first so the snapshot is never served stale while online.
 
+## Languages
+
+English and Lithuanian. Switch with **EN | LT** in the header or in Settings; the choice is saved, defaults to the browser language, and `?lang=lt` opens a link in Lithuanian. Strings live in `src/i18n-lt.ts`, keyed by the English text (`t('Hourly forecast')`); `Word|context` keys separate words that translate differently (a UV "High" vs a "High" column). Dates and numbers use `lt-LT` formats, compass points use Š/R/P/V, Lithuanian counts use the three plural forms, and city names take the genitive where the grammar needs it ("12 km į ŠV nuo Kauno"). In development, `window.__skylineMissing` lists any key without a translation.
+
+## Seasons
+
+Two countdown widgets: days until calendar spring (1 March) and summer (1 June), as seasons are usually counted in Lithuania, with the astronomical equinox and solstice (Meeus' algorithm, within about a minute) and how much longer the day will be at the selected place by then. During a season the widget shows which day of it it is.
+
 ## Map geography
 
 Borders, coastline, the Curonian Spit and Lagoon, lakes (including Kaunas Reservoir) and the surrounding countries come from [Natural Earth](https://www.naturalearthdata.com/) 1:10m (public domain). `scripts/make-geo.py` simplifies them (about 100 m for Lithuania, 0.5–2 km for neighbours), clips them to the map frame and writes `src/api/geo.ts`. The map uses an equirectangular projection true to scale at 55.3°N.

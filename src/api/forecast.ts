@@ -1,13 +1,14 @@
 import {cities, type Place} from './places';
+import {capital as cap,t} from '../i18n';
 
 export type Condition = 'clear' | 'cloud' | 'fog' | 'rain' | 'snow' | 'storm';
 export function weather(code: number): {kind:Condition;label:string} {
-  if(code >= 95) return {kind:'storm',label:'Thunderstorms'};
-  if([71,73,75,77,85,86].includes(code)) return {kind:'snow',label:'Snow'};
-  if(code >= 51) return {kind:'rain',label:code < 60 ? 'Drizzle' : [66,67].includes(code) ? 'Freezing rain' : 'Rain'};
-  if(code >= 45) return {kind:'fog',label:'Fog'};
-  if(code >= 1) return {kind:'cloud',label:['','Mostly clear','Partly cloudy','Overcast'][code] ?? 'Cloudy'};
-  return {kind:'clear',label:'Clear'};
+  if(code >= 95) return {kind:'storm',label:t('Thunderstorms')};
+  if([71,73,75,77,85,86].includes(code)) return {kind:'snow',label:t('Snow')};
+  if(code >= 51) return {kind:'rain',label:t(code < 60 ? 'Drizzle' : [66,67].includes(code) ? 'Freezing rain' : 'Rain')};
+  if(code >= 45) return {kind:'fog',label:t('Fog')};
+  if(code >= 1) return {kind:'cloud',label:t(['','Mostly clear','Partly cloudy','Overcast'][code] ?? 'Cloudy')};
+  return {kind:'clear',label:t('Clear')};
 }
 export interface Hour { time:number; temp:number; rain:number; snow:number; pop:number; code:number; gust?:number; wind?:number; windDir?:number; dew?:number; cloud?:number; snowDepth?:number; pressure?:number; }
 export interface Day { time:number; min:number; max:number; pop:number; code:number; sunrise:number; sunset:number; uv:number; sunshine?:number; daylight?:number; precipSum?:number; gustMax?:number; }
@@ -66,18 +67,17 @@ export function nextHours(forecast:Forecast,count=36,now?:number) {
 
 /** Plain-language outlook for the next `span` hours, used beside current conditions. */
 const wetKinds:Condition[]=['rain','snow','storm'];
-const capital=(text:string)=>text[0].toUpperCase()+text.slice(1);
 export function outlook(hours:Hour[],clockLabel:(unix:number)=>string,span=12,currentCode?:number):string {
   const window=hours.slice(0,span);
   if(!window.length)return '';
   if(currentCode!==undefined&&wetKinds.includes(weather(currentCode).kind)){
     const dry=window.find(hour=>!wetKinds.includes(weather(hour.code).kind));
-    return dry?'Easing around '+clockLabel(dry.time):capital(weather(currentCode).label.toLowerCase())+' continuing for the next '+window.length+' hours';
+    return dry?t('Easing around {time}',{time:clockLabel(dry.time)}):cap(t('{label} continuing for the next {n} hours',{label:weather(currentCode).label.toLowerCase(),n:window.length}));
   }
   const wet=window.find(hour=>hour.pop>=50&&wetKinds.includes(weather(hour.code).kind));
   if(wet){
     const label=weather(wet.code).label.toLowerCase();
-    return capital(label)+(wet===window[0]?' likely now':' likely from '+clockLabel(wet.time));
+    return cap(wet===window[0]?t('{label} likely now',{label}):t('{label} likely from {time}',{label,time:clockLabel(wet.time)}));
   }
-  return 'No precipitation expected in the next '+window.length+' hours';
+  return t('No precipitation expected in the next {n} hours',{n:window.length});
 }
