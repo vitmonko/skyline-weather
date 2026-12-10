@@ -6,6 +6,7 @@ import type {Settings} from '../hooks/useSettings';
 import {capital,genitive,lang,t} from '../i18n';
 import {Icon} from './Icon';
 import {Glyph} from './AdvicePopup';
+import {latest,nearestStation,stationName,type ObservationSet} from '../api/observations';
 
 const sameDay=(a:number,b:number)=>date(a,{weekday:'short',day:'numeric'})===date(b,{weekday:'short',day:'numeric'});
 function span(w:Warning,now:number,setting:Settings['clock']){
@@ -29,13 +30,17 @@ function nowcastText(steps:NowcastStep[],now:number,setting:Settings['clock']){
   return {text:t('{kind} from about {time} (in {n} min)',{kind:kind(ahead[first]),time:clock(ahead[first].time,setting),n:mins}),ahead};
 }
 
-export function Today({place,forecast,nowcast,warnings,county,warningsReady,settings,now,onAdvice,saved,toggleSave,stale}:{
+export function Today({place,forecast,nowcast,warnings,county,warningsReady,settings,now,onAdvice,saved,toggleSave,stale,observations}:{
   place:Place;forecast?:Forecast;nowcast?:NowcastStep[];warnings:Warning[];county?:string;warningsReady:boolean;settings:Settings;now:number;onAdvice:()=>void;
-  saved:boolean;toggleSave:()=>void;stale?:boolean;
+  saved:boolean;toggleSave:()=>void;stale?:boolean;observations?:ObservationSet;
 }){
   const hours=forecast?nextHours(forecast,24,now):[];
   const current=forecast?.current;
   const cond=current?weather(current.code):undefined;
+  // A nearby, recent station reading is the truest "now"; the forecast value then sits beside it.
+  const near=observations?nearestStation(observations,place):null;
+  const reading=near&&near.distance<=15?latest(near.station):null;
+  const measured=reading&&reading.temp!==null&&now-reading.t<=90*60?{temp:reading.temp,t:reading.t,name:stationName(near!.station),km:Math.round(near!.distance)}:null;
   const tomorrow=forecast?.days[1];
   const cast=nowcast?nowcastText(nowcast,now,settings.clock):null;
   // When the 15-minute forecast sees rain or snow in the next 2 hours, it speaks for that window.
@@ -52,8 +57,9 @@ export function Today({place,forecast,nowcast,warnings,county,warningsReady,sett
       {forecast&&cond&&current?<>
         <div className="today-now">
           <Icon name={!current.day&&cond.kind==='clear'?'moon':cond.kind} size={46}/>
-          <strong className="today-temp">{temp(current.temp,settings.temperature)}</strong>
+          <strong className="today-temp">{temp(measured?measured.temp:current.temp,settings.temperature)}</strong>
           <div className="today-cond"><span>{cond.label}</span><small>{t('Feels like {temp}',{temp:temp(current.feels,settings.temperature)})}</small>
+            {measured&&<small className="today-measured">{t('Measured {time} · {station}, {n} km',{time:clock(measured.t,settings.clock),station:measured.name,n:measured.km})}{Math.round(measured.temp)!==Math.round(current.temp)&&' · '+t('forecast {temp}',{temp:temp(current.temp,settings.temperature)})}</small>}
             {forecast.days[0]&&<small>{t('High {a} · Low {b}',{a:temp(forecast.days[0].max,settings.temperature),b:temp(forecast.days[0].min,settings.temperature)})}</small>}</div>
         </div>
         {hours.length>0&&<p className="today-summary">{castWet?(hours.length>2?capital(t('later: {text}',{text:outlook(hours.slice(2),unix=>clock(unix,settings.clock),10).toLowerCase()})):''):outlook(hours,unix=>clock(unix,settings.clock),12,current.code)}</p>}
