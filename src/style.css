@@ -748,7 +748,7 @@ footer { flex-wrap:wrap; align-items:baseline; }
 .no-warnings.muted { background:var(--soft); border-color:var(--hair); color:var(--muted); font-weight:500; }
 .warning-source { margin-top:8px; font-size:11.5px; color:var(--muted); }
 .warning-source a { color:inherit; }
-@media(max-width:760px){ .today{grid-template-columns:1fr;gap:16px;padding:16px} .today-warnings{order:-1} }
+@media(max-width:760px){ .today{grid-template-columns:1fr;gap:16px;padding:16px} }
 @media(prefers-reduced-motion:reduce){ .today .warning summary::after{transition:none} }
 
 /* Warning areas on the map and the map badge */
@@ -804,3 +804,68 @@ footer { flex-wrap:wrap; align-items:baseline; }
   /* A soft edge shows that the layer bar scrolls sideways. */
   .layer-bar { -webkit-mask-image:linear-gradient(90deg,#000 85%,transparent); mask-image:linear-gradient(90deg,#000 85%,transparent); padding-right:24px; }
 }
+
+/* ---------- Major UX pass ---------- */
+/* Today: the single "now" card (absorbs the former Current conditions card). */
+.row-2 { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:18px; align-items:stretch; }
+.row-2>.panel { margin-top:0; }
+@media(max-width:900px){ .row-2{grid-template-columns:1fr} }
+.today-head { display:flex; justify-content:space-between; align-items:flex-start; gap:12px; }
+.today-head .eyebrow { color:var(--muted); }
+.today-head h3 { margin-top:3px; font-size:clamp(20px,2vw,24px); font-weight:650; letter-spacing:-.04em; line-height:1.05; }
+.today-date { margin-top:3px; font-size:13.5px; color:var(--muted); }
+.today-now { display:grid; grid-template-columns:auto auto minmax(0,1fr); align-items:center; gap:14px; margin:14px 0 10px; }
+.today-now>svg { color:var(--accent,#19746b); }
+.today-temp { font-size:clamp(52px,6vw,72px); font-weight:300; letter-spacing:-.06em; line-height:.9; font-variant-numeric:tabular-nums; }
+.today-cond { display:flex; flex-direction:column; gap:2px; min-width:0; }
+.today-cond span { font-size:17px; font-weight:600; }
+.today-cond small { font-size:13px; color:var(--muted); }
+.today .today-summary { margin:6px 0 2px; font-size:16px; font-weight:600; }
+
+/* Phones: compact place card, legend as a chip over the map, timeline directly under the map. */
+@media(max-width:760px){
+  .place-card .pc-spark { display:none; }
+  .place-card { padding:10px 12px; }
+  .place-card .pc-main strong { font-size:30px; }
+  .map-body>.timeline { border-top:0; }
+  .legend-chip { position:absolute; z-index:4; right:8px; bottom:auto; top:calc(min(75vw,62dvh) - 38px); max-width:calc(100% - 140px); }
+  .legend-chip[open] { top:auto; bottom:calc(100% - min(75vw,62dvh) + 8px); }
+  .legend-chip>summary { list-style:none; cursor:pointer; padding:5px 11px; border-radius:999px; background:rgba(14,40,56,.86); border:1px solid rgba(126,200,230,.45); color:#cbe9f5; font-size:11.5px; font-weight:650; text-align:right; }
+  .legend-chip>summary::-webkit-details-marker { display:none; }
+  .legend-chip[open]>summary { display:none; }
+  .legend-chip .map-key { position:static !important; margin:0 !important; padding:9px 11px !important; border-radius:12px; background:rgba(14,32,42,.94) !important; backdrop-filter:blur(8px) !important; min-width:210px; grid-template-columns:1fr !important; }
+  .legend-chip .map-key>* { grid-column:1 !important; grid-row:auto !important; }
+  .legend-chip .map-key .key-ticks { position:relative; height:12px; }
+}
+/* Timeline: a way back to the present. */
+.timeline { grid-template-columns:auto auto auto minmax(0,1fr); }
+.tl-now-slot { display:flex; min-width:0; }
+.tl-now { padding:5px 10px; border-radius:999px; border:1px solid rgba(158,227,214,.45); background:rgba(158,227,214,.12); color:#bdf3e6; font-size:12px; font-weight:650; white-space:nowrap; }
+.tl-now:hover { background:rgba(158,227,214,.22); }
+@media(max-width:760px){ .timeline{grid-template-columns:auto auto minmax(0,1fr)} .tl-now-slot{grid-column:3;justify-content:flex-end} .timeline .tl-window{grid-column:1/-1} }
+
+/* Recommendations open as a side panel on wide screens, so the map stays in view. */
+@media(min-width:1101px){
+  .advice:not(.airport) { margin:0 0 0 auto; width:min(540px,100vw); height:100dvh; max-height:100dvh; border-radius:24px 0 0 24px; border-right:0; }
+  .advice:not(.airport)[open] { animation:adv-slide .3s cubic-bezier(.2,.8,.2,1); }
+  .advice:not(.airport)::backdrop { background:rgba(8,20,28,.28); backdrop-filter:none; }
+  .advice:not(.airport) .adv-grid { grid-template-columns:1fr; }
+}
+@keyframes adv-slide { from { transform:translateX(40px); opacity:0; } }
+@media (prefers-reduced-motion: reduce) { .advice:not(.airport)[open] { animation:none; } }
+
+/* Main roads: quiet reference lines under the data; clearer on the Roads layer. */
+.main-roads path { fill:none; stroke-linecap:round; stroke-linejoin:round; }
+.main-roads .road-major { stroke:#f4efe4; stroke-opacity:.42; stroke-width:1.9; }
+.main-roads .road-minor { stroke:#f4efe4; stroke-opacity:.26; stroke-width:1.1; }
+.main-roads.strong .road-major { stroke-opacity:.7; stroke-width:2.4; }
+.main-roads.strong .road-minor { stroke-opacity:.45; stroke-width:1.5; }
+.road-shields rect { fill:#1d4f8f; stroke:#f4f7fb; stroke-width:1; }
+.road-shields text { fill:#fff; font-size:9.5px; font-weight:750; font-family:Manrope,Inter,system-ui,sans-serif; letter-spacing:.02em; }
+@media(max-width:760px){ .road-shields { display:none; } }
+/* Road markers: hazards are diamonds. */
+.road-key li i.diamond { border-radius:1px; transform:rotate(45deg) scale(.9); }
+/* Airports recede until hovered; bigger targets on touch screens. */
+.map-airport .ap-pin { opacity:.82; transition:opacity .18s ease; }
+.map-airport:hover .ap-pin,.map-airport:focus-visible .ap-pin { opacity:1; }
+@media(pointer:coarse){ .map-airport{--ap:28px} }
