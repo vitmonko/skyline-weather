@@ -51,7 +51,7 @@ function SeasonIcon({kind}:{kind:'spring'|'summer'}){
 export function Seasons({place,now,todayLength,settings}:{place:Place;now:number;todayLength?:number;settings:Settings}){
   const today=localYMD(now),todayMidnight=localDate(today.y,today.m,today.d);
   const lengthNow=todayLength??dayLength(place,todayMidnight);
-  return <div className="seasons" role="list">
+  return <ul className="seasons">
     {seasons.map(season=>{
       const inSeason=today.m>=season.startMonth&&today.m<season.endMonth;
       const startYear=today.m>=season.startMonth?today.y+1:today.y;
@@ -70,7 +70,7 @@ export function Seasons({place,now,todayLength,settings}:{place:Place;now:number
       const R=26,circ=2*Math.PI*R;
       const label=t(season.label);
       const v={season:label,lower:label.toLowerCase(),gen:lang()==='lt'?seasonGenitive[season.key]:label.toLowerCase()};
-      return <article key={season.key} className={'season-card '+season.key} role="listitem" aria-label={inSeason?t('{season} is here: day {n} of {total}',{...v,n:dayOf,total:seasonDays}):t('{days} until {gen}',{...v,days:count(days,['day','days'],['diena','dienos','dienų'])})}>
+      return <li key={season.key} className={'season-card '+season.key} aria-label={inSeason?t('{season} is here: day {n} of {total}',{...v,n:dayOf,total:seasonDays}):t('{days} until {gen}',{...v,days:count(days,['day','days'],['diena','dienos','dienų'])})}>
         <div className="season-ring" aria-hidden="true">
           <svg viewBox="0 0 64 64"><circle cx="32" cy="32" r={R} className="track"/><circle cx="32" cy="32" r={R} className="fill" style={{strokeDasharray:circ,strokeDashoffset:circ*(1-progress)}}/></svg>
           <SeasonIcon kind={season.key}/>
@@ -82,7 +82,7 @@ export function Seasons({place,now,todayLength,settings}:{place:Place;now:number
           <p className="season-note">{t(season.astro==='march'?'Equinox {date}, {time} · in {n} d':'Solstice {date}, {time} · in {n} d',{date:date(astro,{day:'numeric',month:'short'}),time:clock(astro,settings.clock),n:astroDays})}</p>
         </div>
         {!inSeason&&Math.abs(gain)>=60&&<div className="season-gain"><span className="eyebrow">{t('Daylight')}</span><strong>{gain>0?'+':'−'}{fmtLength(Math.abs(gain))}</strong><small>{fmtLength(lengthNow)} → {fmtLength(lengthNow+gain)}</small></div>}
-      </article>;
+      </li>;
     })}
-  </div>;
+  </ul>;
 }

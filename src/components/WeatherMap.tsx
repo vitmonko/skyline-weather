@@ -20,8 +20,8 @@ import {FieldRenderer,rainStops,tempColor,tempStops,windStops,type FieldLayer,ty
 export type Layer='live'|'radar'|'roads'|'temperature'|'precipitation'|'wind';
 /** Layers of observations: their timeline ends at the latest report. */
 const observedLayer=(layer:Layer)=>layer==='live'||layer==='radar'||layer==='roads';
-export interface MapOptions { values:boolean; labels:boolean; animate:boolean; airports?:boolean; }
-export const defaultMapOptions:MapOptions={values:true,labels:true,animate:true,airports:true};
+export interface MapOptions { values:boolean; labels:boolean; animate:boolean; airports?:boolean; warnings?:boolean; }
+export const defaultMapOptions:MapOptions={values:true,labels:true,animate:true,airports:true,warnings:true};
 type Props={
   country?:Country;observations?:ObservationSet;sea?:Sea;forecast?:Forecast;settings:Settings;selected:Place;onSelect:(place:Place)=>void;onAdvice:()=>void;onAirport:(airport:Airport)=>void;warnings?:WarningSet;radar?:RadarSet;roads?:RoadSet;
   layer:Layer;onLayer:(layer:Layer)=>void;now?:number;options:MapOptions;setOptions:(options:MapOptions)=>void;
@@ -253,13 +253,13 @@ function Timeline({cells,index,onIndex,playing,setPlaying,settings,mode,motion}:
         onPointerMove={event=>{if(drag.current&&track.current)track.current.scrollLeft=drag.current.left-(event.clientX-drag.current.x);}}
         onPointerUp={()=>{if(!drag.current||!track.current)return;drag.current=null;setDragging(false);const i=Math.round(track.current.scrollLeft/CELL);track.current.scrollTo({left:i*CELL,behavior:'smooth'});}}>
         <div className="tl-cells" style={{width:count*CELL}}>
-          {meta.map((m,i)=><button key={m.time} tabIndex={-1} aria-hidden="true" className={'tl-cell'+(i===index?' active':'')+(m.day?' new-day':'')} onClick={()=>{setPlaying(false);onIndex(i);}}>
+          {meta.map((m,i)=><div key={m.time} aria-hidden="true" className={'tl-cell'+(i===index?' active':'')+(m.day?' new-day':'')} onClick={()=>{setPlaying(false);onIndex(i);}}>
             {m.day&&<span className="tl-day">{m.day}</span>}
             <span className="tl-temp" style={{bottom:m.h+34}}>{i%3===0||i===index?m.temp:''}</span>
             <i className="tl-dot" style={{bottom:m.h+28}}/>
             {m.precip>0&&<i className="tl-precip" style={{height:m.precip}}/>}
             <span className="tl-hour">{m.hour}</span>
-          </button>)}
+          </div>)}
         </div>
       </div>
       <i className="tl-cursor" aria-hidden="true"/>
@@ -322,6 +322,7 @@ function OptionsMenu({options,setOptions,systemReduced}:{options:MapOptions;setO
     {open&&<div className="options-panel" role="group" aria-label={t('Map options')}>
       {row('values','Values on the map','City readings beside each marker')}
       {row('labels','Contour labels','Values on isotherms and wind lines')}
+      {row('warnings','Warning areas','Counties and sea areas under a weather warning')}
       {row('airports','Airports','Flights and airport weather')}
       {row('animate','Animation','Moving rain, snow and wind; smooth hour changes',systemReduced)}
       {systemReduced&&<p className="option-note">{t('Animation is off because your device asks for reduced motion.')}</p>}
@@ -442,11 +443,11 @@ export function WeatherMap({country,observations,sea,forecast,settings,selected,
           <FieldCanvas samples={samples} layer={fieldLayer} motion={motion} labels={options.labels} format={format} windFormat={windFormat} avoid={avoid}/>
           {layer==='radar'&&radar&&<RadarCanvas set={radar} time={current}/>}
           <svg className="terrain overlay" viewBox="0 0 800 600" aria-hidden="true">
-            {countyPaths.filter(c=>tint[c.id]).map(c=><path key={c.id} d={c.d} className={'warn-area level-'+tint[c.id]}/>)}
+            {options.warnings!==false&&countyPaths.filter(c=>tint[c.id]).map(c=><path key={c.id} d={c.d} className={'warn-area level-'+tint[c.id]}/>)}
             <path d={lakePath} className="lakes"/>
             <path d={countryPath} fill="none" stroke="#bce2dc" strokeOpacity=".85" strokeWidth="1.3" strokeLinejoin="round"/>
             {layer==='live'&&readings.map(r=><circle key={r.id} cx={r.x} cy={r.y} r="3.2" className="station-dot"/>)}
-            {seaWarning>0&&<path d={seaStrip} className={'warn-sea level-'+seaWarning}/>}
+            {options.warnings!==false&&seaWarning>0&&<path d={seaStrip} className={'warn-sea level-'+seaWarning}/>}
             {layer==='roads'&&roads?.stations.map(r=>{const [x,y]=project(r.lon,r.lat);return <circle key={r.id} cx={x} cy={y} r={r.id===roadForSelected?.station.id?6.5:4.6} className={'road-dot'+(r.id===roadForSelected?.station.id?' near':'')} style={{fill:roadColor(r.cat)}}/>;})}
             <g className="geo-labels"><text x="458" y="58">{t('LATVIA')}</text><text x="658" y="435">{t('BELARUS')}</text><text x="207" y="544">{t('POLAND')}</text><text x="44" y="372" transform="rotate(-90 44 372)" className="sea-label">{t('BALTIC SEA')}</text><text x="117" y="494">{t('KALININGRAD')}</text></g>
             <g className="compass" transform="translate(760 560)"><text textAnchor="middle" y="-19">{t('N')}</text><path d="m0-10 7 19-7-4-7 4Z" fill="none" stroke="currentColor"/><path d="m0-10 0 15-7 4Z" fill="currentColor"/></g>
