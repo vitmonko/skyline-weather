@@ -1,5 +1,5 @@
 import {placeZone,type Place} from './places';
-import {sampleIndex} from './forecast';
+import {sampleIndex,startLabelled} from './forecast';
 
 /** Independent global/regional models served by Open-Meteo. Comparing them shows how certain the forecast is. */
 export const models = [
@@ -19,10 +19,16 @@ export async function fetchEnsemble(place:Place,signal:AbortSignal):Promise<Ense
   });
   const response=await fetch('https://api.open-meteo.com/v1/forecast?'+params,{signal});
   if(!response.ok)throw new Error('Model comparison unavailable');
-  const raw=await response.json() as {hourly:Record<string,(number|null)[]>&{time:number[]}};
+  return decodeEnsemble(await response.json() as RawEnsemble);
+}
+export type RawEnsemble={hourly:Record<string,(number|null)[]>&{time:number[]}};
+/** Temperature is instantaneous; precipitation is the provider's sum over the hour *ending* at each timestamp, so each
+ *  sample reads the bucket stamped one hour later (NaN, never 0, when that bucket is missing). */
+export function decodeEnsemble(raw:RawEnsemble):Ensemble{
+  const next=startLabelled(raw.hourly.time);
   const series=models.map(({id})=>{
     const temps=raw.hourly['temperature_2m_'+id]??[],precip=raw.hourly['precipitation_'+id]??[];
-    return {id,hours:raw.hourly.time.map((time,i)=>({time,temp:temps[i]??NaN,precip:precip[i]??NaN})).filter(h=>Number.isFinite(h.temp))};
+    return {id,hours:raw.hourly.time.map((time,i)=>({time,temp:temps[i]??NaN,precip:next[i]<0?NaN:precip[next[i]]??NaN})).filter(h=>Number.isFinite(h.temp))};
   }).filter(s=>s.hours.length>0);
   if(series.length<2)throw new Error('Too few models');
   return {models:series};

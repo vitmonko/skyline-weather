@@ -987,7 +987,7 @@ footer { flex-wrap:wrap; align-items:baseline; }
 .today-trend { margin-top:8px; font-size:14px; font-weight:600; color:var(--ink); }
 .no-warnings.stale { background:rgba(201,138,35,.12); border-color:rgba(201,138,35,.45); color:var(--ink); }
 .no-warnings.stale svg { color:#b07418; }
-.feed-stale,.key-stale { color:#b8650f; font-weight:650; }
+.feed-stale,.key-stale { color:#8a4a05; font-weight:650; }
 .app[data-theme="dark"] .feed-stale { color:#f3b469; }
 .map-shell .key-stale { color:#f3b469; }
 /* Map legend: say the field is smoothed between points. */

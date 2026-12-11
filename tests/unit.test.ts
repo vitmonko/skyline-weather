@@ -1,7 +1,7 @@
 import {decision,plan} from '../src/api/plan';
-import {agreement} from '../src/api/ensemble';
+import {agreement,decodeEnsemble} from '../src/api/ensemble';
 import {canonicalZone,clock,setZone,zoneOffset,date} from '../src/format';
-import {decode,outlook,precipOver,upgradeLegacy,upgradeLegacyCountry,type Forecast,type Hour,type RawForecast} from '../src/api/forecast';
+import {decode,outlook,precipOver,upgradeEndStamped,upgradeLegacy,upgradeLegacyCountry,type Forecast,type Hour,type RawForecast} from '../src/api/forecast';
 let fails=0;const ok=(c:boolean,m:string)=>{console.log((c?'PASS ':'FAIL ')+m);if(!c)fails++;};
 setZone('Europe/Vilnius');
 // 10 Dec 2026 10:40 Vilnius = 08:40 UTC
@@ -80,11 +80,12 @@ const times=Array.from({length:60},(_,i)=>day0+i*3600);
 // Nulls from 16:00 on: the claim ends at 16:00, not "dry".
 const nulls=times.map(t=>t>=day0+16*3600?null:0);
 let f=decode(rawFrom(times,day0+10*3600,{rain:nulls,pop:nulls}));
-ok(f.hours.filter(h=>h.unknown).length===44,'null precipitation decoded as unknown, not zero');
+// (Release G: buckets are end-stamped, so a null stamped 16:00 is the 15:00–16:00 hour; slots from 15:00 are unknown.)
+ok(f.hours.filter(h=>h.unknown).length===45,'null precipitation decoded as unknown, not zero');
 d=decision(f,now);
-ok(!!d&&d.sky.key==='Dry until {time} · later hours unavailable'&&d.sky.vars?.time===day0+16*3600,'nulls from 16:00 → dry until 16:00 only ('+d?.sky.key+')');
+ok(!!d&&d.sky.key==='Dry until {time} · later hours unavailable'&&d.sky.vars?.time===day0+15*3600,'nulls stamped from 16:00 → dry until 15:00 only ('+d?.sky.key+')');
 p=plan(f,now,'walk');
-ok(p.until===day0+16*3600&&p.hours.every(h=>!h.hour.unknown),'planner stops at the first unknown hour');
+ok(p.until===day0+15*3600&&p.hours.every(h=>!h.hour.unknown),'planner stops at the first unknown hour');
 // All nulls: no claim at all.
 f=decode(rawFrom(times,day0+10*3600,{rain:times.map(()=>null),pop:times.map(()=>null)}));
 ok(decision(f,now)===null,'all precipitation unknown → no decision line');
@@ -116,4 +117,44 @@ ok(precipOver(mk(all.filter(h=>h.time<day0+30*3600)),now)===null,'feed ending at
 ok(precipOver(mk(all.map(h=>h.time===day0+20*3600?{...h,unknown:true as const}:h)),now)===null,'one unknown hour → no 24 h total');
 ok(precipOver(mk(all.filter(h=>h.time!==day0+15*3600)),now)===null,'one missing hour → no 24 h total');
 ok(precipOver(mk(all),day0+11*3600)!==null,'on the hour, exactly 24 samples are enough');
+
+// Release G fixtures (Release F review): Open-Meteo stamps hourly precipitation at the END of the hour it covers.
+// Raw bucket k (stamped times[k]) covers times[k]-1h → times[k]; after decoding, slot t carries the hour t → t+1h.
+const rawRain=(times:number[],rain:(number|null)[],cur=day0+10*3600)=>decode(rawFrom(times,cur,{rain}));
+// The review's fixture: 12 mm in the bucket stamped 10:00 tomorrow, zero elsewhere; 24 h from 10:00 today must hold it.
+f=rawRain(times,times.map(t=>t===day0+34*3600?12:0));
+let g=precipOver(f,day0+10*3600);
+ok(!!g&&Math.abs(g.rain-12)<1e-9,'12 mm ending 10:00 tomorrow counts in the 24 h from 10:00 today ('+g?.rain+')');
+ok(!!g&&g.from===day0+10*3600&&g.to===day0+34*3600,'24 h total reports its whole-hour period 10:00–10:00');
+ok(f.hours.find(h=>h.time===day0+33*3600)?.rain===12&&f.hours.find(h=>h.time===day0+34*3600)?.rain===0,'that rain sits on the 09:00 slot tomorrow, not 10:00');
+// Unequal edges: 5 mm stamped 10:00 today fell 09–10 (elapsed), 3 mm stamped 11:00 falls 10–11 (ahead), 7 mm stamped 11:00 tomorrow is beyond.
+f=rawRain(times,times.map(t=>t===day0+10*3600?5:t===day0+11*3600?3:t===day0+35*3600?7:0));
+g=precipOver(f,day0+10*3600);
+ok(!!g&&Math.abs(g.rain-3)<1e-9,'edges: elapsed 5 mm excluded, 3 mm ahead included, 7 mm beyond excluded ('+g?.rain+')');
+// Partial-hour start (10:40): the hour under way is counted whole and the period says so.
+g=precipOver(f,now);
+ok(!!g&&Math.abs(g.rain-3)<1e-9&&g.from===day0+10*3600,'10:40: whole hours from 10:00 → 3 mm, period from 10:00');
+// The headline and planner see the same hour: rain 10–11 makes "now" wet, not 09–10.
+d=decision(decode(rawFrom(times,day0+10*3600,{rain:times.map(t=>t===day0+11*3600||t===day0+12*3600?2:0),pop:times.map(t=>t===day0+11*3600||t===day0+12*3600?90:5)})),now);
+ok(!!d&&d.sky.key==='Rain until about {time}'&&d.sky.vars?.time===day0+12*3600,'2 mm stamped 11:00 and 12:00 (rain 10–12) → rain now, easing at 12:00 ('+d?.sky.key+')');
+// Missing terminal bucket: the last slot has no bucket to read, so it is unknown, not dry.
+f=rawRain(times,times.map(()=>0));
+ok(f.hours[f.hours.length-1].unknown===true&&f.hours.slice(0,-1).every(h=>!h.unknown),'last slot (no later bucket) is unknown');
+// A gap in the provider grid leaves the slot before it unknown.
+f=rawRain(times.filter(t=>t!==day0+15*3600),times.filter(t=>t!==day0+15*3600).map(()=>0));
+ok(f.hours.find(h=>h.time===day0+14*3600)?.unknown===true,'missing 15:00 bucket → 14:00 slot unknown');
+// Kathmandu :15 UTC grid: the same one-hour shift.
+f=decode(rawFrom(kt,ktmHour,{rain:kt.map((_,i)=>i===7?4:0)}));
+ok(f.hours[6].rain===4&&f.hours[7].rain===0,'Kathmandu grid: bucket stamped 15:00 local sits on the 14:00 slot');
+// Model comparison reads the same intervals.
+const et=Array.from({length:30},(_,i)=>day0+10*3600+i*3600);
+const ens=decodeEnsemble({hourly:{time:et,temperature_2m_ecmwf_ifs025:et.map(()=>5),precipitation_ecmwf_ifs025:et.map((_,i)=>i===0?9:i===1?1:0),temperature_2m_icon_eu:et.map(()=>6),precipitation_icon_eu:et.map(()=>0)} as any});
+const ea=agreement(ens,day0+10*3600+600,24);
+ok(!!ea&&ea.summaries.find(s=>s.id==='ecmwf_ifs025')!.precip===1,'models: bucket ending 10:00 (elapsed) excluded, ending 11:00 included ('+ea?.summaries[0].precip+')');
+ok(Number.isNaN(ens.models[0].hours[29].precip),'models: last sample has no bucket → NaN, not 0');
+// Saves from Release F and earlier: shifted on read.
+const saved=mk(all.map(h=>h.time===day0+12*3600?{...h,rain:6}:h));
+const shifted=upgradeEndStamped(saved);
+ok(shifted.hours.find(h=>h.time===day0+11*3600)?.rain===6&&shifted.hours.find(h=>h.time===day0+12*3600)?.rain===0,'end-stamped save: 6 mm at 12:00 moves to the 11:00 slot');
+ok(shifted.hours[shifted.hours.length-1].unknown===true&&shifted.hours[5].temp===saved.hours[5].temp,'end-stamped save: last slot unknown, temperatures kept');
 console.log(fails?fails+' FAILED':'ALL PASSED');process.exit(fails?1:0);

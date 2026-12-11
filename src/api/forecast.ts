@@ -14,6 +14,8 @@ export function weather(code: number): {kind:Condition;label:string} {
 export const snowWater=(cm:number)=>cm*10/7;
 /** Rain plus snow as liquid water, mm: the only honest way to add them. */
 export const waterTotal=(h:{rain:number;snow:number})=>h.rain+snowWater(h.snow);
+/** One hourly slot starting at `time`. Instantaneous values (temp, wind, code, cloud…) are the provider's at `time`; rain,
+ *  snow and pop cover the hour from `time` to `time + 1 h` (see `startLabelled`). */
 export interface Hour { time:number; temp:number; rain:number; snow:number; pop:number; code:number; gust?:number; wind?:number; windDir?:number; dew?:number; cloud?:number; snowDepth?:number; pressure?:number;
   /** Precipitation amount or chance was missing from the feed: rain, snow and pop read 0 for drawing, but no dry or wet claim may rest on this hour. */
   unknown?:true; }
@@ -27,16 +29,24 @@ export interface RawForecast {
   hourly:{time:number[];temperature_2m:number[];rain:number[];showers:number[];snowfall:number[];precipitation_probability:number[];weather_code:number[];visibility:number[];wind_gusts_10m?:number[];wind_speed_10m?:number[];wind_direction_10m?:number[];dew_point_2m?:number[];cloud_cover?:number[];snow_depth?:number[];pressure_msl?:number[]};
   daily:{time:number[];temperature_2m_min:number[];temperature_2m_max:number[];precipitation_probability_max:number[];weather_code:number[];sunrise:number[];sunset:number[];uv_index_max:number[];sunshine_duration?:number[];daylight_duration?:number[];precipitation_sum?:number[];wind_gusts_10m_max?:number[]};
 }
+/** For each hourly timestamp, the index of the provider bucket that covers the hour *starting* there: Open-Meteo stamps
+ *  accumulated values (precipitation, its probability) at the end of the preceding hour. -1 when that bucket is missing. */
+export function startLabelled(times:number[]):number[]{
+  return times.map((time,i)=>times[i+1]===time+3600?i+1:-1);
+}
 export function decode(raw:RawForecast):Forecast {
   const {current:c,hourly:h,daily:d}=raw;
   // Visibility from the sample whose hour contains the current time (samples sit on :15 or :45 in some zones); unknown stays unknown.
   const index=sampleIndex(h.time.map(time=>({time})),c.time);
   const seen=index>=0&&h.time[index]<=c.time?h.visibility?.[index]:undefined;
   const num=(v:number|null|undefined)=>typeof v==='number'&&Number.isFinite(v);
+  // Rain, showers, snowfall and their probability are for the hour *ending* at each timestamp: the slot starting at
+  // h.time[i] reads the bucket stamped one hour later, and the last slot (no later bucket) stays unknown.
+  const next=startLabelled(h.time);
   return {
     current:{time:c.time,temp:c.temperature_2m,feels:c.apparent_temperature,code:c.weather_code,day:c.is_day===1,wind:c.wind_speed_10m,direction:c.wind_direction_10m,humidity:c.relative_humidity_2m,pressure:c.pressure_msl,visibility:num(seen)?seen!:NaN},
-    hours:h.time.map((time,i)=>({time,temp:h.temperature_2m[i],rain:(h.rain[i]??0)+(h.showers[i]??0),snow:h.snowfall[i]??0,pop:h.precipitation_probability[i]??0,
-      ...(num(h.rain[i])&&num(h.showers[i])&&num(h.snowfall[i])&&num(h.precipitation_probability[i])?{}:{unknown:true as const}),code:h.weather_code[i],gust:h.wind_gusts_10m?.[i],wind:h.wind_speed_10m?.[i],windDir:h.wind_direction_10m?.[i],dew:h.dew_point_2m?.[i],cloud:h.cloud_cover?.[i],snowDepth:h.snow_depth?.[i],pressure:h.pressure_msl?.[i]})),
+    hours:h.time.map((time,i)=>{const j=next[i];return {time,temp:h.temperature_2m[i],rain:(h.rain[j]??0)+(h.showers[j]??0),snow:h.snowfall[j]??0,pop:h.precipitation_probability[j]??0,
+      ...(j>=0&&num(h.rain[j])&&num(h.showers[j])&&num(h.snowfall[j])&&num(h.precipitation_probability[j])?{}:{unknown:true as const}),code:h.weather_code[i],gust:h.wind_gusts_10m?.[i],wind:h.wind_speed_10m?.[i],windDir:h.wind_direction_10m?.[i],dew:h.dew_point_2m?.[i],cloud:h.cloud_cover?.[i],snowDepth:h.snow_depth?.[i],pressure:h.pressure_msl?.[i]};}),
     days:d.time.map((time,i)=>({time,min:d.temperature_2m_min[i],max:d.temperature_2m_max[i],pop:d.precipitation_probability_max[i],code:d.weather_code[i],sunrise:d.sunrise[i],sunset:d.sunset[i],uv:d.uv_index_max[i],sunshine:d.sunshine_duration?.[i],daylight:d.daylight_duration?.[i],precipSum:d.precipitation_sum?.[i],gustMax:d.wind_gusts_10m_max?.[i]}))
   };
 }
@@ -94,22 +104,32 @@ export function nextHours(forecast:Forecast,count=36,now?:number) {
   return start<0?[]:forecast.hours.slice(start,start+count);
 }
 
-/** Rain and snow (mm, cm) over the `span` hours from now, or null when any of those hours is missing, has unknown
- *  precipitation or lies beyond the feed: an incomplete period must not read as dry. */
-export function precipOver(forecast:Forecast,now?:number,span=24):{rain:number;snow:number}|null{
-  const start=Math.max(forecast.current.time,now??0),end=start+span*3600;
-  const hours=nextHours(forecast,span+1,now).filter(h=>h.time<end);
-  if(!hours.length||hours[0].time>start||hours[hours.length-1].time+3600<end)return null;
+/** Rain and snow (mm, cm) over `span` whole hours from the start of the hour under way (`from`–`to`), or null when any
+ *  of those hours is missing, has unknown precipitation or lies beyond the feed: an incomplete period must not read as
+ *  dry. Whole hours, because the feed gives hourly totals and cannot say when inside an hour the rain fell. */
+export function precipOver(forecast:Forecast,now?:number,span=24):{rain:number;snow:number;from:number;to:number}|null{
+  const hours=nextHours(forecast,span,now);
+  const start=Math.max(forecast.current.time,now??0);
+  if(hours.length<span||hours[0].time>start)return null;
   if(hours.some((h,i)=>h.unknown||(i>0&&h.time-hours[i-1].time!==3600)))return null;
-  // The hour under way and the last hour count only for the part inside the period.
-  const share=(h:Hour)=>(Math.min(h.time+3600,end)-Math.max(h.time,start))/3600;
-  return {rain:hours.reduce((sum,h)=>sum+h.rain*share(h),0),snow:hours.reduce((sum,h)=>sum+h.snow*share(h),0)};
+  return {rain:hours.reduce((sum,h)=>sum+h.rain,0),snow:hours.reduce((sum,h)=>sum+h.snow,0),from:hours[0].time,to:hours[span-1].time+3600};
 }
 /** A forecast saved before precipitation completeness was tracked (pre-Release E): a missing amount was stored as 0 and
  *  cannot be told from a real 0, so temperatures and wind are kept but every hour's precipitation is unknown until refreshed. */
 export function upgradeLegacy(forecast:Forecast):Forecast{
   return {...forecast,hours:forecast.hours.map(h=>({...h,unknown:true as const}))};
 }
+/** A forecast saved before Release G kept each provider bucket at its end time. Move every bucket to the hour it covers;
+ *  the last hour, and any hour whose following bucket is missing, become unknown. Instantaneous values stay put. */
+export function upgradeEndStamped(forecast:Forecast):Forecast{
+  const hours=forecast.hours;
+  return {...forecast,hours:hours.map((h,i)=>{
+    const b=hours[i+1]?.time===h.time+3600?hours[i+1]:undefined;
+    const {unknown:_,...rest}=h;
+    return b?{...rest,rain:b.rain,snow:b.snow,pop:b.pop,...(b.unknown?{unknown:true as const}:{})}:{...rest,rain:0,snow:0,pop:0,unknown:true as const};
+  })};
+}
+export const upgradeEndStampedCountry=(country:Country):Country=>Object.fromEntries(Object.entries(country).map(([id,f])=>[id,upgradeEndStamped(f)]));
 export const upgradeLegacyCountry=(country:Country):Country=>Object.fromEntries(Object.entries(country).map(([id,f])=>[id,upgradeLegacy(f)]));
 
 /** Today's row as it stands now: chance and condition from the hours still to come, so the morning's snow does not
@@ -142,7 +162,8 @@ export function outlook(hours:Hour[],clockLabel:(unix:number)=>string,span=12,cu
   return t('No precipitation expected in the next {n} hours',{n:window.length});
 }
 
-/** 15-minute precipitation for the next 2 hours (Open-Meteo minutely_15). `rain` is liquid mm, `snow` cm per 15 min. */
+/** 15-minute precipitation for the next 2 hours (Open-Meteo minutely_15). `precip` is liquid mm, `snow` cm, over the
+ *  15 minutes starting at `time`. */
 export interface NowcastStep { time:number; precip:number; snow:number; code:number; }
 export async function fetchNowcast(place:Place,signal:AbortSignal):Promise<NowcastStep[]>{
   const params=new URLSearchParams({latitude:String(place.lat),longitude:String(place.lon),timezone:placeZone(place),timeformat:'unixtime',
@@ -151,5 +172,6 @@ export async function fetchNowcast(place:Place,signal:AbortSignal):Promise<Nowca
   if(!response.ok)throw new Error('Nowcast request failed');
   const m=(await response.json()).minutely_15 as {time:number[];precipitation:number[];snowfall:number[];weather_code:number[]}|undefined;
   if(!m?.time?.length)throw new Error('Nowcast unavailable');
-  return m.time.map((time,i)=>({time,precip:m.precipitation[i]??0,snow:m.snowfall[i]??0,code:m.weather_code[i]??0}));
+  // Each value is the sum over the 15 minutes *before* its timestamp; steps are stamped at their start here.
+  return m.time.map((time,i)=>({time:time-900,precip:m.precipitation[i]??0,snow:m.snowfall[i]??0,code:m.weather_code[i]??0}));
 }

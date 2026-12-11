@@ -34,9 +34,9 @@ function nowcastText(steps:NowcastStep[],now:number,setting:Settings['clock']){
   return {text:t('{kind} from about {time} (in {n} min)',{kind:kind(ahead[first]),time:clock(ahead[first].time,setting),n:mins}),ahead};
 }
 
-export function Today({place,forecast,nowcast,warnings,county,warningsReady,settings,now,onAdvice,saved,toggleSave,stale,observations,warningsAt,covered=true}:{
+export function Today({place,forecast,nowcast,warnings,county,warningsReady,settings,now,onAdvice,saved,toggleSave,stale,observations,warningsAt,warningsFallback,covered=true}:{
   place:Place;forecast?:Forecast;nowcast?:NowcastStep[];warnings:Warning[];county?:string;warningsReady:boolean;settings:Settings;now:number;onAdvice:()=>void;
-  saved:boolean;toggleSave:()=>void;stale?:boolean;observations?:ObservationSet;warningsAt?:number;covered?:boolean;
+  saved:boolean;toggleSave:()=>void;stale?:boolean;observations?:ObservationSet;warningsAt?:number;warningsFallback?:boolean;covered?:boolean;
 }){
   const hours=forecast?nextHours(forecast,24,now):[];
   const current=forecast?.current;
@@ -120,7 +120,7 @@ export function Today({place,forecast,nowcast,warnings,county,warningsReady,sett
       :warningsReady&&warningsStale?<p className="no-warnings stale"><Icon name="clock" size={16}/>{t('No warnings in the last data, from {time}. It may be out of date.',{time:capital(date(warningsAt!,{weekday:'short'}))+' '+clock(warningsAt!,settings.clock)})}</p>
       :warningsReady?<p className="no-warnings"><Glyph name="check" size={16}/>{area?t('No weather warnings for {county} county',{county:genitive(area)}):t('No weather warnings for this place')}</p>
       :<p className="no-warnings muted">{t('Weather warnings unavailable')}</p>}
-      {covered&&<p className="warning-source">{t('Warnings: LHMT via')} <a href="https://meteoalarm.org/en/live/region/LT" target="_blank" rel="noreferrer">MeteoAlarm</a>{warningsAt!==undefined&&<> · <span className={warningsStale?'feed-stale':''}>{t('checked {time}',{time:(sameDay(warningsAt,now)?'':capital(date(warningsAt,{weekday:'short'}))+' ')+clock(warningsAt,settings.clock)})}</span></>}</p>}
+      {covered&&<p className="warning-source">{t('Warnings: LHMT via')} <a href="https://meteoalarm.org/en/live/region/LT" target="_blank" rel="noreferrer">MeteoAlarm</a>{warningsAt!==undefined&&<> · <span className={warningsStale?'feed-stale':''}>{t('checked {time}',{time:(sameDay(warningsAt,now)?'':capital(date(warningsAt,{weekday:'short'}))+' ')+clock(warningsAt,settings.clock)})}</span>{warningsFallback&&<span className="feed-stale"> · {t('Couldn’t refresh')}</span>}</>}</p>}
     </div>
     {covered&&<StationStrip set={observations} place={place} settings={settings} now={now}/>}
   </section>;
