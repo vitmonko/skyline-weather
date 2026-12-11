@@ -60,7 +60,8 @@ export function ModelsPanel({agreement,phase,forecast,settings}:{agreement:Agree
   // The Skyline row covers exactly the models' hours, or is left out.
   const ours=forecast&&agreement?forecast.hours.filter(h=>h.time>=agreement.from&&h.time<agreement.to):[];
   const oursComplete=!!agreement&&ours.length===agreement.hours;
-  const ourPrecip=ours.reduce((s,h)=>s+waterTotal(h),0);
+  // Its precipitation needs every hour known and in sequence; otherwise the cell reads "—" like an incomplete model.
+  const ourPrecip=ours.every((h,i)=>!h.unknown&&(i===0||h.time-ours[i-1].time===3600))?ours.reduce((s,h)=>s+waterTotal(h),0):null;
   return <section className="panel forecast-panel insight-panel" aria-labelledby="models-title">
     <div className="section-title"><Icon name="gauge" size={19}/><h3 id="models-title">{t('Model agreement')}</h3><span>{agreement&&agreement.hours<24?t('Next {n} h',{n:agreement.hours}):t('Next 24 h')}</span></div>
     {!agreement?<PanelState phase={phase} what="Model comparisons"/>:<>
@@ -73,7 +74,7 @@ export function ModelsPanel({agreement,phase,forecast,settings}:{agreement:Agree
         <thead><tr><th scope="col">{t('Model')}</th><th scope="col">{t('Low|col')}</th><th scope="col">{t('High|col')}</th><th scope="col">{t('Precip.')}</th></tr></thead>
         <tbody>
           {agreement.summaries.map(s=><tr key={s.id}><th scope="row">{s.label}<small>{t(s.provider)}</small></th><td>{temp(s.low,settings.temperature)}</td><td>{temp(s.high,settings.temperature)}</td><td>{s.precip===null?'—':amount(s.precip,'mm')}</td></tr>)}
-          {oursComplete&&<tr className="ours"><th scope="row">{t('Skyline forecast')}<small>{t('Open-Meteo best match')}</small></th><td>{temp(Math.min(...ours.map(h=>h.temp)),settings.temperature)}</td><td>{temp(Math.max(...ours.map(h=>h.temp)),settings.temperature)}</td><td>{amount(ourPrecip,'mm')}</td></tr>}
+          {oursComplete&&<tr className="ours"><th scope="row">{t('Skyline forecast')}<small>{t('Open-Meteo best match')}</small></th><td>{temp(Math.min(...ours.map(h=>h.temp)),settings.temperature)}</td><td>{temp(Math.max(...ours.map(h=>h.temp)),settings.temperature)}</td><td>{ourPrecip===null?'—':amount(ourPrecip,'mm')}</td></tr>}
         </tbody>
       </table></div>
       <p className="attribution">{t('Precipitation is liquid equivalent.')}</p>

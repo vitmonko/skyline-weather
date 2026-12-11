@@ -55,7 +55,8 @@ function Chip({level}:{level:Level}){return <span className={'adv-chip '+level}>
 
 export function AdvicePopup({place,forecast,now,settings,sea,warnings=[],roads=[],close}:{place:Place;forecast?:Forecast;now:number;settings:Settings;sea?:{water:number};warnings?:Warning[];roads?:{station:RoadStation;distance:number}[];close:()=>void}){
   const dialog=useRef<HTMLDialogElement>(null);
-  useEffect(()=>{dialog.current?.showModal();},[]);
+  // The dialog unmounts on close, so focus goes back to the control that opened it.
+  useEffect(()=>{const opener=document.activeElement as HTMLElement|null;dialog.current?.showModal();return ()=>{if(opener?.isConnected)opener.focus({preventScroll:true});};},[]);
   const built=forecast?buildAdvice(forecast,now,sea):null;
   // An official warning caps the driving and outdoor levels: yellow → at best fair, orange/red → poor.
   const worst=Math.max(0,...warnings.map(w=>w.level));

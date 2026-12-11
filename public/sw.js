@@ -20,12 +20,23 @@ self.addEventListener('message', event => {
 self.addEventListener('fetch', event => {
   const request = event.request;
   if(request.method!=='GET'||!request.url.startsWith(self.registration.scope))return;
-  // Data snapshots (station observations) change hourly: network first, cached copy only when offline.
+  // Data snapshots change hourly: network first. On a temporary server failure (5xx, 408, 429) or no connection, the last
+  // good copy is served instead; it carries its own fetch time, so the page shows its real age, never a fresh-looking empty answer.
   if(new URL(request.url).pathname.includes('/data/')){
-    event.respondWith(fetch(request).then(response=>{
-      if(response.ok){const copy=response.clone();void caches.open(CACHE).then(cache=>cache.put(request,copy));}
-      return response;
-    }).catch(async()=>await caches.match(request)??Response.error()));
+    const lastGood=async fallback=>{
+      const cached=await caches.match(request);
+      if(!cached)return fallback??Response.error();
+      const headers=new Headers(cached.headers);headers.set('X-Skyline-Fallback','last-good');
+      return new Response(cached.body,{status:200,statusText:'OK',headers});
+    };
+    event.respondWith(fetch(request).then(async response=>{
+      if(response.ok){
+        // Only a snapshot that parses is kept as the last good copy.
+        try{await response.clone().json();const copy=response.clone();void caches.open(CACHE).then(cache=>cache.put(request,copy));}catch{return lastGood(response);}
+        return response;
+      }
+      return response.status>=500||response.status===408||response.status===429?lastGood(response):response;
+    },()=>lastGood()));
     return;
   }
   if(request.mode==='navigate'){

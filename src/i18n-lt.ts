@@ -54,7 +54,7 @@ export const lt:Record<string,string>={
   'Feels like {v}':'Juntama kaip {v}','High / Low':'Maks. / min.','Precipitation':'Krituliai','Hourly forecast':'Valandinė prognozė','Model range':'Modelių intervalas',
   'Scrollable hourly forecast':'Slenkama valandinė prognozė','Now':'Dabar','10-day forecast':'10 dienų prognozė','Rise':'Patekėjimas','Set':'Nusileidimas','Weather details':'Orų detalės',
   'Gusts · this hour':'Gūsiai · šią valandą','Today’s max {v}':'Šiandien daugiausia {v}','Humidity':'Drėgmė','Dew point {v}':'Rasos taškas {v}','Next 24 h precip.':'Krituliai per 24 val.',
-  'snow':'sniego','Today {v} in total':'Šiandien iš viso {v}','Cloud cover':'Debesuotumas','Sunshine today {v} h':'Saulė šiandien {v} val.','Snow on ground':'Sniego danga','None':'Nėra','Modelled depth':'Modeliuotas gylis',
+  'snow':'sniego','Today {v} in total':'Šiandien iš viso {v}','Unavailable for part of this period':'Daliai šio laikotarpio duomenų nėra','Cloud cover':'Debesuotumas','Sunshine today {v} h':'Saulė šiandien {v} val.','Snow on ground':'Sniego danga','None':'Nėra','Modelled depth':'Modeliuotas gylis',
   'Pressure':'Slėgis','Steady over 3 h':'Per 3 val. nekinta','Rising {v} over 3 h':'Per 3 val. kyla {v}','Falling {v} over 3 h':'Per 3 val. krinta {v}','Visibility':'Matomumas',
   'UV index · daily max':'UV indeksas · dienos maks.','Air quality · EU AQI':'Oro kokybė · ES AQI','Sun & moon':'Saulė ir mėnulis',
   'Low':'Žemas','Moderate':'Vidutinis','High':'Aukštas','Very high':'Labai aukštas','Extreme':'Ekstremalus',

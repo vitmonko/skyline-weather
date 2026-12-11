@@ -625,21 +625,21 @@ footer { flex-wrap:wrap; align-items:baseline; }
 }
 
 /* ---------- Airports on the map ---------- */
-.map-airport { --ap:24px; --dx:0; --dy:0; position:absolute; z-index:3; width:0; height:0; padding:0; border:0; background:none; color:#ecf6f5; cursor:pointer; }
-.ap-pin { position:absolute; left:0; top:0; display:flex; align-items:center; gap:5px; transform:translate(calc(var(--dx) * 1px - var(--ap) / 2),calc(var(--dy) * 1px - var(--ap) / 2)); }
+.map-airport { --ap:24px; --dx:0; --dy:0; position:absolute; z-index:3; width:0; height:0; color:#ecf6f5; pointer-events:none; }
+.ap-pin { position:absolute; left:0; top:0; display:flex; align-items:center; gap:5px; margin:0; padding:0; border:0; border-radius:8px; background:none; color:inherit; font:inherit; cursor:pointer; pointer-events:auto; touch-action:manipulation; transform:translate(calc(var(--dx) * 1px - var(--ap) / 2),calc(var(--dy) * 1px - var(--ap) / 2)); }
 .ap-leader { position:absolute; left:0; top:-0.75px; width:calc(hypot(var(--dx), var(--dy)) * 1px); rotate:atan2(var(--dy), var(--dx)); height:1.5px; transform-origin:0 50%; background:rgba(236,252,248,.75); box-shadow:0 0 2px rgba(0,0,0,.4); pointer-events:none; }
 .ap-anchor { position:absolute; left:-3px; top:-3px; width:6px; height:6px; border-radius:50%; background:#f4fffc; box-shadow:0 0 0 1.5px #1d3b44; pointer-events:none; }
 .airport-badge { display:grid; place-items:center; width:var(--ap); height:var(--ap); border-radius:8px; background:linear-gradient(160deg,#25525e,#16333c); border:1.5px solid rgba(236,252,248,.85); color:#f4fffc; box-shadow:0 2px 8px rgba(0,0,0,.35); transition:transform .18s ease,box-shadow .18s ease; }
 .airport-badge svg { transform:rotate(45deg); }
 .airport-code { font-size:10px; font-weight:750; letter-spacing:.08em; color:rgba(241,250,248,.92); text-shadow:0 1px 3px #14262c,0 1px 2px #14262c; }
-.map-airport:hover .airport-badge,.map-airport:focus-visible .airport-badge { transform:scale(1.1); background:linear-gradient(160deg,#2f7d7c,#1b4e55); box-shadow:0 0 0 4px rgba(185,250,235,.2),0 2px 10px rgba(0,0,0,.4); }
-.map-airport:focus-visible { outline:none; }
-.map-airport:focus-visible .airport-badge { outline:2px solid #b9faeb; outline-offset:2px; }
+.ap-pin:hover .airport-badge,.ap-pin:focus-visible .airport-badge { transform:scale(1.1); background:linear-gradient(160deg,#2f7d7c,#1b4e55); box-shadow:0 0 0 4px rgba(185,250,235,.2),0 2px 10px rgba(0,0,0,.4); }
+.ap-pin:focus-visible { outline:none; }
+.ap-pin:focus-visible .airport-badge { outline:2px solid #b9faeb; outline-offset:2px; }
 /* Vilnius and Kaunas airports sit next to their city markers, so their badges are pulled aside. */
 .map-airport.ap-vno { --dx:-30; --dy:24; } .map-airport.ap-kun { --dx:14; --dy:-18; }
 .map-airport.ap-vno .ap-pin { flex-direction:row-reverse; transform:translate(calc(var(--dx) * 1px + var(--ap) / 2 - 100%),calc(var(--dy) * 1px - var(--ap) / 2)); }
-@media(max-width:760px){ .map-airport{--ap:22px} .map-airport.ap-vno{--dx:-6;--dy:30} .map-airport.ap-kun{--dx:20;--dy:-20} .airport-code{display:none} .map-airport.ap-vno .ap-pin{transform:translate(calc(var(--dx) * 1px - var(--ap) / 2),calc(var(--dy) * 1px - var(--ap) / 2))} .ap-flights{order:-1} }
-@media(prefers-reduced-motion:reduce){ .airport-badge{transition:none} .map-airport:hover .airport-badge{transform:none} }
+@media(max-width:760px){ .map-airport{--ap:24px} .map-airport.ap-vno{--dx:-6;--dy:30} .map-airport.ap-kun{--dx:20;--dy:-20} .airport-code{display:none} .map-airport.ap-vno .ap-pin{transform:translate(calc(var(--dx) * 1px - var(--ap) / 2),calc(var(--dy) * 1px - var(--ap) / 2))} .ap-flights{order:-1} }
+@media(prefers-reduced-motion:reduce){ .airport-badge{transition:none} .ap-pin:hover .airport-badge{transform:none} }
 
 /* ---------- Airport popup ---------- */
 .advice.airport { width:min(1000px,calc(100vw - 32px)); }
@@ -867,7 +867,7 @@ footer { flex-wrap:wrap; align-items:baseline; }
 .road-key li i.diamond { border-radius:1px; transform:rotate(45deg) scale(.9); }
 /* Airports recede until hovered; bigger targets on touch screens. */
 .map-airport .ap-pin { opacity:.82; transition:opacity .18s ease; }
-.map-airport:hover .ap-pin,.map-airport:focus-visible .ap-pin { opacity:1; }
+.map-airport .ap-pin:hover,.map-airport .ap-pin:focus-visible { opacity:1; }
 @media(pointer:coarse){ .map-airport{--ap:28px} }
 
 /* Timeline: the whole range at a glance across the full width (curve, rain and snow bars, night shading). */

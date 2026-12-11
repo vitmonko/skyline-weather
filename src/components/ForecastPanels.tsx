@@ -1,6 +1,6 @@
 import {motion} from 'framer-motion';
 import type {Day,Forecast} from '../api/forecast';
-import {nextHours,outlook,restOfToday,weather} from '../api/forecast';
+import {nextHours,outlook,precipOver,restOfToday,weather} from '../api/forecast';
 import {amount,aqiBand,clock,compass,date,percent,round,speed,temp,uvBand} from '../format';
 import type {Settings} from '../hooks/useSettings';
 import {Icon} from './Icon';
@@ -83,7 +83,9 @@ export function Details({forecast,settings,air,now,place}:{forecast?:Forecast;se
   const hour=upcoming[0];
   const earlier=hour&&forecast?forecast.hours.find(h=>h.time===hour.time-3*3600):undefined;
   const pressureChange=hour?.pressure!==undefined&&earlier?.pressure!==undefined?hour.pressure-earlier.pressure:undefined;
-  const rain24=upcoming.reduce((sum,h)=>sum+h.rain,0),snow24=upcoming.reduce((sum,h)=>sum+h.snow,0);
+  // Null when any of the 24 hours is missing or unknown, or the feed ends early: then no total and no "Dry".
+  const next24=forecast?precipOver(forecast,now,24):null;
+  const rain24=next24?.rain??0,snow24=next24?.snow??0;
   const duration=(seconds:number)=>Math.floor(seconds/3600)+' h '+String(Math.round(seconds%3600/60)).padStart(2,'0')+' min';
   const daylightChange=today?.daylight!==undefined&&tomorrow?.daylight!==undefined?Math.round((tomorrow.daylight-today.daylight)/60):undefined;
   return <section className="panel forecast-panel details-panel" aria-labelledby="details-title">
@@ -92,7 +94,7 @@ export function Details({forecast,settings,air,now,place}:{forecast?:Forecast;se
       <DetailTile label={t('Wind')} icon="wind" value={speed(current.wind,settings.wind)} extra={<span className="wind-direction"><span style={{rotate:current.direction+180+'deg'}}><Icon name="arrow" size={14}/></span> {capital(t('From {dir}',{dir:compass(current.direction),from:windFrom(current.direction)}))}</span>}/>
       <DetailTile label={t('Gusts · this hour')} icon="wind" value={hour?.gust!==undefined?speed(hour.gust,settings.wind):'—'} extra={today?.gustMax!==undefined?<span className="tile-note">{t('Today’s max {v}',{v:speed(today.gustMax,settings.wind)})}</span>:undefined}/>
       <DetailTile label={t('Humidity')} icon="drop" value={percent(current.humidity)} extra={hour?.dew!==undefined?<span className="tile-note">{t('Dew point {v}',{v:temp(hour.dew,settings.temperature)})}</span>:undefined}/>
-      <DetailTile label={t('Next 24 h precip.')} icon="rain" value={upcoming.some(h=>h.unknown)?'—':rain24<0.1&&snow24<0.1?t('Dry'):[rain24>=0.1?amount(rain24,'mm'):'',snow24>=0.1?amount(snow24,'cm')+' '+t('snow'):''].filter(Boolean).join(' + ')} extra={today?.precipSum!==undefined?<span className="tile-note">{t('Today {v} in total',{v:amount(today.precipSum,'mm')})}</span>:undefined}/>
+      <DetailTile label={t('Next 24 h precip.')} icon="rain" value={!next24?'—':rain24<0.1&&snow24<0.1?t('Dry'):[rain24>=0.1?amount(rain24,'mm'):'',snow24>=0.1?amount(snow24,'cm')+' '+t('snow'):''].filter(Boolean).join(' + ')} extra={!next24?<span className="tile-note">{t('Unavailable for part of this period')}</span>:today?.precipSum!==undefined?<span className="tile-note">{t('Today {v} in total',{v:amount(today.precipSum,'mm')})}</span>:undefined}/>
       <DetailTile label={t('Cloud cover')} icon="cloud" value={hour?.cloud!==undefined?percent(hour.cloud):'—'} extra={today?.sunshine!==undefined?<span className="tile-note">{t('Sunshine today {v} h',{v:amount(today.sunshine/3600,'')})}</span>:undefined}/>
       {hour?.snowDepth!==undefined&&<DetailTile label={t('Snow on ground')} icon="snow" value={hour.snowDepth>=0.005?amount(hour.snowDepth*100,'cm'):t('None')} extra={<span className="tile-note">{t('Modelled depth')}</span>}/>}
       <DetailTile label={t('Pressure')} icon="gauge" value={amount(current.pressure,'hPa')} extra={pressureChange!==undefined?<span className="tile-note">{Math.abs(pressureChange)<0.5?t('Steady over 3 h'):t(pressureChange>0?'Rising {v} over 3 h':'Falling {v} over 3 h',{v:amount(Math.abs(pressureChange),'hPa')})}</span>:undefined}/>
