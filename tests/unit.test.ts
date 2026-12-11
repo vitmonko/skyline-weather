@@ -1,7 +1,7 @@
 import {decision,plan} from '../src/api/plan';
 import {agreement} from '../src/api/ensemble';
 import {canonicalZone,clock,setZone,zoneOffset,date} from '../src/format';
-import type {Forecast,Hour} from '../src/api/forecast';
+import {decode,outlook,type Forecast,type Hour,type RawForecast} from '../src/api/forecast';
 let fails=0;const ok=(c:boolean,m:string)=>{console.log((c?'PASS ':'FAIL ')+m);if(!c)fails++;};
 setZone('Europe/Vilnius');
 // 10 Dec 2026 10:40 Vilnius = 08:40 UTC
@@ -70,4 +70,35 @@ ok(p.until===day0+16*3600,'planner reports where the forecast ends');
 const b=agreement({models:[{id:'ecmwf_ifs025',hours:hrs(24,()=>({temp:5,precip:0.03}))},{id:'icon_eu',hours:hrs(12,()=>({temp:6,precip:0.03}))}]} as any,day0+11*3600);
 ok(!!b&&b.hours===12&&b.to-b.from===12*3600,'12 common model hours → 12 h window ('+b?.hours+')');
 ok(!!b&&b.summaries.every(s=>Math.abs((s.precip??0)-0.36)<1e-9),'both totals use the same 12 hours (0.36 mm)');
+
+// Release E fixtures (Release D review): missing precipitation, sub-hour horizon, visibility on a fractional grid.
+const rawFrom=(times:number[],cur:number,o:{rain?:(number|null)[];pop?:(number|null)[];vis?:number[]}={}):RawForecast=>({
+  current:{time:cur,temperature_2m:8,apparent_temperature:7,weather_code:2,is_day:1,wind_speed_10m:8,wind_direction_10m:0,relative_humidity_2m:70,pressure_msl:1015},
+  hourly:{time:times,temperature_2m:times.map(()=>8),rain:o.rain as number[]??times.map(()=>0),showers:times.map(()=>0),snowfall:times.map(()=>0),precipitation_probability:o.pop as number[]??times.map(()=>5),weather_code:times.map(()=>2),visibility:o.vis??times.map(()=>20000)},
+  daily:{time:[0,1,2].map(i=>day0+i*86400),temperature_2m_min:[2,2,2],temperature_2m_max:[9,9,9],precipitation_probability_max:[10,10,10],weather_code:[2,2,2],sunrise:[0,1,2].map(i=>day0+i*86400+8.5*3600),sunset:[0,1,2].map(i=>day0+i*86400+16*3600),uv_index_max:[1,1,1]}});
+const times=Array.from({length:60},(_,i)=>day0+i*3600);
+// Nulls from 16:00 on: the claim ends at 16:00, not "dry".
+const nulls=times.map(t=>t>=day0+16*3600?null:0);
+let f=decode(rawFrom(times,day0+10*3600,{rain:nulls,pop:nulls}));
+ok(f.hours.filter(h=>h.unknown).length===44,'null precipitation decoded as unknown, not zero');
+d=decision(f,now);
+ok(!!d&&d.sky.key==='Dry until {time} · later hours unavailable'&&d.sky.vars?.time===day0+16*3600,'nulls from 16:00 → dry until 16:00 only ('+d?.sky.key+')');
+p=plan(f,now,'walk');
+ok(p.until===day0+16*3600&&p.hours.every(h=>!h.hour.unknown),'planner stops at the first unknown hour');
+// All nulls: no claim at all.
+f=decode(rawFrom(times,day0+10*3600,{rain:times.map(()=>null),pop:times.map(()=>null)}));
+ok(decision(f,now)===null,'all precipitation unknown → no decision line');
+ok(outlook(f.hours.slice(10),u=>clock(u,'24'))==='','all unknown → no "no precipitation expected" outlook');
+// All-zero complete feed stays a 24-hour dry claim.
+f=decode(rawFrom(times,day0+10*3600));
+d=decision(f,now);ok(!!d&&d.sky.key==='Dry for the next 24 hours','complete all-zero feed → dry for the next 24 hours');
+// Exactly 24 samples from the hour under way, 40 min in: only 23 h 20 min covered → not a 24-hour claim.
+d=decision(mk(all.filter(h=>h.time>=day0+10*3600&&h.time<day0+34*3600)),now);
+ok(!!d&&d.sky.key==='Dry until {time} · later hours unavailable','24 samples at 10:40 cover 23 h 20 min → no 24-hour claim ('+d?.sky.key+')');
+// Visibility: Kathmandu grid (:15 UTC), current 20 min into the 14:00 local sample, which is index 6.
+const kt=Array.from({length:12},(_,i)=>ktmHour-6*3600+i*3600);
+f=decode(rawFrom(kt,ktmHour+5*60,{vis:kt.map((_,i)=>i===6?3100:100)}));
+ok(f.current.visibility===3100,'visibility from the containing hour on a :15 grid ('+f.current.visibility+')');
+f=decode(rawFrom(kt.slice(8),ktmHour+5*60));
+ok(Number.isNaN(f.current.visibility),'no containing hour → visibility unavailable');
 console.log(fails?fails+' FAILED':'ALL PASSED');process.exit(fails?1:0);

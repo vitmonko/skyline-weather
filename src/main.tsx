@@ -75,6 +75,10 @@ function App(){
   const [airport,setAirport]=useState<Airport|null>(null);
   // Choosing a place on the map selects it; recommendations are one tap away on the place and Today cards.
   const pick=choose;
+  // Leaving the overview (a city abroad → a Lithuanian place) swaps the whole layout, so the control that was used
+  // disappears: move focus to the new forecast's heading instead of letting it fall back to the page body.
+  const headingRef=useRef<HTMLHeadingElement>(null);
+  const focusForecast=useRef(false);
   const [mapTime,setMapTime]=useState<number|null>(urlTime);
   const [layer,setLayer]=useState<Layer>(urlLayer??(demo==='rain'?'precipitation':'temperature'));
   const [saved,setSaved]=useStored<Place[]>(demo?'demo-favorites':'favorites',[]);
@@ -136,6 +140,11 @@ function App(){
   const countryError=countryState.phase==='error';
   const placeError=!isMapped&&local.phase==='error';
   useEffect(()=>{
+    if(!focusForecast.current||!covered)return;
+    focusForecast.current=false;
+    headingRef.current?.focus({preventScroll:false});
+  },[selected.id,covered]);
+  useEffect(()=>{
     const media=matchMedia('(prefers-color-scheme: dark)');
     const onTheme=()=>setSystemDark(media.matches);
     const onOnline=()=>{setOnline(true);retry();};
@@ -182,6 +191,62 @@ function App(){
   const cityProblem=!demo&&(!online||stale||placeError||(covered&&countryError));
   const cityNotice=cityProblem?<div className="notice" role="status"><span>{stale?t('This forecast was last updated {age} and may be out of date.',{age:ago(age)})+' ':''}{!online?t('You’re offline.')+' ':''}{covered&&(countryError||!online)&&country?t('Showing the last saved map forecast.')+' ':''}{covered&&(countryError||!online)&&!country?t('The Lithuania forecast is unavailable.')+' ':''}{placeError?(forecast?t('Showing the last saved forecast: {name}.',{name:selected.name}):t('Forecast unavailable: {name}.',{name:selected.name})):''}</span><button onClick={retry}>{t('Retry')}</button></div>:undefined;
   const mapNotice=!demo&&(countryError||!online)?<div className="notice" role="status"><span>{!online?t('You’re offline.')+' ':''}{country?t('Showing the last saved map forecast.'):t('The Lithuania forecast is unavailable.')}</span><button onClick={retry}>{t('Retry')}</button></div>:undefined;
+  const pickFromMap=(place:Place)=>{if(!covered)focusForecast.current=true;pick(place);};
+  // One keyed map block and one keyed forecast block, ordered by coverage so reading order matches the layout.
+  const mapBlock=(
+      <motion.div key="map" className="map-block" initial={{opacity:0}} animate={{opacity:1}} transition={{duration:.3}}>
+        {!covered&&<h2 className="dashboard overview-heading">{t('Lithuania overview')}</h2>}
+        <WeatherMap country={country} observations={observations} sea={sea} forecast={mapForecast} settings={settings} selected={mapPlace} onSelect={pickFromMap} onAdvice={()=>setAdviceOpen(true)} onAirport={setAirport} warnings={warningState.cache?.data} radar={radarState.cache?.data} roads={roadState.cache?.data} layer={layer} onLayer={setLayer} time={mapTime} onTime={setMapTime} now={now}
+          options={mapOptions} setOptions={setMapOptions} saved={mapSaved} toggleSave={toggleMapSave} overview={!covered}
+          status={<div className="status" role="status"><span className={'status-dot '+(!online||countryError||placeError||stale?'warning':'')}/><span className="status-text">{status}</span><button className="icon-button refresh map-icon-button" aria-label={t('Refresh forecast')} onClick={retry} disabled={Boolean(demo)}><Icon name="refresh" size={17}/></button></div>}
+          notice={covered?cityNotice:mapNotice}/>
+      </motion.div>
+  );
+  const forecastBlock=(
+      <main key="forecast" className="dashboard" id="forecast" tabIndex={-1}>
+        <div className="context-row">
+          <h2 className="section-heading" id="forecast-heading" tabIndex={-1} ref={headingRef}>{t('Forecast for {name}',{name:selected.name})}</h2>
+          {saved.length>0&&<div className="saved-strip" aria-label={t('Saved locations')}>{saved.map(place=><button key={place.id} aria-pressed={selected.id===place.id} onClick={()=>choose(place)}>{place.name}</button>)}</div>}
+        </div>
+        {!covered&&cityNotice}
+        <SectionNav hide={[...(selected.lat<0?['seasons']:[]),...(covered?[]:['sea'])]}/>
+        <Today place={selected} forecast={forecast} nowcast={demo?sampleNowcast(nowSeconds,demo):nowcastState.cache?.data} warnings={placeWarnings} county={county} covered={covered} warningsReady={Boolean(warningState.cache)} warningsAt={warningState.cache?.data.fetched} settings={settings} now={nowSeconds||Math.floor(minutes/1000)} onAdvice={()=>setAdviceOpen(true)} saved={savedSelected} toggleSave={toggleSave} stale={stale} observations={observations}/>
+        <section className="page-section" id="plan" aria-labelledby="plan-heading">
+          <h3 className="section-label" id="plan-heading">{t('Plan')}</h3>
+          <BestTime forecast={forecast} now={nowSeconds||Math.floor(minutes/1000)} settings={settings}/>
+        </section>
+        <section className="page-section" id="now" aria-labelledby="now-heading">
+          <h3 className="section-label" id="now-heading">{t('Right now')}</h3>
+          <div className="row-national">
+            <NationalPanel set={observations} phase={demo?'ready':observationState.phase} settings={settings} now={nowSeconds}/>
+          </div>
+        </section>
+        <section className="page-section" id="hours" aria-labelledby="hours-heading">
+          <h3 className="section-label" id="hours-heading">{t('Next 48 hours')}</h3>
+          <HourlyStrip forecast={forecast} settings={settings} now={now} band={modelBand}/>
+        </section>
+        <section className="page-section" id="days" aria-labelledby="days-heading">
+          <h3 className="section-label" id="days-heading">{t('Coming days')}</h3>
+          <div className="row-3">
+            <DailyList forecast={forecast} settings={settings}/>
+            <ModelsPanel agreement={modelAgreement} phase={demo?'ready':ensembleState.phase} forecast={forecast} settings={settings}/>
+            <ClimatePanel climate={climate.id===selected.id?climate.data:undefined} phase={climate.phase} forecast={forecast} settings={settings}/>
+          </div>
+        </section>
+        {selected.lat>=0&&<section className="page-section" id="seasons" aria-labelledby="seasons-heading">
+          <h3 className="section-label" id="seasons-heading">{t('Seasons')}</h3>
+          <Seasons place={selected} now={nowSeconds||Math.floor(minutes/1000)} todayLength={forecast?.days[0]?.daylight} settings={settings}/>
+        </section>}
+        {covered&&<section className="page-section" id="sea" aria-labelledby="sea-heading">
+          <h3 className="section-label" id="sea-heading">{t('Baltic coast')}</h3>
+          <SeaPanel sea={sea} phase={demo?'ready':marineState.phase} settings={settings} now={nowSeconds} coastWind={coastWind}/>
+        </section>}
+        <section className="page-section" id="details" aria-labelledby="details-heading">
+          <h3 className="section-label" id="details-heading">{t('All details')} · {selected.name}</h3>
+          <Details forecast={forecast} settings={settings} air={air.id===selected.id?air.value:null} now={now} place={selected}/>
+        </section>
+      </main>
+  );
   return <MotionConfig reducedMotion="user">
     <div className="app" data-theme={dark?'dark':'light'} style={{'--sky-a':palette[0],'--sky-b':palette[1],'--sky-c':palette[2],'--accent':palette[3]} as CSSProperties}
       onTouchStart={event=>{if(window.scrollY===0&&!sheet)touch.current={x:event.touches[0].clientX,y:event.touches[0].clientY};}}
@@ -195,109 +260,7 @@ function App(){
       </header>
       {/* A city outside Lithuania leads with its own forecast, in reading order too; the Lithuania map follows as an overview. */}
       <div className={'page-flow'+(covered?'':' forecast-first')}>
-{covered?<>
-      <motion.div key="map" className="map-block" initial={{opacity:0}} animate={{opacity:1}} transition={{duration:.3}}>
-        {!covered&&<h2 className="dashboard overview-heading">{t('Lithuania overview')}</h2>}
-        <WeatherMap country={country} observations={observations} sea={sea} forecast={mapForecast} settings={settings} selected={mapPlace} onSelect={pick} onAdvice={()=>setAdviceOpen(true)} onAirport={setAirport} warnings={warningState.cache?.data} radar={radarState.cache?.data} roads={roadState.cache?.data} layer={layer} onLayer={setLayer} time={mapTime} onTime={setMapTime} now={now}
-          options={mapOptions} setOptions={setMapOptions} saved={mapSaved} toggleSave={toggleMapSave} overview={!covered}
-          status={<div className="status" role="status"><span className={'status-dot '+(!online||countryError||placeError||stale?'warning':'')}/><span className="status-text">{status}</span><button className="icon-button refresh map-icon-button" aria-label={t('Refresh forecast')} onClick={retry} disabled={Boolean(demo)}><Icon name="refresh" size={17}/></button></div>}
-          notice={covered?cityNotice:mapNotice}/>
-      </motion.div>
-      <main key="forecast" className="dashboard" id="forecast" tabIndex={-1}>
-        <div className="context-row">
-          <h2 className="section-heading">{t('Forecast for {name}',{name:selected.name})}</h2>
-          {saved.length>0&&<div className="saved-strip" aria-label={t('Saved locations')}>{saved.map(place=><button key={place.id} aria-pressed={selected.id===place.id} onClick={()=>choose(place)}>{place.name}</button>)}</div>}
-        </div>
-        {!covered&&cityNotice}
-        <SectionNav hide={[...(selected.lat<0?['seasons']:[]),...(covered?[]:['sea'])]}/>
-        <Today place={selected} forecast={forecast} nowcast={demo?sampleNowcast(nowSeconds,demo):nowcastState.cache?.data} warnings={placeWarnings} county={county} covered={covered} warningsReady={Boolean(warningState.cache)} warningsAt={warningState.cache?.data.fetched} settings={settings} now={nowSeconds||Math.floor(minutes/1000)} onAdvice={()=>setAdviceOpen(true)} saved={savedSelected} toggleSave={toggleSave} stale={stale} observations={observations}/>
-        <section className="page-section" id="plan" aria-labelledby="plan-heading">
-          <h3 className="section-label" id="plan-heading">{t('Plan')}</h3>
-          <BestTime forecast={forecast} now={nowSeconds||Math.floor(minutes/1000)} settings={settings}/>
-        </section>
-        <section className="page-section" id="now" aria-labelledby="now-heading">
-          <h3 className="section-label" id="now-heading">{t('Right now')}</h3>
-          <div className="row-national">
-            <NationalPanel set={observations} phase={demo?'ready':observationState.phase} settings={settings} now={nowSeconds}/>
-          </div>
-        </section>
-        <section className="page-section" id="hours" aria-labelledby="hours-heading">
-          <h3 className="section-label" id="hours-heading">{t('Next 48 hours')}</h3>
-          <HourlyStrip forecast={forecast} settings={settings} now={now} band={modelBand}/>
-        </section>
-        <section className="page-section" id="days" aria-labelledby="days-heading">
-          <h3 className="section-label" id="days-heading">{t('Coming days')}</h3>
-          <div className="row-3">
-            <DailyList forecast={forecast} settings={settings}/>
-            <ModelsPanel agreement={modelAgreement} phase={demo?'ready':ensembleState.phase} forecast={forecast} settings={settings}/>
-            <ClimatePanel climate={climate.id===selected.id?climate.data:undefined} phase={climate.phase} forecast={forecast} settings={settings}/>
-          </div>
-        </section>
-        {selected.lat>=0&&<section className="page-section" id="seasons" aria-labelledby="seasons-heading">
-          <h3 className="section-label" id="seasons-heading">{t('Seasons')}</h3>
-          <Seasons place={selected} now={nowSeconds||Math.floor(minutes/1000)} todayLength={forecast?.days[0]?.daylight} settings={settings}/>
-        </section>}
-        {covered&&<section className="page-section" id="sea" aria-labelledby="sea-heading">
-          <h3 className="section-label" id="sea-heading">{t('Baltic coast')}</h3>
-          <SeaPanel sea={sea} phase={demo?'ready':marineState.phase} settings={settings} now={nowSeconds} coastWind={coastWind}/>
-        </section>}
-        <section className="page-section" id="details" aria-labelledby="details-heading">
-          <h3 className="section-label" id="details-heading">{t('All details')} · {selected.name}</h3>
-          <Details forecast={forecast} settings={settings} air={air.id===selected.id?air.value:null} now={now} place={selected}/>
-        </section>
-      </main>
-      </>:<>
-      <main key="forecast" className="dashboard" id="forecast" tabIndex={-1}>
-        <div className="context-row">
-          <h2 className="section-heading">{t('Forecast for {name}',{name:selected.name})}</h2>
-          {saved.length>0&&<div className="saved-strip" aria-label={t('Saved locations')}>{saved.map(place=><button key={place.id} aria-pressed={selected.id===place.id} onClick={()=>choose(place)}>{place.name}</button>)}</div>}
-        </div>
-        {!covered&&cityNotice}
-        <SectionNav hide={[...(selected.lat<0?['seasons']:[]),...(covered?[]:['sea'])]}/>
-        <Today place={selected} forecast={forecast} nowcast={demo?sampleNowcast(nowSeconds,demo):nowcastState.cache?.data} warnings={placeWarnings} county={county} covered={covered} warningsReady={Boolean(warningState.cache)} warningsAt={warningState.cache?.data.fetched} settings={settings} now={nowSeconds||Math.floor(minutes/1000)} onAdvice={()=>setAdviceOpen(true)} saved={savedSelected} toggleSave={toggleSave} stale={stale} observations={observations}/>
-        <section className="page-section" id="plan" aria-labelledby="plan-heading">
-          <h3 className="section-label" id="plan-heading">{t('Plan')}</h3>
-          <BestTime forecast={forecast} now={nowSeconds||Math.floor(minutes/1000)} settings={settings}/>
-        </section>
-        <section className="page-section" id="now" aria-labelledby="now-heading">
-          <h3 className="section-label" id="now-heading">{t('Right now')}</h3>
-          <div className="row-national">
-            <NationalPanel set={observations} phase={demo?'ready':observationState.phase} settings={settings} now={nowSeconds}/>
-          </div>
-        </section>
-        <section className="page-section" id="hours" aria-labelledby="hours-heading">
-          <h3 className="section-label" id="hours-heading">{t('Next 48 hours')}</h3>
-          <HourlyStrip forecast={forecast} settings={settings} now={now} band={modelBand}/>
-        </section>
-        <section className="page-section" id="days" aria-labelledby="days-heading">
-          <h3 className="section-label" id="days-heading">{t('Coming days')}</h3>
-          <div className="row-3">
-            <DailyList forecast={forecast} settings={settings}/>
-            <ModelsPanel agreement={modelAgreement} phase={demo?'ready':ensembleState.phase} forecast={forecast} settings={settings}/>
-            <ClimatePanel climate={climate.id===selected.id?climate.data:undefined} phase={climate.phase} forecast={forecast} settings={settings}/>
-          </div>
-        </section>
-        {selected.lat>=0&&<section className="page-section" id="seasons" aria-labelledby="seasons-heading">
-          <h3 className="section-label" id="seasons-heading">{t('Seasons')}</h3>
-          <Seasons place={selected} now={nowSeconds||Math.floor(minutes/1000)} todayLength={forecast?.days[0]?.daylight} settings={settings}/>
-        </section>}
-        {covered&&<section className="page-section" id="sea" aria-labelledby="sea-heading">
-          <h3 className="section-label" id="sea-heading">{t('Baltic coast')}</h3>
-          <SeaPanel sea={sea} phase={demo?'ready':marineState.phase} settings={settings} now={nowSeconds} coastWind={coastWind}/>
-        </section>}
-        <section className="page-section" id="details" aria-labelledby="details-heading">
-          <h3 className="section-label" id="details-heading">{t('All details')} · {selected.name}</h3>
-          <Details forecast={forecast} settings={settings} air={air.id===selected.id?air.value:null} now={now} place={selected}/>
-        </section>
-      </main>
-      <motion.div key="map" className="map-block" initial={{opacity:0}} animate={{opacity:1}} transition={{duration:.3}}>
-        {!covered&&<h2 className="dashboard overview-heading">{t('Lithuania overview')}</h2>}
-        <WeatherMap country={country} observations={observations} sea={sea} forecast={mapForecast} settings={settings} selected={mapPlace} onSelect={pick} onAdvice={()=>setAdviceOpen(true)} onAirport={setAirport} warnings={warningState.cache?.data} radar={radarState.cache?.data} roads={roadState.cache?.data} layer={layer} onLayer={setLayer} time={mapTime} onTime={setMapTime} now={now}
-          options={mapOptions} setOptions={setMapOptions} saved={mapSaved} toggleSave={toggleMapSave} overview={!covered}
-          status={<div className="status" role="status"><span className={'status-dot '+(!online||countryError||placeError||stale?'warning':'')}/><span className="status-text">{status}</span><button className="icon-button refresh map-icon-button" aria-label={t('Refresh forecast')} onClick={retry} disabled={Boolean(demo)}><Icon name="refresh" size={17}/></button></div>}
-          notice={covered?cityNotice:mapNotice}/>
-      </motion.div>
-      </>}
+      {covered?[mapBlock,forecastBlock]:[forecastBlock,mapBlock]}
       </div>
       <div className="dashboard">
         <footer>

@@ -92,7 +92,7 @@ export function AirportPopup({airport,settings,metars,now,close}:{airport:Airpor
               {fresh&&metar.wspd!==undefined
                 ?<Metric icon="wind" label="Wind" value={speed(kt(metar.wspd),settings.wind)} note={[metar.wdir==='VRB'?t('variable'):metar.wdir!==undefined?compass(metar.wdir):'',metar.wgst?t('gusts {v}',{v:speed(kt(metar.wgst),settings.wind)}):''].filter(Boolean).join(' · ')}/>
                 :<Metric icon="wind" label="Wind" value={speed(current.wind,settings.wind)} note={[compass(current.direction),gust?t('gusts {v}',{v:speed(gust,settings.wind)}):''].filter(Boolean).join(' · ')}/>}
-              <Metric icon="eye" label="Visibility" value={(()=>{const m=fresh&&metar.visibility!==undefined?metar.visibility:current.visibility;return m>=10000?t('10 km or more'):m>=5000?amount(Math.round(m/1000),'km'):amount(Math.round(m/100)*100,'m');})()}/>
+              <Metric icon="eye" label="Visibility" value={(()=>{const m=fresh&&metar.visibility!==undefined?metar.visibility:current.visibility;return !Number.isFinite(m)?'—':m>=10000?t('10 km or more'):m>=5000?amount(Math.round(m/1000),'km'):amount(Math.round(m/100)*100,'m');})()}/>
               <Metric icon="cloudbase" label="Cloud base" value={fresh?metar.ceiling!==undefined?amount(Math.round(metar.ceiling*0.3048/10)*10,'m'):t('No low cloud'):percent(forecast?.hours.find(h=>h.time===current.time-current.time%3600)?.cloud??NaN)} note={fresh&&metar.ceiling!==undefined?amount(metar.ceiling,'ft'):fresh?undefined:t('Cloud cover')}/>
               <Metric icon="gauge" label="Pressure" value={amount(Math.round(fresh&&metar.qnh?metar.qnh:current.pressure),'hPa')} note={fresh&&metar.qnh?'QNH':undefined}/>
             </div>

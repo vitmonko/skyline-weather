@@ -18,8 +18,10 @@ export function BestTime({forecast,now,settings}:{forecast?:Forecast;now:number;
   const [activity,setActivity]=useStored<Activity>('plan-activity','walk');
   const result=useMemo(()=>forecast?plan(forecast,now,activity):null,[forecast,now,activity]);
   const when=(u:number)=>(date(u,{day:'numeric'})===date(now,{day:'numeric'})?t('today'):date(u,{day:'numeric'})===date(now+86400,{day:'numeric'})?t('tomorrow'):capital(date(u,{weekday:'long'})))+' '+clock(u,settings.clock);
-  const best=result?.best;
-  const bestHours=best&&result?result.hours.filter(h=>h.time>=best.from&&h.time<best.to):[];
+  const best=result?.best,fromNow=result?.fromNow;
+  // When the best window starts inside the good stretch already under way, one answer says it: go now.
+  const merged=Boolean(fromNow&&best&&best.from<fromNow.to);
+  const bestHours=!result?[]:merged?result.hours.filter(h=>h.time<fromNow!.to):best?result.hours.filter(h=>h.time>=best.from&&h.time<best.to):[];
   const reasons:string[]=[];
   if(bestHours.length){
     const wet=bestHours.reduce((s,h)=>s+waterTotal(h.hour),0);
@@ -41,14 +43,15 @@ export function BestTime({forecast,now,settings}:{forecast?:Forecast;now:number;
     </div>
     {!result||!result.hours.length?<div className="skeleton skeleton-chart"/>:<>
       <div className="bt-answer" aria-live="polite">
-        {result.fromNow&&<p className="bt-now"><span className="adv-chip good"><i aria-hidden="true"/>{t('Now|go')}</span> {t('Good from now until {time} ({n} min left)',{time:clock(result.fromNow.to,settings.clock),n:result.fromNow.minutes})}</p>}
+        {merged?<><span className="adv-chip good"><i aria-hidden="true"/>{t('Now|go')}</span><strong>{t('Good from now until {time} ({n} min left)',{time:clock(fromNow!.to,settings.clock),n:fromNow!.minutes})}</strong><p>{capital(reasons.join(' · '))}</p></>
+          :<>{fromNow&&<p className="bt-now"><span className="adv-chip good"><i aria-hidden="true"/>{t('Now|go')}</span> {t('Good from now until {time} ({n} min left)',{time:clock(fromNow.to,settings.clock),n:fromNow.minutes})}</p>}
         {best?<><span className={'adv-chip '+lvl}><i aria-hidden="true"/>{t(levelText[lvl])}</span><strong>{capital(when(best.from))}–{clock(best.to,settings.clock)}</strong><p>{capital(reasons.join(' · '))}</p></>
           :result.noData?<><strong>{t('Not enough forecast hours for a two-hour window')}</strong><p>{t('The forecast ends at {time}. Refresh later for more hours.',{time:when(result.until??now)})}</p></>
-          :<><span className="adv-chip poor"><i aria-hidden="true"/>{t('Poor|advice')}</span><strong>{reach<35?t('No good two-hour window before {time}',{time:when(result.until??now)}):t('No good two-hour window in the next 36 hours')}</strong>{result.noGood?.why&&<p>{t('Mostly because of {factor}.',{factor:t(factorText[result.noGood.why])})}</p>}</>}
+          :<><span className="adv-chip poor"><i aria-hidden="true"/>{t('Poor|advice')}</span><strong>{reach<35?t('No good two-hour window before {time}',{time:when(result.until??now)}):t('No good two-hour window in the next 36 hours')}</strong>{result.noGood?.why&&<p>{t('Mostly because of {factor}.',{factor:t(factorText[result.noGood.why])})}</p>}</>}</>}
         {result.avoid&&<p className="bt-avoid">{t('Avoid {from}–{to}: rain or snow',{from:when(result.avoid.from),to:clock(result.avoid.to,settings.clock)})}</p>}
       </div>
       <div className="bt-bars" aria-hidden="true">
-        {result.hours.map((h,i)=>{const on=best&&h.time>=best.from&&h.time<best.to;const newDay=i>0&&date(h.time,{day:'numeric'})!==date(result.hours[i-1].time,{day:'numeric'});
+        {result.hours.map((h,i)=>{const on=merged?h.time<fromNow!.to:best&&h.time>=best.from&&h.time<best.to;const newDay=i>0&&date(h.time,{day:'numeric'})!==date(result.hours[i-1].time,{day:'numeric'});
           return <span key={h.time} className={'bt-bar '+level(h.score)+(on?' on':'')+(h.dark?' dark':'')+(newDay?' day-start':'')} title={clock(h.time,settings.clock)+' · '+Math.round(h.score)}>
             <i style={{height:Math.max(6,h.score*0.44)+'px'}}/>{(i%6===0||newDay)&&<b>{newDay?capital(date(h.time,{weekday:'short'})):clock(h.time,settings.clock)}</b>}
           </span>;})}

@@ -46,7 +46,7 @@ export function Today({place,forecast,nowcast,warnings,county,warningsReady,sett
   const reading=covered&&near&&near.distance<=15?latest(near.station):null;
   const measured=reading&&reading.temp!==null&&now-reading.t<=90*60?{temp:reading.temp,feels:reading.feels,t:reading.t,name:stationName(near!.station),km:Math.round(near!.distance)}:null;
   // The 2-hour line only speaks when it adds something to a dry 12-hour outlook.
-  const dry12=hours.slice(0,12).every(h=>h.code<51&&h.rain+h.snow<0.1);
+  const dry12=hours.slice(0,12).every(h=>!h.unknown&&h.code<51&&h.rain+h.snow<0.1);
   const tomorrow=forecast?.days[1];
   const cast=nowcast?nowcastText(nowcast,now,settings.clock):null;
   // When the 15-minute forecast sees rain or snow in the next 2 hours, it speaks for that window.

@@ -4,7 +4,7 @@ import type {Place} from '../api/places';
 import type {Agreement} from '../api/ensemble';
 import {climatePeriod,dayOfYear,type Climate} from '../api/climate';
 import {latest,nationalSummary,nearestStation,stationName,type ObservationSet} from '../api/observations';
-import {ago,amount,clock,date,round,speed,temp,zone} from '../format';
+import {ago,amount,clock,date,round,speed,temp,zone,HOME_ZONE} from '../format';
 import type {Settings} from '../hooks/useSettings';
 import {Icon} from './Icon';
 import {capital,count,genitive,lang,locale,t,windFrom} from '../i18n';
@@ -124,7 +124,7 @@ export function NationalPanel({set,phase,settings,now}:{set?:ObservationSet;phas
   return <section className="panel forecast-panel insight-panel" aria-labelledby="national-title">
     <div className="section-title"><Icon name="gauge" size={19}/><h3 id="national-title">{t('Across Lithuania')}</h3><span>{national?count(national.count,['station','stations'],['stotis','stotys','stočių']):'LHMT'}</span></div>
     {!set||!national?<PanelState phase={phase} what="Station observations"/>:<>
-      <p className="source-line">{t('Latest reports, {time}',{time:clock(national.latestTime,settings.clock)})}</p>
+      <p className="source-line">{zone===HOME_ZONE?t('Latest reports, {time}',{time:clock(national.latestTime,settings.clock)}):t('Latest reports, {time} Lithuanian time',{time:clock(national.latestTime,settings.clock,HOME_ZONE)})}</p>
       <StationSpread set={set} settings={settings}/>
       <div className="national">
         <ul>

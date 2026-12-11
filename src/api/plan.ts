@@ -2,7 +2,7 @@
  * "When should I go out?" Simple, explainable scores per hour and activity, the best window in the
  * next 36 hours, and the one-line decision shown on the map's place card.
  */
-import {contiguous,nextHours,snowWater,waterTotal,type Forecast,type Hour} from './forecast';
+import {known,nextHours,snowWater,waterTotal,type Forecast,type Hour} from './forecast';
 import {feelsLike} from './advice';
 import type {ObservationSet} from './observations';
 import {latest,nearestStation} from './observations';
@@ -68,13 +68,13 @@ export interface Plan {
   noGood?:{why?:Factor};
   /** Too few consecutive forecast hours ahead for any full two-hour window: a data gap, not bad weather. */
   noData?:boolean;
-  /** End of the unbroken forecast run (unix seconds); later hours are not judged. */
+  /** End of the unbroken run with known precipitation (unix seconds); later hours are not judged. */
   until?:number;
   avoid?:{from:number;to:number};
 }
 export function plan(forecast:Forecast,now:number,activity:Activity,span=36):Plan{
-  // Only the unbroken run of hourly samples counts: a gap or a short feed must not stretch the answer.
-  const raw=contiguous(nextHours(forecast,span+1,now));
+  // Only the unbroken run of hourly samples with known precipitation counts: a gap, a missing value or a short feed must not stretch the answer.
+  const raw=known(nextHours(forecast,span+1,now));
   const hours:PlanHour[]=raw.map((h,i)=>{
     const recentWet=raw.slice(Math.max(0,i-3),i+1).some(x=>waterTotal(x)>=0.1);
     const ice=h.temp<=1&&(recentWet||(h.snowDepth??0)>=0.01);
@@ -110,7 +110,8 @@ export function plan(forecast:Forecast,now:number,activity:Activity,span=36):Pla
 
 /** The one-line answer for the map card: what the sky does next, and the best time to go out. */
 export function decision(forecast:Forecast,now:number){
-  const hours=contiguous(nextHours(forecast,24,now));
+  // 25 samples: at 10:40 the 24 hours ahead end inside the 25th. Missing precipitation ends the claim like a gap does.
+  const hours=known(nextHours(forecast,25,now));
   if(hours.length<3)return null;
   const until=hours[hours.length-1].time+3600;
   const wet=(h:Hour)=>waterTotal(h)>=0.2&&h.pop>=40;
@@ -121,7 +122,7 @@ export function decision(forecast:Forecast,now:number){
   }else{
     const start=hours.findIndex(wet);
     // "24 hours" only when the forecast really covers them; otherwise say where the data ends.
-    sky=start<0?(until-now>=23*3600?{key:'Dry for the next 24 hours'}:{key:'Dry until {time} · later hours unavailable',vars:{time:until}}):{key:isSnow(hours[start])?'Snow likely from {time}':'Rain likely from {time}',vars:{time:hours[start].time}};
+    sky=start<0?(until-now>=24*3600?{key:'Dry for the next 24 hours'}:{key:'Dry until {time} · later hours unavailable',vars:{time:until}}):{key:isSnow(hours[start])?'Snow likely from {time}':'Rain likely from {time}',vars:{time:hours[start].time}};
   }
   const p=plan(forecast,now,'walk',24);
   return {sky,best:p.best,fromNow:p.fromNow};
