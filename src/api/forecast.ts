@@ -14,23 +14,29 @@ export function weather(code: number): {kind:Condition;label:string} {
 export const snowWater=(cm:number)=>cm*10/7;
 /** Rain plus snow as liquid water, mm: the only honest way to add them. */
 export const waterTotal=(h:{rain:number;snow:number})=>h.rain+snowWater(h.snow);
-export interface Hour { time:number; temp:number; rain:number; snow:number; pop:number; code:number; gust?:number; wind?:number; windDir?:number; dew?:number; cloud?:number; snowDepth?:number; pressure?:number; }
+export interface Hour { time:number; temp:number; rain:number; snow:number; pop:number; code:number; gust?:number; wind?:number; windDir?:number; dew?:number; cloud?:number; snowDepth?:number; pressure?:number;
+  /** Precipitation amount or chance was missing from the feed: rain, snow and pop read 0 for drawing, but no dry or wet claim may rest on this hour. */
+  unknown?:true; }
 export interface Day { time:number; min:number; max:number; pop:number; code:number; sunrise:number; sunset:number; uv:number; sunshine?:number; daylight?:number; precipSum?:number; gustMax?:number; }
 export interface Current { time:number; temp:number; feels:number; code:number; day:boolean; wind:number; direction:number; humidity:number; pressure:number; visibility:number; }
 export interface Forecast { current:Current; hours:Hour[]; days:Day[]; }
 export type Country = Record<string, Forecast>;
 export type Cache<T> = {data:T; updated:number};
-interface RawForecast {
+export interface RawForecast {
   current:{time:number;temperature_2m:number;apparent_temperature:number;weather_code:number;is_day:number;wind_speed_10m:number;wind_direction_10m:number;relative_humidity_2m:number;pressure_msl:number};
   hourly:{time:number[];temperature_2m:number[];rain:number[];showers:number[];snowfall:number[];precipitation_probability:number[];weather_code:number[];visibility:number[];wind_gusts_10m?:number[];wind_speed_10m?:number[];wind_direction_10m?:number[];dew_point_2m?:number[];cloud_cover?:number[];snow_depth?:number[];pressure_msl?:number[]};
   daily:{time:number[];temperature_2m_min:number[];temperature_2m_max:number[];precipitation_probability_max:number[];weather_code:number[];sunrise:number[];sunset:number[];uv_index_max:number[];sunshine_duration?:number[];daylight_duration?:number[];precipitation_sum?:number[];wind_gusts_10m_max?:number[]};
 }
-function decode(raw:RawForecast):Forecast {
+export function decode(raw:RawForecast):Forecast {
   const {current:c,hourly:h,daily:d}=raw;
-  const index=Math.max(0,h.time.findIndex(time=>time===c.time-c.time%3600));
+  // Visibility from the sample whose hour contains the current time (samples sit on :15 or :45 in some zones); unknown stays unknown.
+  const index=sampleIndex(h.time.map(time=>({time})),c.time);
+  const seen=index>=0&&h.time[index]<=c.time?h.visibility?.[index]:undefined;
+  const num=(v:number|null|undefined)=>typeof v==='number'&&Number.isFinite(v);
   return {
-    current:{time:c.time,temp:c.temperature_2m,feels:c.apparent_temperature,code:c.weather_code,day:c.is_day===1,wind:c.wind_speed_10m,direction:c.wind_direction_10m,humidity:c.relative_humidity_2m,pressure:c.pressure_msl,visibility:h.visibility[index]},
-    hours:h.time.map((time,i)=>({time,temp:h.temperature_2m[i],rain:(h.rain[i]??0)+(h.showers[i]??0),snow:h.snowfall[i]??0,pop:h.precipitation_probability[i],code:h.weather_code[i],gust:h.wind_gusts_10m?.[i],wind:h.wind_speed_10m?.[i],windDir:h.wind_direction_10m?.[i],dew:h.dew_point_2m?.[i],cloud:h.cloud_cover?.[i],snowDepth:h.snow_depth?.[i],pressure:h.pressure_msl?.[i]})),
+    current:{time:c.time,temp:c.temperature_2m,feels:c.apparent_temperature,code:c.weather_code,day:c.is_day===1,wind:c.wind_speed_10m,direction:c.wind_direction_10m,humidity:c.relative_humidity_2m,pressure:c.pressure_msl,visibility:num(seen)?seen!:NaN},
+    hours:h.time.map((time,i)=>({time,temp:h.temperature_2m[i],rain:(h.rain[i]??0)+(h.showers[i]??0),snow:h.snowfall[i]??0,pop:h.precipitation_probability[i]??0,
+      ...(num(h.rain[i])&&num(h.showers[i])&&num(h.snowfall[i])&&num(h.precipitation_probability[i])?{}:{unknown:true as const}),code:h.weather_code[i],gust:h.wind_gusts_10m?.[i],wind:h.wind_speed_10m?.[i],windDir:h.wind_direction_10m?.[i],dew:h.dew_point_2m?.[i],cloud:h.cloud_cover?.[i],snowDepth:h.snow_depth?.[i],pressure:h.pressure_msl?.[i]})),
     days:d.time.map((time,i)=>({time,min:d.temperature_2m_min[i],max:d.temperature_2m_max[i],pop:d.precipitation_probability_max[i],code:d.weather_code[i],sunrise:d.sunrise[i],sunset:d.sunset[i],uv:d.uv_index_max[i],sunshine:d.sunshine_duration?.[i],daylight:d.daylight_duration?.[i],precipSum:d.precipitation_sum?.[i],gustMax:d.wind_gusts_10m_max?.[i]}))
   };
 }
@@ -77,6 +83,11 @@ export function contiguous<T extends {time:number}>(hours:T[]):T[]{
   const end=hours.findIndex((h,i)=>i>0&&h.time!==hours[i-1].time+3600);
   return end<0?hours:hours.slice(0,end);
 }
+/** The leading run of hours a weather claim can rest on: unbroken, with known precipitation. */
+export function known<T extends {time:number;unknown?:true}>(hours:T[]):T[]{
+  const run=contiguous(hours),end=run.findIndex(h=>h.unknown);
+  return end<0?run:run.slice(0,end);
+}
 /** Hours from the one under way onward. `now` (unix seconds) keeps a stale cached forecast from labelling a past hour as "Now". */
 export function nextHours(forecast:Forecast,count=36,now?:number) {
   const start=sampleIndex(forecast.hours,Math.max(forecast.current.time,now??0));
@@ -98,7 +109,8 @@ export function restOfToday(forecast:Forecast,now?:number):Day|undefined{
 /** Plain-language outlook for the next `span` hours, used beside current conditions. */
 const wetKinds:Condition[]=['rain','snow','storm'];
 export function outlook(hours:Hour[],clockLabel:(unix:number)=>string,span=12,currentCode?:number):string {
-  const window=hours.slice(0,span);
+  // Only hours with known precipitation can support "no precipitation expected".
+  const window=known(hours.slice(0,span));
   if(!window.length)return '';
   if(currentCode!==undefined&&wetKinds.includes(weather(currentCode).kind)){
     const dry=window.find(hour=>!wetKinds.includes(weather(hour.code).kind));

@@ -83,7 +83,7 @@ export const lt:Record<string,string>={
   'Precipitation {f} forecast vs {n} normal; a typical {month} brings {m}.':'Prognozuojama {f} kritulių, norma – {n}; per įprastą mėnesį ({month}) iškrinta {m}.',
   'Daily mean temperature versus normal: ':'Paros vidutinė temperatūra palyginti su norma: ','Warmer than normal':'Šilčiau nei įprasta','Colder':'Šalčiau',
   'Normals and records: ERA5 reanalysis via':'Normos ir rekordai: ERA5 reanalizė per','~25 km grid':'~25 km tinklelis','Records are for this calendar date in that period.':'Rekordai – šiai kalendorinei dienai per tą laikotarpį.',
-  'Across Lithuania':'Visoje Lietuvoje','Latest reports, {time}':'Naujausi duomenys, {time}','Warmest':'Šilčiausia','Coldest':'Šalčiausia','Strongest gust':'Stipriausias gūsis',
+  'Across Lithuania':'Visoje Lietuvoje','Latest reports, {time}':'Naujausi duomenys, {time}','Latest reports, {time} Lithuanian time':'Naujausi duomenys, {time} Lietuvos laiku','Warmest':'Šilčiausia','Coldest':'Šalčiausia','Strongest gust':'Stipriausias gūsis',
   'Wettest, 24 h':'Daugiausia kritulių, 24 val.','everywhere':'visur','Snow cover':'Sniego danga','{k} of {n}':'{k} iš {n}','stations ≥ 1 cm':'stotyse ≥ 1 cm',
   'Latest temperatures at {n} stations, from {a} to {b}, median {m}':'Naujausia temperatūra {n} stotyse: nuo {a} iki {b}, mediana {m}','Median':'Mediana',
   '{k} of {n} stations below {z}':'{k} iš {n} stočių žemiau {z}',
