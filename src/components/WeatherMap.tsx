@@ -515,10 +515,11 @@ export function WeatherMap({country,observations,sea,forecast,settings,selected,
           {options.airports!==false&&airports.map(airport=>{
             const [x,y]=project(airport.lon,airport.lat);
             // Badges near a city marker are pulled aside (offsets in CSS), with a leader line to the true location.
-            return <button key={airport.id} className={'map-airport ap-'+airport.id} style={{left:x/MW*100+'%',top:y/MH*100+'%'}} aria-label={t('{name} ({code}): flights and weather',{name:t(airport.name),code:airport.iata})} title={t(airport.name)} onClick={event=>{event.stopPropagation();onAirport(airport);}}>
+            // The wrapper only positions the anchor and leader; the visible badge is the button, so it has real bounds for touch, keyboard and focus.
+            return <div key={airport.id} className={'map-airport ap-'+airport.id} style={{left:x/MW*100+'%',top:y/MH*100+'%'}}>
               {airport.id!=='plq'&&<><span className="ap-leader"/><span className="ap-anchor"/></>}
-              <span className="ap-pin"><span className="airport-badge"><PlaneIcon size={14}/></span><span className="airport-code">{airport.iata}</span></span>
-            </button>;
+              <button type="button" className="ap-pin" aria-label={t('{name} ({code}): flights and weather',{name:t(airport.name),code:airport.iata})} title={t(airport.name)} onClick={event=>{event.stopPropagation();onAirport(airport);}}><span className="airport-badge"><PlaneIcon size={14}/></span><span className="airport-code">{airport.iata}</span></button>
+            </div>;
           })}
         </div>
       </div>

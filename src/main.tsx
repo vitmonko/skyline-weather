@@ -3,7 +3,7 @@ import {BestTime} from './components/BestTime';
 import {useCallback,useEffect,useMemo,useRef,useState,type CSSProperties} from 'react';
 import {createRoot} from 'react-dom/client';
 import {MotionConfig,motion} from 'framer-motion';
-import {fetchAir,fetchCountry,fetchNowcast,fetchPlace} from './api/forecast';
+import {fetchAir,fetchCountry,fetchNowcast,fetchPlace,upgradeLegacy,upgradeLegacyCountry} from './api/forecast';
 import {cities,inLithuania,placeZone,type Place} from './api/places';
 import {sampleClimate,sampleCountry,sampleEnsemble,sampleObservations,sampleSea,sampleNowcast} from './api/sample';
 import {fetchMarine} from './api/marine';
@@ -92,9 +92,10 @@ function App(){
   const touch=useRef<{x:number;y:number}|null>(null);
   const [pull,setPull]=useState(0);
   const isMapped=cities.some(city=>city.id===selected.id);
-  const countryState=useForecast('country-v3',demo?null:fetchCountry,refresh);
+  // v4/v5: saved forecasts carry precipitation completeness; older saves keep temperatures but lose their dry claims.
+  const countryState=useForecast('country-v4',demo?null:fetchCountry,refresh,{key:'country-v3',upgrade:upgradeLegacyCountry});
   const placeRequest=useCallback((signal:AbortSignal)=>fetchPlace(selected,signal),[selected]);
-  const local=useForecast('place-v4-'+selected.id+'@'+placeZone(selected),demo||isMapped?null:placeRequest,refresh);
+  const local=useForecast('place-v5-'+selected.id+'@'+placeZone(selected),demo||isMapped?null:placeRequest,refresh,{key:'place-v4-'+selected.id+'@'+placeZone(selected),upgrade:upgradeLegacy});
   const country=sample??countryState.cache?.data;
   const ensembleRequest=useCallback((signal:AbortSignal)=>fetchEnsemble(selected,signal),[selected]);
   const ensembleState=useForecast('models-v2-'+selected.id+'@'+placeZone(selected),demo?null:ensembleRequest,refresh);

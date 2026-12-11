@@ -1,7 +1,7 @@
 import {decision,plan} from '../src/api/plan';
 import {agreement} from '../src/api/ensemble';
 import {canonicalZone,clock,setZone,zoneOffset,date} from '../src/format';
-import {decode,outlook,type Forecast,type Hour,type RawForecast} from '../src/api/forecast';
+import {decode,outlook,precipOver,upgradeLegacy,upgradeLegacyCountry,type Forecast,type Hour,type RawForecast} from '../src/api/forecast';
 let fails=0;const ok=(c:boolean,m:string)=>{console.log((c?'PASS ':'FAIL ')+m);if(!c)fails++;};
 setZone('Europe/Vilnius');
 // 10 Dec 2026 10:40 Vilnius = 08:40 UTC
@@ -101,4 +101,19 @@ f=decode(rawFrom(kt,ktmHour+5*60,{vis:kt.map((_,i)=>i===6?3100:100)}));
 ok(f.current.visibility===3100,'visibility from the containing hour on a :15 grid ('+f.current.visibility+')');
 f=decode(rawFrom(kt.slice(8),ktmHour+5*60));
 ok(Number.isNaN(f.current.visibility),'no containing hour → visibility unavailable');
+// Release F fixtures (Release E review): saved pre-E forecasts, 24-hour totals and the Skyline model row.
+// A pre-E save stored missing precipitation as 0 with no flag: the upgrade keeps temperatures but drops every dry claim.
+const legacy=mk(all.map(({unknown,...h})=>h));
+const up=upgradeLegacy(legacy);
+ok(up.hours.every(h=>h.unknown)&&up.hours[3].temp===legacy.hours[3].temp,'pre-E cache: temperatures kept, precipitation unknown');
+ok(decision(up,now)===null&&!!plan(up,now,'walk').noData,'pre-E cache: no dry headline and no best window until refreshed');
+ok(precipOver(up,now)===null,'pre-E cache: no 24 h total');
+ok(upgradeLegacyCountry({vilnius:legacy}).vilnius.hours.every(h=>h.unknown),'pre-E country cache upgraded per city');
+// 24 h total: complete feed, short feed, one unknown hour, one missing hour.
+const tot=precipOver(mk(all.map(h=>({...h,rain:0.5}))),now);
+ok(!!tot&&Math.abs(tot.rain-12)<1e-9,'complete 24 h at 10:40: partial first and last hours prorated → 12 mm ('+tot?.rain+')');
+ok(precipOver(mk(all.filter(h=>h.time<day0+30*3600)),now)===null,'feed ending at 06:00 tomorrow → no 24 h total');
+ok(precipOver(mk(all.map(h=>h.time===day0+20*3600?{...h,unknown:true as const}:h)),now)===null,'one unknown hour → no 24 h total');
+ok(precipOver(mk(all.filter(h=>h.time!==day0+15*3600)),now)===null,'one missing hour → no 24 h total');
+ok(precipOver(mk(all),day0+11*3600)!==null,'on the hour, exactly 24 samples are enough');
 console.log(fails?fails+' FAILED':'ALL PASSED');process.exit(fails?1:0);

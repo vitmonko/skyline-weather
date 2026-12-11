@@ -28,7 +28,8 @@ function Metric({icon,label,value,note}:{icon:string;label:string;value:string;n
 
 export function AirportPopup({airport,settings,metars,now,close}:{airport:Airport;settings:Settings;metars?:MetarSet;now:number;close:()=>void}){
   const dialog=useRef<HTMLDialogElement>(null);
-  useEffect(()=>{dialog.current?.showModal();},[]);
+  // The dialog unmounts on close, so focus goes back to the control that opened it.
+  useEffect(()=>{const opener=document.activeElement as HTMLElement|null;dialog.current?.showModal();return ()=>{if(opener?.isConnected)opener.focus({preventScroll:true});};},[]);
   const [type,setType]=useState<FlightType>('departure');
   const [board,setBoard]=useState<{type:FlightType;data?:FlightBoard;error?:boolean}>({type});
   const [reload,setReload]=useState(0);

@@ -94,6 +94,24 @@ export function nextHours(forecast:Forecast,count=36,now?:number) {
   return start<0?[]:forecast.hours.slice(start,start+count);
 }
 
+/** Rain and snow (mm, cm) over the `span` hours from now, or null when any of those hours is missing, has unknown
+ *  precipitation or lies beyond the feed: an incomplete period must not read as dry. */
+export function precipOver(forecast:Forecast,now?:number,span=24):{rain:number;snow:number}|null{
+  const start=Math.max(forecast.current.time,now??0),end=start+span*3600;
+  const hours=nextHours(forecast,span+1,now).filter(h=>h.time<end);
+  if(!hours.length||hours[0].time>start||hours[hours.length-1].time+3600<end)return null;
+  if(hours.some((h,i)=>h.unknown||(i>0&&h.time-hours[i-1].time!==3600)))return null;
+  // The hour under way and the last hour count only for the part inside the period.
+  const share=(h:Hour)=>(Math.min(h.time+3600,end)-Math.max(h.time,start))/3600;
+  return {rain:hours.reduce((sum,h)=>sum+h.rain*share(h),0),snow:hours.reduce((sum,h)=>sum+h.snow*share(h),0)};
+}
+/** A forecast saved before precipitation completeness was tracked (pre-Release E): a missing amount was stored as 0 and
+ *  cannot be told from a real 0, so temperatures and wind are kept but every hour's precipitation is unknown until refreshed. */
+export function upgradeLegacy(forecast:Forecast):Forecast{
+  return {...forecast,hours:forecast.hours.map(h=>({...h,unknown:true as const}))};
+}
+export const upgradeLegacyCountry=(country:Country):Country=>Object.fromEntries(Object.entries(country).map(([id,f])=>[id,upgradeLegacy(f)]));
+
 /** Today's row as it stands now: chance and condition from the hours still to come, so the morning's snow does not
  *  outlive itself in the 10-day list. Temperatures keep the whole day's range. */
 export function restOfToday(forecast:Forecast,now?:number):Day|undefined{
