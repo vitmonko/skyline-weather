@@ -53,7 +53,7 @@ export function HourlyStrip({forecast,settings,now}:{forecast?:Forecast;settings
         </tbody>
       </table>
     </div>:<div className="skeleton skeleton-chart"/>}
-    {hours.length>0&&<p className="met-note">{t('Rain in mm, snow in cm per hour.')}{strong?' '+t('Gusts of {v} or more are highlighted.',{v:speed(STRONG_GUST,unit)}):''}</p>}
+    {hours.length>0&&<p className="met-note">{t('Rain in mm, snow in cm, for the hour starting at the time shown.')}{strong?' '+t('Gusts of {v} or more are highlighted.',{v:speed(STRONG_GUST,unit)}):''}</p>}
   </section>;
 }
 export function RangeBar({day,low,high,todayTemp}:{day:Day;low:number;high:number;todayTemp?:number}){
@@ -94,7 +94,7 @@ export function Details({forecast,settings,air,now,place}:{forecast?:Forecast;se
       <DetailTile label={t('Wind')} icon="wind" value={speed(current.wind,settings.wind)} extra={<span className="wind-direction"><span style={{rotate:current.direction+180+'deg'}}><Icon name="arrow" size={14}/></span> {capital(t('From {dir}',{dir:compass(current.direction),from:windFrom(current.direction)}))}</span>}/>
       <DetailTile label={t('Gusts · this hour')} icon="wind" value={hour?.gust!==undefined?speed(hour.gust,settings.wind):'—'} extra={today?.gustMax!==undefined?<span className="tile-note">{t('Today’s max {v}',{v:speed(today.gustMax,settings.wind)})}</span>:undefined}/>
       <DetailTile label={t('Humidity')} icon="drop" value={percent(current.humidity)} extra={hour?.dew!==undefined?<span className="tile-note">{t('Dew point {v}',{v:temp(hour.dew,settings.temperature)})}</span>:undefined}/>
-      <DetailTile label={t('Next 24 h precip.')} icon="rain" value={!next24?'—':rain24<0.1&&snow24<0.1?t('Dry'):[rain24>=0.1?amount(rain24,'mm'):'',snow24>=0.1?amount(snow24,'cm')+' '+t('snow'):''].filter(Boolean).join(' + ')} extra={!next24?<span className="tile-note">{t('Unavailable for part of this period')}</span>:today?.precipSum!==undefined?<span className="tile-note">{t('Today {v} in total',{v:amount(today.precipSum,'mm')})}</span>:undefined}/>
+      <DetailTile label={t('Next 24 h precip.')} icon="rain" value={!next24?'—':rain24<0.1&&snow24<0.1?t('Dry'):[rain24>=0.1?amount(rain24,'mm'):'',snow24>=0.1?amount(snow24,'cm')+' '+t('snow'):''].filter(Boolean).join(' + ')} extra={<span className="tile-note">{!next24?t('Unavailable for part of this period'):t('From {time}, whole hours',{time:clock(next24.from,settings.clock)})+(today?.precipSum!==undefined?' · '+t('Today {v} in total',{v:amount(today.precipSum,'mm')}):'')}</span>}/>
       <DetailTile label={t('Cloud cover')} icon="cloud" value={hour?.cloud!==undefined?percent(hour.cloud):'—'} extra={today?.sunshine!==undefined?<span className="tile-note">{t('Sunshine today {v} h',{v:amount(today.sunshine/3600,'')})}</span>:undefined}/>
       {hour?.snowDepth!==undefined&&<DetailTile label={t('Snow on ground')} icon="snow" value={hour.snowDepth>=0.005?amount(hour.snowDepth*100,'cm'):t('None')} extra={<span className="tile-note">{t('Modelled depth')}</span>}/>}
       <DetailTile label={t('Pressure')} icon="gauge" value={amount(current.pressure,'hPa')} extra={pressureChange!==undefined?<span className="tile-note">{Math.abs(pressureChange)<0.5?t('Steady over 3 h'):t(pressureChange>0?'Rising {v} over 3 h':'Falling {v} over 3 h',{v:amount(Math.abs(pressureChange),'hPa')})}</span>:undefined}/>

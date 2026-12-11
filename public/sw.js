@@ -1,4 +1,12 @@
 const CACHE = 'skyline-shell-v3';
+// The collection each published snapshot must carry. A 200 that parses but lacks it (a maintenance page, an error object)
+// must never replace the last good copy. An empty collection is valid: no warnings is an answer.
+const SNAPSHOTS = {'lhmt-observations.json':'stations','metar.json':'reports','warnings.json':'warnings','roads.json':'stations'};
+const validSnapshot = (url, data) => {
+  const key = SNAPSHOTS[new URL(url).pathname.split('/').pop()];
+  if(!key)return data!==null&&typeof data==='object';
+  return data!==null&&typeof data==='object'&&Number.isFinite(data.fetched)&&Array.isArray(data[key])&&data[key].every(item=>item!==null&&typeof item==='object');
+};
 const shell = ['./','./manifest.webmanifest','./icon.svg','./icon-192.png','./icon-512.png'];
 self.addEventListener('install', event => {
   event.waitUntil(caches.open(CACHE).then(async cache => {
@@ -31,8 +39,12 @@ self.addEventListener('fetch', event => {
     };
     event.respondWith(fetch(request).then(async response=>{
       if(response.ok){
-        // Only a snapshot that parses is kept as the last good copy.
-        try{await response.clone().json();const copy=response.clone();void caches.open(CACHE).then(cache=>cache.put(request,copy));}catch{return lastGood(response);}
+        // Only a snapshot that parses and has the expected shape is kept as the last good copy; anything else is served
+        // from that copy when there is one (the page then shows the copy's own fetch time).
+        let data;try{data=await response.clone().json();}catch{return lastGood(response);}
+        if(!validSnapshot(request.url,data))return lastGood(response);
+        const copy=response.clone();
+        event.waitUntil(caches.open(CACHE).then(cache=>cache.put(request,copy)));
         return response;
       }
       return response.status>=500||response.status===408||response.status===429?lastGood(response):response;

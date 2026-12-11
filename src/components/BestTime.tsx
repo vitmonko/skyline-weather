@@ -14,7 +14,7 @@ const glyph:Record<Activity,string>={walk:'walk',run:'run',bike:'bike',drive:'ca
 const levelText={good:'Good|advice',fair:'Fair|advice',poor:'Poor|advice'} as const;
 
 /** Best two-hour window in the next 36 hours for a chosen activity, with the reasons behind it. */
-export function BestTime({forecast,now,settings}:{forecast?:Forecast;now:number;settings:Settings}){
+export function BestTime({forecast,now,settings,pending}:{forecast?:Forecast;now:number;settings:Settings;pending?:boolean}){
   const [activity,setActivity]=useStored<Activity>('plan-activity','walk');
   const result=useMemo(()=>forecast?plan(forecast,now,activity):null,[forecast,now,activity]);
   const when=(u:number)=>(date(u,{day:'numeric'})===date(now,{day:'numeric'})?t('today'):date(u,{day:'numeric'})===date(now+86400,{day:'numeric'})?t('tomorrow'):capital(date(u,{weekday:'long'})))+' '+clock(u,settings.clock);
@@ -37,11 +37,13 @@ export function BestTime({forecast,now,settings}:{forecast?:Forecast;now:number;
   const reach=result?.until?Math.floor((result.until-now)/3600):36;
   const horizon=reach<35?t('Next {n} hours',{n:Math.max(0,reach)}):t('Next 36 hours');
   return <section className="panel forecast-panel best-time" aria-labelledby="best-title">
-    <div className="section-title"><Icon name="clock" size={19}/><h3 id="best-title">{t('Best time to go out')}</h3><span>{horizon}</span></div>
+    <div className="section-title"><Icon name="clock" size={19}/><h3 id="best-title">{t('Best time to go out')}</h3>{result&&!result.hours.length?null:<span>{horizon}</span>}</div>
     <div className="bt-activities" role="group" aria-label={t('Activity')}>
       {activities.map(a=><button key={a} aria-pressed={activity===a} onClick={()=>setActivity(a)}><Glyph name={glyph[a]} size={17}/>{t(names[a])}</button>)}
     </div>
-    {!result||!result.hours.length?<div className="skeleton skeleton-chart"/>:<>
+    {!result||!result.hours.length?(pending||!forecast?<div className="skeleton skeleton-chart"/>
+      // A forecast is here but no hour ahead has known precipitation (a saved copy awaiting refresh, or a broken feed): say so.
+      :<div className="bt-answer bt-unavailable" role="status"><strong>{t('Precipitation data unavailable')}</strong><p>{t('Saved temperatures are available. Reconnect to check precipitation and find a time to go out.')}</p></div>):<>
       <div className="bt-answer" aria-live="polite">
         {merged?<><span className="adv-chip good"><i aria-hidden="true"/>{t('Now|go')}</span><strong>{t('Good from now until {time} ({n} min left)',{time:clock(fromNow!.to,settings.clock),n:fromNow!.minutes})}</strong><p>{capital(reasons.join(' · '))}</p></>
           :<>{fromNow&&<p className="bt-now"><span className="adv-chip good"><i aria-hidden="true"/>{t('Now|go')}</span> {t('Good from now until {time} ({n} min left)',{time:clock(fromNow.to,settings.clock),n:fromNow.minutes})}</p>}

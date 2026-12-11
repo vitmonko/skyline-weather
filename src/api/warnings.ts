@@ -10,15 +10,17 @@ export interface Warning {
   /** MeteoAlarm EMMA_IDs: LT001–LT010 counties, LT801 the south-eastern Baltic and Curonian Lagoon. */
   areas:string[]; en:WarningText; lt?:WarningText;
 }
-export interface WarningSet { fetched:number; warnings:Warning[]; }
+export interface WarningSet { fetched:number; warnings:Warning[];
+  /** The service worker could not refresh and served the last good copy (header X-Skyline-Fallback). */
+  fallback?:boolean; }
 export const SEA_AREA='LT801';
 
 export async function fetchWarnings(signal:AbortSignal):Promise<WarningSet>{
   const response=await fetch('./data/warnings.json',{signal,cache:'no-cache'});
   if(!response.ok)throw new Error('Warnings unavailable');
   const data=await response.json() as WarningSet;
-  if(!Array.isArray(data.warnings))throw new Error('Warnings unavailable');
-  return data;
+  if(!Array.isArray(data.warnings)||!Number.isFinite(data.fetched))throw new Error('Warnings unavailable');
+  return response.headers.get('X-Skyline-Fallback')==='last-good'?{...data,fallback:true}:data;
 }
 
 /** MeteoAlarm awareness types → the icon and short label used in the UI. */
