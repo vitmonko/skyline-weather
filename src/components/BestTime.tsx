@@ -31,8 +31,11 @@ export function BestTime({forecast,now,settings}:{forecast?:Forecast;now:number;
     if(bestHours.some(h=>h.dark))reasons.push(t('after dark'));
   }
   const lvl=best?level(best.score):'poor';
+  // Say how far ahead the answer really reaches when the forecast is shorter than 36 hours.
+  const reach=result?.until?Math.floor((result.until-now)/3600):36;
+  const horizon=reach<35?t('Next {n} hours',{n:Math.max(0,reach)}):t('Next 36 hours');
   return <section className="panel forecast-panel best-time" aria-labelledby="best-title">
-    <div className="section-title"><Icon name="clock" size={19}/><h3 id="best-title">{t('Best time to go out')}</h3><span>{t('Next 36 hours')}</span></div>
+    <div className="section-title"><Icon name="clock" size={19}/><h3 id="best-title">{t('Best time to go out')}</h3><span>{horizon}</span></div>
     <div className="bt-activities" role="group" aria-label={t('Activity')}>
       {activities.map(a=><button key={a} aria-pressed={activity===a} onClick={()=>setActivity(a)}><Glyph name={glyph[a]} size={17}/>{t(names[a])}</button>)}
     </div>
@@ -40,7 +43,8 @@ export function BestTime({forecast,now,settings}:{forecast?:Forecast;now:number;
       <div className="bt-answer" aria-live="polite">
         {result.fromNow&&<p className="bt-now"><span className="adv-chip good"><i aria-hidden="true"/>{t('Now|go')}</span> {t('Good from now until {time} ({n} min left)',{time:clock(result.fromNow.to,settings.clock),n:result.fromNow.minutes})}</p>}
         {best?<><span className={'adv-chip '+lvl}><i aria-hidden="true"/>{t(levelText[lvl])}</span><strong>{capital(when(best.from))}–{clock(best.to,settings.clock)}</strong><p>{capital(reasons.join(' · '))}</p></>
-          :<><span className="adv-chip poor"><i aria-hidden="true"/>{t('Poor|advice')}</span><strong>{t('No good two-hour window in the next 36 hours')}</strong>{result.noGood?.why&&<p>{t('Mostly because of {factor}.',{factor:t(factorText[result.noGood.why])})}</p>}</>}
+          :result.noData?<><strong>{t('Not enough forecast hours for a two-hour window')}</strong><p>{t('The forecast ends at {time}. Refresh later for more hours.',{time:when(result.until??now)})}</p></>
+          :<><span className="adv-chip poor"><i aria-hidden="true"/>{t('Poor|advice')}</span><strong>{reach<35?t('No good two-hour window before {time}',{time:when(result.until??now)}):t('No good two-hour window in the next 36 hours')}</strong>{result.noGood?.why&&<p>{t('Mostly because of {factor}.',{factor:t(factorText[result.noGood.why])})}</p>}</>}
         {result.avoid&&<p className="bt-avoid">{t('Avoid {from}–{to}: rain or snow',{from:when(result.avoid.from),to:clock(result.avoid.to,settings.clock)})}</p>}
       </div>
       <div className="bt-bars" aria-hidden="true">

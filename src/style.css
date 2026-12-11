@@ -953,7 +953,7 @@ footer { flex-wrap:wrap; align-items:baseline; }
 .row-national>.panel { margin-top:0; }
 
 /* Hourly forecast as a table: labelled rows, scrolling hours, day breaks. */
-.met-scroll { overflow-x:auto; margin:0 -4px; padding:0 4px 6px; scrollbar-width:thin; scrollbar-color:var(--hair) transparent; }
+.met-scroll { position:relative; overflow-x:auto; margin:0 -4px; padding:0 4px 6px; scrollbar-width:thin; scrollbar-color:var(--hair) transparent; }
 .met-scroll:focus-visible { outline:2px solid currentColor; outline-offset:2px; border-radius:8px; }
 .met { border-collapse:separate; border-spacing:0; font-size:12.5px; font-variant-numeric:tabular-nums; }
 .met th,.met td { min-width:52px; height:30px; padding:0 4px; text-align:center; white-space:nowrap; color:var(--ink); font-weight:500; }
@@ -1032,8 +1032,13 @@ footer { flex-wrap:wrap; align-items:baseline; }
 
 /* Release C: forecast first for a city outside Lithuania; the Lithuania map follows as an overview. */
 .page-flow { display:flex; flex-direction:column; }
-.page-flow.forecast-first>.map-block { order:2; margin-top:28px; }
-.page-flow.forecast-first>.dashboard { order:1; }
+/* Release D: the forecast comes first in the DOM too, so reading and visual order match. */
+.page-flow.forecast-first>.map-block { margin-top:28px; }
+p.warn-badge { margin:0; }
+.pc-foot button.text-button { border:0; background:none; padding:6px 0; min-height:32px; font:inherit; font-weight:650; color:#9ee3d6; cursor:pointer; }
+.pc-foot button.text-button::after { content:" ↑"; }
+.pc-foot button.text-button:focus-visible { outline:2px solid #9ee3d6; outline-offset:2px; }
+p.pc-decision { margin:8px 0 0; }
 .overview-heading { display:block; margin-bottom:12px; font-size:clamp(20px,2vw,24px); font-weight:650; letter-spacing:-.03em; color:var(--ink); }
 .bt-now { display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:6px; font-weight:650; color:var(--ink); }
 .best-time .adv-chip.poor { color:#9b2f1f; }

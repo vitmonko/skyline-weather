@@ -27,6 +27,9 @@ jobs:
           node-version: '22'
       - name: Install dependencies
         run: npm install --no-audit --no-fund
+      - name: Unit tests
+        # Planner, time-zone and model-agreement checks; a failure stops the deploy and keeps the live site as it is.
+        run: npm test
       - name: Keep the last published data snapshots
         # Each file carries its own `fetched` time. Starting from the live copies means a failed fetch below
         # leaves the previous snapshot in place (shown with its age) instead of publishing a site without it.
@@ -58,6 +61,18 @@ jobs:
         continue-on-error: true
         timeout-minutes: 4
         run: node scripts/fetch-roads.mjs
+      - name: Report data snapshot ages
+        # One line per feed in the run summary: fetched time and age, so a stale fallback is visible without opening the site.
+        if: always()
+        run: |
+          node -e '
+            const fs=require("fs");const now=Date.now()/1000;const rows=["| Feed | Fetched (UTC) | Age |","|---|---|---|"];
+            for(const f of ["lhmt-observations","metar","warnings","roads"]){
+              try{const j=JSON.parse(fs.readFileSync("public/data/"+f+".json","utf8"));const age=Math.round((now-j.fetched)/60);
+                rows.push("| "+f+" | "+new Date(j.fetched*1000).toISOString().slice(0,16).replace("T"," ")+" | "+age+" min"+(age>90?" ⚠ stale":"")+" |");}
+              catch{rows.push("| "+f+" | missing | — |");}
+            }
+            fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY,"### Data snapshots\n\n"+rows.join("\n")+"\n");'
       - name: Type-check and build
         run: npm run build
       - name: Upload Pages artifact

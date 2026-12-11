@@ -2,7 +2,7 @@
  * "When should I go out?" Simple, explainable scores per hour and activity, the best window in the
  * next 36 hours, and the one-line decision shown on the map's place card.
  */
-import {nextHours,snowWater,waterTotal,type Forecast,type Hour} from './forecast';
+import {contiguous,nextHours,snowWater,waterTotal,type Forecast,type Hour} from './forecast';
 import {feelsLike} from './advice';
 import type {ObservationSet} from './observations';
 import {latest,nearestStation} from './observations';
@@ -60,16 +60,21 @@ export function hourScore(h:Hour,activity:Activity,isDark:boolean,iceRisk:boolea
 export interface PlanHour { time:number; score:number; dark:boolean; main?:Factor; hour:Hour; }
 export interface Plan {
   hours:PlanHour[];
-  /** Best full two-hour window that starts on or after the next full hour, over two consecutive hours. */
+  /** Best full two-hour window: two consecutive hourly samples, the first not yet begun. */
   best?:{from:number;to:number;score:number};
   /** The hour already under way and the next are both good: go now, with this much time left. */
   fromNow?:{to:number;minutes:number};
   /** Every full window scores poor; `why` is the factor that most often pulled hours down. */
   noGood?:{why?:Factor};
+  /** Too few consecutive forecast hours ahead for any full two-hour window: a data gap, not bad weather. */
+  noData?:boolean;
+  /** End of the unbroken forecast run (unix seconds); later hours are not judged. */
+  until?:number;
   avoid?:{from:number;to:number};
 }
 export function plan(forecast:Forecast,now:number,activity:Activity,span=36):Plan{
-  const raw=nextHours(forecast,span+1,now);
+  // Only the unbroken run of hourly samples counts: a gap or a short feed must not stretch the answer.
+  const raw=contiguous(nextHours(forecast,span+1,now));
   const hours:PlanHour[]=raw.map((h,i)=>{
     const recentWet=raw.slice(Math.max(0,i-3),i+1).some(x=>waterTotal(x)>=0.1);
     const ice=h.temp<=1&&(recentWet||(h.snowDepth??0)>=0.01);
@@ -77,41 +82,46 @@ export function plan(forecast:Forecast,now:number,activity:Activity,span=36):Pla
     const r=hourScore(h,activity,d,ice);
     return {time:h.time,score:r.score,main:r.main,dark:d,hour:h};
   });
-  const hourStart=Math.floor(now/3600)*3600;
-  const firstFull=now>hourStart+60?hourStart+3600:hourStart;
-  let best:Plan['best'];
+  // The sample under way (its start has passed) can only offer "from now"; full windows start at a sample still ahead.
+  const cur=hours[0]&&hours[0].time<now&&now<hours[0].time+3600?hours[0]:undefined;
+  let best:Plan['best'],candidates=0;
   for(let i=0;i+1<hours.length;i++){
-    if(hours[i].time<firstFull||hours[i+1].time!==hours[i].time+3600)continue;
+    if(hours[i].time<now)continue;
+    candidates++;
     const score=(hours[i].score+hours[i+1].score)/2;
     if(!best||score>best.score+1)best={from:hours[i].time,to:hours[i+1].time+3600,score};
   }
   let fromNow:Plan['fromNow'];
-  const cur=hours.find(h=>h.time===hourStart),next=hours.find(h=>h.time===hourStart+3600);
-  if(firstFull>hourStart&&cur&&next&&cur.score>=70&&next.score>=70)fromNow={to:next.time+3600,minutes:Math.round((next.time+3600-now)/60)};
+  const next=cur&&hours[1];
+  if(cur&&next&&cur.score>=70&&next.score>=70)fromNow={to:next.time+3600,minutes:Math.round((next.time+3600-now)/60)};
   let noGood:Plan['noGood'];
-  if(!best||best.score<45){
+  const noData=!candidates;
+  if(!noData&&best!.score<45){
     const counts=new Map<Factor,number>();
-    hours.filter(h=>h.time>=firstFull&&h.score<45&&h.main).forEach(h=>counts.set(h.main!,(counts.get(h.main!)??0)+1));
+    hours.filter(h=>h.time>=now&&h.score<45&&h.main).forEach(h=>counts.set(h.main!,(counts.get(h.main!)??0)+1));
     noGood={why:[...counts.entries()].sort((a,b)=>b[1]-a[1])[0]?.[0]};
   }
   let avoid:Plan['avoid'],run:number[]=[];
   const flush=()=>{if(run.length>=2&&(!avoid||run.length>(avoid.to-avoid.from)/3600))avoid={from:hours[run[0]].time,to:hours[run[run.length-1]].time+3600};run=[];};
-  hours.forEach((h,i)=>{if(h.time>=firstFull&&h.score<45&&!h.dark&&waterTotal(h.hour)>=0.1)run.push(i);else flush();});flush();
-  return {hours:hours.filter(h=>h.time>=hourStart).slice(0,span),best:noGood?undefined:best,fromNow,noGood,avoid};
+  hours.forEach((h,i)=>{if(h.time>=now&&h.score<45&&!h.dark&&waterTotal(h.hour)>=0.1)run.push(i);else flush();});flush();
+  const shown=hours.slice(0,span);
+  return {hours:shown,best:noGood||noData?undefined:best,fromNow,noGood,noData:noData||undefined,until:shown.length?shown[shown.length-1].time+3600:undefined,avoid};
 }
 
 /** The one-line answer for the map card: what the sky does next, and the best time to go out. */
 export function decision(forecast:Forecast,now:number){
-  const hours=nextHours(forecast,24,now);
+  const hours=contiguous(nextHours(forecast,24,now));
   if(hours.length<3)return null;
+  const until=hours[hours.length-1].time+3600;
   const wet=(h:Hour)=>waterTotal(h)>=0.2&&h.pop>=40;
   let sky:{key:string;vars?:Record<string,string|number>};
   if(wet(hours[0])){
     const end=hours.findIndex(h=>!wet(h));
-    sky=end<0?{key:isSnow(hours[0])?'Snow for the next hours':'Rain for the next hours'}:{key:isSnow(hours[0])?'Snow until about {time}':'Rain until about {time}',vars:{time:hours[end].time}};
+    sky=end<0?{key:isSnow(hours[0])?'Snow until at least {time}':'Rain until at least {time}',vars:{time:until}}:{key:isSnow(hours[0])?'Snow until about {time}':'Rain until about {time}',vars:{time:hours[end].time}};
   }else{
     const start=hours.findIndex(wet);
-    sky=start<0?{key:'Dry for the next 24 hours'}:{key:isSnow(hours[start])?'Snow likely from {time}':'Rain likely from {time}',vars:{time:hours[start].time}};
+    // "24 hours" only when the forecast really covers them; otherwise say where the data ends.
+    sky=start<0?(until-now>=23*3600?{key:'Dry for the next 24 hours'}:{key:'Dry until {time} · later hours unavailable',vars:{time:until}}):{key:isSnow(hours[start])?'Snow likely from {time}':'Rain likely from {time}',vars:{time:hours[start].time}};
   }
   const p=plan(forecast,now,'walk',24);
   return {sky,best:p.best,fromNow:p.fromNow};

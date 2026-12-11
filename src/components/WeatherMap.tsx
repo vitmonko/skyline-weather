@@ -40,6 +40,8 @@ type Props={
   country?:Country;observations?:ObservationSet;sea?:Sea;forecast?:Forecast;settings:Settings;selected:Place;onSelect:(place:Place)=>void;onAdvice:()=>void;onAirport:(airport:Airport)=>void;warnings?:WarningSet;radar?:RadarSet;roads?:RoadSet;
   layer:Layer;onLayer:(layer:Layer)=>void;time:number|null;onTime:(time:number|null|((previous:number|null)=>number|null))=>void;now?:number;options:MapOptions;setOptions:(options:MapOptions)=>void;
   saved:boolean;toggleSave:()=>void;status:ReactNode;notice?:ReactNode;
+  /** The map is a Lithuania overview below another place's forecast: links into that forecast would point at the wrong place. */
+  overview?:boolean;
 };
 const layers:{id:Layer;label:string;full:string;short:string;icon:string;group:'Live'|'Forecast'}[]=[
   {id:'temperature',label:'Temperature',full:'Temperature',short:'Temp.',icon:'temp',group:'Forecast'},
@@ -296,7 +298,7 @@ function decisionText(forecast:Forecast,now:number,settings:Settings){
 }
 
 /* ---------- Compact place card (Windy-style) ---------- */
-function PlaceCard({place,forecast,layer,time,live,road,settings,saved,toggleSave,onAdvice,now,covered}:{covered:boolean;place:Place;forecast?:Forecast;layer:Layer;time?:number;live?:{station:Station;obs:Observation;distance:number};road?:ReturnType<typeof nearestRoad>;settings:Settings;saved:boolean;toggleSave:()=>void;onAdvice:()=>void;now:number}){
+function PlaceCard({place,forecast,layer,time,live,road,settings,saved,toggleSave,onAdvice,now,covered,overview,onOpen}:{covered:boolean;overview?:boolean;onOpen:()=>void;place:Place;forecast?:Forecast;layer:Layer;time?:number;live?:{station:Station;obs:Observation;distance:number};road?:ReturnType<typeof nearestRoad>;settings:Settings;saved:boolean;toggleSave:()=>void;onAdvice:()=>void;now:number}){
   const line=forecast?decisionText(forecast,now,settings):null;
   const hour=forecast&&time?forecast.hours.find(h=>h.time===time):undefined;
   const day=forecast&&time?forecast.days.find(d=>date(d.time,{day:'numeric',month:'numeric'})===date(time,{day:'numeric',month:'numeric'})):undefined;
@@ -323,7 +325,7 @@ function PlaceCard({place,forecast,layer,time,live,road,settings,saved,toggleSav
       {layer==='temperature'&&condition?<Icon name={condition.kind==='clear'&&day&&time&&(time<day.sunrise||time>day.sunset)?'moon':condition.kind} size={34}/>:layer==='roads'&&road?<span className="pc-road" style={{background:roadColor(road.station.cat)}}><Icon name="road" size={22}/></span>:<Icon name={layer==='precipitation'?'drop':layer==='wind'?'wind':layer==='radar'?'radar':'pin'} size={30}/>}
       <div><strong>{big}</strong><span>{caption}</span>{layer==='roads'&&road&&<small className="pc-sub">{t('Road surface temperature')} · {clock(road.station.t,settings.clock)}</small>}</div>
     </div>
-    {line&&<a className="pc-decision" href="#plan">{line}<span aria-hidden="true"> →</span></a>}
+    {line&&(overview?<p className="pc-decision">{line}</p>:<a className="pc-decision" href="#plan">{line}<span aria-hidden="true"> →</span></a>)}
     {series.length>1&&<svg className="pc-spark" viewBox="0 0 220 52" role="img" aria-label={t('Next 24 hours: {a} to {b}',{a:temp(lo,settings.temperature),b:temp(hi,settings.temperature)})}>
       {series.map((h,i)=>{const w=waterTotal(h);if(w<0.05)return null;const ht=Math.min(12,2+w*4);return <rect key={h.time} x={pts[i][0]-2.5} y={52-ht} width="5" height={ht} rx="1.5" className={'pc-precip'+(snowWater(h.snow)>h.rain?' snow':'')}/>;})}
       <path d={'M'+pts.map(p=>p.join(',')).join(' L')} className="pc-line"/>
@@ -331,8 +333,9 @@ function PlaceCard({place,forecast,layer,time,live,road,settings,saved,toggleSav
     </svg>}
     <div className="pc-foot">
       {day&&<span>{t('High {a} · Low {b}',{a:temp(day.max,settings.temperature),b:temp(day.min,settings.temperature)})}</span>}
+      {overview?<button className="text-button pc-open" onClick={onOpen}>{t('Open forecast: {name}',{name:place.name})}</button>:<>
       <button className="pc-advice" onClick={onAdvice}><Icon name="spark" size={15}/>{t('Recommendations')}</button>
-      <a href="#forecast" className="text-button">{t('Full forecast')}</a>
+      <a href="#forecast" className="text-button">{t('Full forecast')}</a></>}
     </div>
   </aside>;
 }
@@ -374,7 +377,7 @@ function RoadSummary({set,settings}:{set:RoadSet;settings:Settings}){
 }
 
 /* ---------- The map explorer ---------- */
-export function WeatherMap({country,observations,sea,forecast,settings,selected,onSelect,onAdvice,onAirport,warnings,radar,roads,layer,onLayer,now,options,setOptions,saved,toggleSave,status,notice,time,onTime:setTime}:Props){
+export function WeatherMap({country,observations,sea,forecast,settings,selected,onSelect,onAdvice,onAirport,warnings,radar,roads,layer,onLayer,now,options,setOptions,saved,toggleSave,status,notice,time,onTime:setTime,overview}:Props){
   const systemMotion=usePrefersMotion();
   const motion=systemMotion&&options.animate;
   const isPhone=usePhone();
@@ -520,13 +523,16 @@ export function WeatherMap({country,observations,sea,forecast,settings,selected,
         </div>
       </div>
       {isPhone&&timeline}
-      {activeWarnings.length>0&&(()=>{const top=activeWarnings[0];const kind=warningKinds[top.type];return <a className={'warn-badge level-'+top.level} href="#today" aria-label={activeWarnings.length===1?t('1 weather warning in force or coming in the next 24 hours. Show details'):t('{n} weather warnings in force or coming in the next 24 hours. Show details',{n:activeWarnings.length})}>
-        <Icon name={kind?.icon??'spark'} size={14}/><span><strong>{t(levelName[top.level])}</strong> · {t(kind?.label??'Warning')}</span>{activeWarnings.length>1&&<span className="warn-more">+{activeWarnings.length-1}</span>}
-      </a>;})()}
-      {seaNow&&<a className="sea-badge" href="#sea" aria-label={t('Baltic Sea off Klaipėda: water {w}, waves {h}. Open the Baltic coast section',{w:seaNow.water,h:seaNow.wave})}>
+      {activeWarnings.length>0&&(()=>{const top=activeWarnings[0];const kind=warningKinds[top.type];
+        const label=activeWarnings.length===1?t('1 weather warning in force or coming in the next 24 hours. Show details'):t('{n} weather warnings in force or coming in the next 24 hours. Show details',{n:activeWarnings.length});
+        const body=<><Icon name={kind?.icon??'spark'} size={14}/><span><strong>{t(levelName[top.level])}</strong> · {t(kind?.label??'Warning')}</span>{activeWarnings.length>1&&<span className="warn-more">+{activeWarnings.length-1}</span>}</>;
+        // In the overview the page's Today card belongs to another place, so the badge informs rather than links.
+        return overview?<p className={'warn-badge level-'+top.level}><span className="sr-only">{t('Weather warnings in Lithuania:')} </span>{body}</p>
+          :<a className={'warn-badge level-'+top.level} href="#today" aria-label={label}>{body}</a>;})()}
+      {seaNow&&!overview&&<a className="sea-badge" href="#sea" aria-label={t('Baltic Sea off Klaipėda: water {w}, waves {h}. Open the Baltic coast section',{w:seaNow.water,h:seaNow.wave})}>
         <Icon name="wave" size={14}/><span><strong>{seaNow.water}</strong> {t('water')}</span><span><strong>{seaNow.wave}</strong> {t('waves')}</span>
       </a>}
-      <PlaceCard covered={covered} now={nowSec} place={selected} forecast={forecast} layer={layer} time={current} live={liveForSelected} road={roadForSelected} settings={settings} saved={saved} toggleSave={toggleSave} onAdvice={onAdvice}/>
+      <PlaceCard covered={covered} overview={overview} onOpen={()=>onSelect(selected)} now={nowSec} place={selected} forecast={forecast} layer={layer} time={current} live={liveForSelected} road={roadForSelected} settings={settings} saved={saved} toggleSave={toggleSave} onAdvice={onAdvice}/>
       {isPhone?<details className="legend-chip" open={legendOpen} onToggle={event=>setLegendOpen((event.currentTarget as HTMLDetailsElement).open)}>
         <summary>{t('Legend')}</summary>{legend}
       </details>:legend}
