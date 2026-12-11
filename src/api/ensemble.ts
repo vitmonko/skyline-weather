@@ -1,4 +1,5 @@
 import {placeZone,type Place} from './places';
+import {sampleIndex} from './forecast';
 
 /** Independent global/regional models served by Open-Meteo. Comparing them shows how certain the forecast is. */
 export const models = [
@@ -30,11 +31,13 @@ export async function fetchEnsemble(place:Place,signal:AbortSignal):Promise<Ense
 /** `precip` is null when the model's precipitation is incomplete for the window, so it is not counted. */
 export interface ModelSummary { id:ModelId; label:string; provider:string; high:number; low:number; precip:number|null; }
 export interface Agreement {
+  /** The one range every row covers: `hours` consecutive hourly samples from `from` to `to` (unix seconds). */
+  from:number; to:number; hours:number;
   /** Per hour: min/median/max across models, for the spread band. */
   band:{time:number;min:number;median:number;max:number}[];
   /** Mean of (max − min) over the window, °C. */
   spread:number;
-  /** Temperature agreement only; rain is summarised separately below. */
+  /** Temperature agreement only; precipitation is summarised separately below. */
   confidence:'High'|'Medium'|'Low';
   wetModels:number;
   /** Models with complete precipitation for the window. */
@@ -43,17 +46,24 @@ export interface Agreement {
 }
 const median=(values:number[])=>{const s=[...values].sort((a,b)=>a-b),m=s.length>>1;return s.length%2?s[m]:(s[m-1]+s[m])/2;};
 
-/** Summarise the next `span` hours from `now` (unix seconds). */
+/** Summarise up to `span` hours from the one under way at `now` (unix seconds). Every model is compared over the same
+ *  unbroken run of hours; when fewer than `span` are shared, the result says so in `hours` rather than claiming the span. */
 export function agreement(ensemble:Ensemble,now:number,span=24):Agreement|null{
-  const start=Math.floor(now/3600)*3600;
-  const raw=ensemble.models.map(m=>({id:m.id,hours:m.hours.filter(h=>h.time>=start).slice(0,span)})).filter(m=>m.hours.length>=Math.min(12,span));
-  // Compare every model over exactly the same hours.
-  const common=raw.length?raw[0].hours.map(h=>h.time).filter(time=>raw.every(m=>m.hours.some(h=>h.time===time))):[];
-  const windows=raw.map(m=>({id:m.id,hours:m.hours.filter(h=>common.includes(h.time))}));
-  if(windows.length<2||common.length<Math.min(12,span))return null;
-  const times=common;
-  const band=times.map(time=>{
-    const values=windows.map(m=>m.hours.find(h=>h.time===time)?.temp).filter((v):v is number=>Number.isFinite(v));
+  const minimum=Math.min(12,span);
+  const first=ensemble.models[0]?.hours??[];
+  const i0=sampleIndex(first,now);if(i0<0)return null;
+  const start=first[i0].time;
+  const expected=Array.from({length:span},(_,k)=>start+k*3600);
+  const temp=(m:ModelSeries,time:number)=>m.hours.find(h=>h.time===time);
+  // Models that miss the first hours entirely drop out; the rest share the longest run every one of them covers.
+  const usable=ensemble.models.filter(m=>expected.slice(0,minimum).every(time=>temp(m,time)));
+  if(usable.length<2)return null;
+  let n=0;while(n<span&&usable.every(m=>temp(m,expected[n])))n++;
+  if(n<minimum)return null;
+  const times=expected.slice(0,n);
+  const windows=usable.map(m=>({id:m.id,hours:times.map(time=>temp(m,time)!)}));
+  const band=times.map((time,k)=>{
+    const values=windows.map(m=>m.hours[k].temp);
     return {time,min:Math.min(...values),median:median(values),max:Math.max(...values)};
   });
   const spread=band.reduce((sum,b)=>sum+(b.max-b.min),0)/band.length;
@@ -61,5 +71,5 @@ export function agreement(ensemble:Ensemble,now:number,span=24):Agreement|null{
     const meta=models.find(x=>x.id===m.id)!;
     return {id:m.id,label:meta.label,provider:meta.provider,high:Math.max(...m.hours.map(h=>h.temp)),low:Math.min(...m.hours.map(h=>h.temp)),precip:m.hours.every(h=>Number.isFinite(h.precip))?m.hours.reduce((s,h)=>s+h.precip,0):null};
   });
-  return {band,spread,confidence:spread<=1.5?'High':spread<=3?'Medium':'Low',wetModels:summaries.filter(s=>s.precip!==null&&s.precip>=0.5).length,rainModels:summaries.filter(s=>s.precip!==null).length,summaries};
+  return {from:start,to:start+n*3600,hours:n,band,spread,confidence:spread<=1.5?'High':spread<=3?'Medium':'Low',wetModels:summaries.filter(s=>s.precip!==null&&s.precip>=0.5).length,rainModels:summaries.filter(s=>s.precip!==null).length,summaries};
 }

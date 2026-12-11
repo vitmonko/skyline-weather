@@ -64,18 +64,31 @@ export async function fetchAir(place:Place,signal:AbortSignal):Promise<number|nu
   const value=(await response.json()).current?.european_aqi;
   return typeof value==='number'?value:null;
 }
-/** Hours from the current hour onward. `now` (unix seconds) keeps a stale cached forecast from labelling a past hour as "Now". */
+/** Index of the sample whose hour contains `at` (samples are hourly, sorted, and may sit on :15 or :45 in zones such
+ *  as Asia/Kathmandu, so whole UTC hours cannot be assumed). Falls back to the first later sample. */
+export function sampleIndex(hours:{time:number}[],at:number){
+  let index=-1;
+  for(let i=0;i<hours.length;i++){if(hours[i].time<=at)index=i;else break;}
+  if(index>=0&&at<hours[index].time+3600)return index;
+  return hours.findIndex(h=>h.time>at);
+}
+/** The leading run of samples exactly one hour apart: a gap ends what the forecast can honestly claim. */
+export function contiguous<T extends {time:number}>(hours:T[]):T[]{
+  const end=hours.findIndex((h,i)=>i>0&&h.time!==hours[i-1].time+3600);
+  return end<0?hours:hours.slice(0,end);
+}
+/** Hours from the one under way onward. `now` (unix seconds) keeps a stale cached forecast from labelling a past hour as "Now". */
 export function nextHours(forecast:Forecast,count=36,now?:number) {
-  const start=Math.floor(Math.max(forecast.current.time,now??0)/3600)*3600;
-  return forecast.hours.filter(hour=>hour.time>=start).slice(0,count);
+  const start=sampleIndex(forecast.hours,Math.max(forecast.current.time,now??0));
+  return start<0?[]:forecast.hours.slice(start,start+count);
 }
 
 /** Today's row as it stands now: chance and condition from the hours still to come, so the morning's snow does not
  *  outlive itself in the 10-day list. Temperatures keep the whole day's range. */
 export function restOfToday(forecast:Forecast,now?:number):Day|undefined{
   const day=forecast.days[0];if(!day)return undefined;
-  const start=Math.floor(Math.max(forecast.current.time,now??0)/3600)*3600,end=forecast.days[1]?.time??day.time+86400;
-  const left=forecast.hours.filter(h=>h.time>=start&&h.time<end);
+  const end=forecast.days[1]?.time??day.time+86400;
+  const left=nextHours(forecast,48,now).filter(h=>h.time<end);
   if(!left.length)return day;
   const wet=left.filter(h=>h.code>=51);
   const code=wet.length?Math.max(...wet.map(h=>h.code)):Math.round(left.reduce((a,h)=>a+Math.min(3,h.code),0)/left.length);
