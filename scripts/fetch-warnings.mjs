@@ -24,7 +24,16 @@ const now = Number(process.env.NOW) || Math.floor(Date.now() / 1000);
 const alerts = feed.warnings.map(w => w.alert).filter(a => a && a.status === 'Actual');
 // A message that a later Update or Cancel refers to has been superseded.
 const superseded = new Set(alerts.flatMap(a => (a.references ?? '').split(/\s+/).map(r => r.split(',')[1]).filter(Boolean)));
-const text = info => info && {event: info.event, headline: info.headline, description: info.description, instruction: info.instruction};
+// Only printable strings are published; an unusable optional field is left out (the page and service worker check the same).
+const words = v => typeof v === 'string' && v.trim() ? v.trim() : undefined;
+// A message without an event name falls back to its headline; with neither, the record fails the page's check and the
+// whole snapshot is refused (the last good copy stays), rather than the warning silently disappearing.
+const text = info => {
+  if (!info) return undefined;
+  const out = {event: words(info.event) ?? words(info.headline)};
+  for (const key of ['headline', 'description', 'instruction']) if (words(info[key])) out[key] = words(info[key]);
+  return out;
+};
 const warnings = alerts.flatMap(a => {
   if (a.msgType === 'Cancel' || superseded.has(a.identifier)) return [];
   const info = a.info ?? [];

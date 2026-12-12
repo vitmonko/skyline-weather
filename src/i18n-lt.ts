@@ -356,4 +356,12 @@ export const lt:Record<string,string>={
   '{kind} now · later estimates unavailable':'{kind} dabar · vėlesnių įverčių nėra','Later estimates unavailable':'Vėlesnių įverčių nėra',
   'Link copied: {name}':'Nuoroda nukopijuota: {name}',
   '{section} couldn’t be shown. The rest of the forecast is still available.':'{section}: nepavyko parodyti. Likusi prognozė pasiekiama.','The map':'Žemėlapis',
+  // Release I: national warnings list, warning areas, 2-hour forecast failure
+  '1 weather warning in Lithuania, in force or in the next 24 hours. Show affected areas':'Lietuvoje galioja arba per 24 val. įsigalios orų įspėjimas. Rodyti, kur jis galioja',
+  '{n} weather warnings in Lithuania, in force or in the next 24 hours. Show affected areas':'Galiojantys ar per 24 val. įsigaliosiantys orų įspėjimai Lietuvoje: {n}. Rodyti, kur jie galioja',
+  'Weather warnings in Lithuania':'Orų įspėjimai Lietuvoje','Close the warnings list':'Uždaryti įspėjimų sąrašą',
+  'South-eastern Baltic and Curonian Lagoon':'Pietryčių Baltijos jūra ir Kuršių marios','{county} county':'{county} apskritis','Area not stated':'Vietovė nenurodyta',
+  'may be out of date':'gali būti pasenę',
+  'Two-hour rain and snow forecast unavailable.':'Dviejų valandų lietaus ir sniego prognozė nepasiekiama.','See the hourly forecast':'Žiūrėkite valandinę prognozę',
+  'estimates from {time}':'įverčiai gauti {time}',
 };

@@ -58,4 +58,13 @@ export async function runSwTests(ok){
   ok(r.status===200&&(await r.text()).includes('shell'),'sw: navigation 503 → installed app shell');
   r=await nav(new Response('missing',{status:404}));
   ok(r.status===404,'sw: navigation 404 is not masked');
+  // Release I: optional warning text never rejects a snapshot (the page cleans it); required fields still do.
+  store.delete('https://x.test/app/data/warnings.json');
+  const odd={fetched:1765450800,warnings:[{...good.warnings[0],en:{event:'Wind',description:{text:'x'}},lt:{description:'y'}}]};
+  r=await get('warnings.json',json(odd));
+  ok(!r.headers.get('X-Skyline-Fallback')&&JSON.parse(store.get('https://x.test/app/data/warnings.json')).fetched===odd.fetched,'sw: object description / Lithuanian text without event → accepted and kept (page cleans the text)');
+  r=await get('warnings.json',json({fetched:1765454400,warnings:[{...good.warnings[0],onset:9,expires:2}]}));
+  ok(r.headers.get('X-Skyline-Fallback')==='last-good'&&(await r.json()).fetched===odd.fetched,'sw: onset after expiry → last good copy');
+  r=await get('warnings.json',json({fetched:1765454400,warnings:[{...good.warnings[0],en:{event:'  '}}]}));
+  ok(r.headers.get('X-Skyline-Fallback')==='last-good','sw: blank event name → last good copy');
 }

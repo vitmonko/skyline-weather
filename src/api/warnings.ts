@@ -1,4 +1,5 @@
 import {counties} from './counties';
+import {genitive,t} from '../i18n';
 
 /**
  * Weather warnings issued by LHMT, via MeteoAlarm. feeds.meteoalarm.org does not allow browser requests,
@@ -16,14 +17,18 @@ export interface WarningSet { fetched:number; warnings:Warning[];
 export const SEA_AREA='LT801';
 
 const finite=(v:unknown):v is number=>typeof v==='number'&&Number.isFinite(v);
-const validText=(x:unknown):x is WarningText=>typeof x==='object'&&x!==null&&typeof (x as WarningText).event==='string';
-/** Every field the page reads: a record missing one (no area list, no English text, no times) would break the map or the
- *  Today card, so it can never be shown. Mirrors validWarning in public/sw.js. */
+/** Text the page can print: a non-empty string, trimmed. Anything else (an object, a number, blank) is unusable. */
+const words=(v:unknown)=>typeof v==='string'&&v.trim()?v.trim():undefined;
+/** The headline needs an event name; headline, description and instruction are optional details. */
+const usableText=(x:unknown)=>typeof x==='object'&&x!==null&&words((x as WarningText).event)!==undefined;
+/** Required fields: identity, level, kind, a real time range, an area list and an English event name. A record missing
+ *  one would break the map or the Today card, so it can never be shown. Optional text is cleaned by normalizeWarningSet
+ *  instead of rejecting the warning. Mirrors the warnings check in public/sw.js. */
 export function validWarning(w:unknown):w is Warning{
   if(typeof w!=='object'||w===null)return false;
   const x=w as Warning;
-  return typeof x.id==='string'&&[2,3,4].includes(x.level)&&finite(x.type)&&finite(x.sent)&&finite(x.onset)&&finite(x.expires)
-    &&Array.isArray(x.areas)&&x.areas.every(a=>typeof a==='string')&&validText(x.en)&&(x.lt===undefined||validText(x.lt));
+  return typeof x.id==='string'&&[2,3,4].includes(x.level)&&finite(x.type)&&finite(x.sent)&&finite(x.onset)&&finite(x.expires)&&x.onset<=x.expires
+    &&Array.isArray(x.areas)&&x.areas.every(a=>typeof a==='string')&&usableText(x.en);
 }
 /** A whole snapshot is accepted or rejected: dropping one bad record would turn "1 warning" into a clean "no warnings".
  *  `warnings: []` stays a valid answer. */
@@ -32,11 +37,26 @@ export function validWarningSet(data:unknown):data is WarningSet{
   const x=data as WarningSet;
   return finite(x.fetched)&&Array.isArray(x.warnings)&&x.warnings.every(validWarning);
 }
+function cleanText(x:unknown):WarningText|undefined{
+  if(!usableText(x))return undefined;
+  const o=x as Record<string,unknown>,out:WarningText={event:words(o.event)!};
+  for(const key of ['headline','description','instruction'] as const){const v=words(o[key]);if(v)out[key]=v;}
+  return out;
+}
+/** A valid snapshot with every text field made printable: an unusable optional detail (an object description, a blank
+ *  instruction, a Lithuanian text without an event) is dropped, and the warning itself stays. Throws on an invalid
+ *  snapshot so the last good copy stands. */
+export function normalizeWarningSet(data:unknown):WarningSet{
+  if(!validWarningSet(data))throw new Error('Warnings unavailable');
+  return {fetched:data.fetched,...(data.fallback?{fallback:true}:{}),warnings:data.warnings.map(w=>{
+    const lt=cleanText(w.lt);
+    return {id:w.id,level:w.level,type:w.type,sent:w.sent,onset:w.onset,expires:w.expires,areas:[...w.areas],en:cleanText(w.en)!,...(lt?{lt}:{})};
+  })};
+}
 export async function fetchWarnings(signal:AbortSignal):Promise<WarningSet>{
   const response=await fetch('./data/warnings.json',{signal,cache:'no-cache'});
   if(!response.ok)throw new Error('Warnings unavailable');
-  const data:unknown=await response.json();
-  if(!validWarningSet(data))throw new Error('Warnings unavailable');
+  const data=normalizeWarningSet(await response.json());
   return response.headers.get('X-Skyline-Fallback')==='last-good'?{...data,fallback:true}:data;
 }
 
@@ -68,6 +88,16 @@ export function countyAt(lat:number,lon:number):string|undefined{
   return best&&best.d<0.04?best.id:undefined;
 }
 export const countyName=(id:string)=>counties.find(c=>c.id===id)?.name;
+/** "Klaipėda county", "South-eastern Baltic and Curonian Lagoon": MeteoAlarm areas in words. */
+export function areaLabel(id:string){
+  if(id===SEA_AREA)return t('South-eastern Baltic and Curonian Lagoon');
+  const name=countyName(id);
+  return name?t('{county} county',{county:genitive(name)}):id;
+}
+/** Warnings in force now or starting within `ahead` seconds anywhere in Lithuania, most severe first: the national list. */
+export function activeWarnings(set:WarningSet|undefined,now:number,ahead=24*3600){
+  return (set?.warnings??[]).filter(w=>w.expires>now&&w.onset<now+ahead).sort((a,b)=>b.level-a.level||a.onset-b.onset);
+}
 
 /** Warnings for an area that are in force now or start within `ahead` seconds, most severe first. */
 export function warningsFor(set:WarningSet|undefined,area:string|undefined,now:number,ahead=36*3600){

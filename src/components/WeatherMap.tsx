@@ -14,13 +14,13 @@ import {Icon} from './Icon';
 import {airports,type Airport} from '../api/airports';
 import {counties} from '../api/counties';
 import {mainRoads,roadLabels} from '../api/mainroads';
-import {countyLevels,levelName,SEA_AREA,warningKinds,type WarningSet} from '../api/warnings';
+import {activeWarnings as nationalWarnings,areaLabel,countyLevels,levelName,SEA_AREA,warningKinds,type Warning,type WarningSet} from '../api/warnings';
 import {summarizePrecip} from '../api/mapSummary';
 import {gripLabel,hazardous,nearestRoad,roadCategories,roadColor,roadLabel,roadsLatest,type RoadSet} from '../api/roads';
 import {loadMosaic,mosaicX,mosaicY,RADAR_BOUNDS,type RadarSet} from '../api/radar';
 import {PlaneIcon} from './AirportPopup';
 import {decision} from '../api/plan';
-import {capital,count,genitive,t,windFrom} from '../i18n';
+import {capital,count,genitive,lang,t,windFrom} from '../i18n';
 import {FieldRenderer,rainStops,tempColor,tempStops,windStops,type FieldLayer,type FieldSample} from './fieldRenderer';
 
 /** `live` is the observed (LHMT stations) layer; the others are forecast layers. */
@@ -384,6 +384,27 @@ function RoadSummary({set,settings,now}:{set:RoadSet;settings:Settings;now:numbe
   </div>;
 }
 
+/* ---------- National warnings list ---------- */
+/** The warnings the map badge counts, with their areas, validity and source, in Lithuanian time. */
+function WarningList({list,set,settings,now,close,headingRef}:{list:Warning[];set:WarningSet;settings:Settings;now:number;close:()=>void;headingRef:React.RefObject<HTMLHeadingElement|null>}){
+  const day=(unix:number)=>date(unix,{weekday:'short',day:'numeric'});
+  const at=(unix:number)=>(day(unix)===day(now)?'':capital(date(unix,{weekday:'short'}))+' ')+clock(unix,settings.clock);
+  const stale=now-set.fetched>STALE_FEED;
+  return <div className="warn-list" id="warn-list" role="region" aria-labelledby="warn-list-title" onKeyDown={event=>{if(event.key==='Escape'){event.stopPropagation();close();}}}>
+    <div className="warn-list-head">
+      <h3 id="warn-list-title" tabIndex={-1} ref={headingRef}>{t('Weather warnings in Lithuania')}</h3>
+      <button type="button" className="warn-list-close" aria-label={t('Close the warnings list')} onClick={close}><Icon name="close" size={16}/></button>
+    </div>
+    <ul>{list.map(w=>{const kind=warningKinds[w.type];const tx=lang()==='lt'&&w.lt?w.lt:w.en;return <li key={w.id} className={'level-'+w.level}>
+      <span className="warning-level">{t(levelName[w.level])} · {t(kind?.label??'Warning')}</span>
+      <strong>{capital(tx.event)}</strong>
+      <span className="warn-areas">{w.areas.length?w.areas.map(areaLabel).join(', '):t('Area not stated')}</span>
+      <small>{w.onset<=now?t('In force until {time}',{time:at(w.expires)}):t('From {from} to {to}',{from:at(w.onset),to:at(w.expires)})}</small>
+    </li>;})}</ul>
+    <p className="warn-list-source">{t('Warnings: LHMT via')} <a href="https://meteoalarm.org/en/live/region/LT" target="_blank" rel="noreferrer">MeteoAlarm</a> · <span className={stale?'feed-stale':''}>{t('checked {time}',{time:at(set.fetched)})}</span>{set.fallback&&<span className="feed-stale"> · {t('Couldn’t refresh')}</span>}{stale&&<span className="feed-stale"> · {t('may be out of date')}</span>}</p>
+  </div>;
+}
+
 /* ---------- The map explorer ---------- */
 export function WeatherMap({country,observations,sea,forecast,settings,selected,onSelect,onAdvice,onAirport,warnings,radar,roads,layer,onLayer,now,options,setOptions,saved,toggleSave,status,notice,time,onTime:setTime,overview}:Props){
   const systemMotion=usePrefersMotion();
@@ -398,7 +419,14 @@ export function WeatherMap({country,observations,sea,forecast,settings,selected,
   const nowSec=now??forecast?.current.time??Math.floor(Date.now()/1000);
   const tint=useMemo(()=>countyLevels(warnings,nowSec),[warnings,nowSec]);
   const seaWarning=tint[SEA_AREA]??0;
-  const activeWarnings=useMemo(()=>(warnings?.warnings??[]).filter(w=>w.expires>nowSec&&w.onset<nowSec+24*3600),[warnings,nowSec]);
+  const activeWarnings=useMemo(()=>nationalWarnings(warnings,nowSec),[warnings,nowSec]);
+  // The badge counts warnings across Lithuania, so it opens that same list (not the selected place's Today card).
+  const [warnOpen,setWarnOpen]=useState(false);
+  const warnBadge=useRef<HTMLButtonElement>(null);
+  const warnHeading=useRef<HTMLHeadingElement>(null);
+  useEffect(()=>{if(warnOpen)warnHeading.current?.focus();},[warnOpen]);
+  const closeWarnings=useCallback(()=>{setWarnOpen(false);warnBadge.current?.focus();},[]);
+  const showWarnList=warnOpen&&activeWarnings.length>0&&Boolean(warnings);
   const [playing,setPlaying]=useState(false);
   const forecasts=useMemo(()=>country?cities.filter(city=>country[city.id]).map(city=>({city,hours:nextHours(country[city.id],49,now)})):[],[country,now]);
   const forecastTimes=useMemo(()=>forecasts[0]?.hours.map(h=>h.time)??[],[forecasts]);
@@ -533,11 +561,11 @@ export function WeatherMap({country,observations,sea,forecast,settings,selected,
       </div>
       {isPhone&&timeline}
       {activeWarnings.length>0&&(()=>{const top=activeWarnings[0];const kind=warningKinds[top.type];
-        const label=activeWarnings.length===1?t('1 weather warning in force or coming in the next 24 hours. Show details'):t('{n} weather warnings in force or coming in the next 24 hours. Show details',{n:activeWarnings.length});
-        const body=<><Icon name={kind?.icon??'spark'} size={14}/><span><strong>{t(levelName[top.level])}</strong> · {t(kind?.label??'Warning')}</span>{activeWarnings.length>1&&<span className="warn-more">+{activeWarnings.length-1}</span>}</>;
-        // In the overview the page's Today card belongs to another place, so the badge informs rather than links.
-        return overview?<p className={'warn-badge level-'+top.level}><span className="sr-only">{t('Weather warnings in Lithuania:')} </span>{body}</p>
-          :<a className={'warn-badge level-'+top.level} href="#today" aria-label={label}>{body}</a>;})()}
+        const label=activeWarnings.length===1?t('1 weather warning in Lithuania, in force or in the next 24 hours. Show affected areas'):t('{n} weather warnings in Lithuania, in force or in the next 24 hours. Show affected areas',{n:activeWarnings.length});
+        return <button type="button" ref={warnBadge} className={'warn-badge level-'+top.level} aria-label={label} aria-expanded={showWarnList} aria-controls={showWarnList?'warn-list':undefined} onClick={()=>showWarnList?closeWarnings():setWarnOpen(true)}>
+          <Icon name={kind?.icon??'spark'} size={14}/><span><strong>{t(levelName[top.level])}</strong> · {t(kind?.label??'Warning')}</span>{activeWarnings.length>1&&<span className="warn-more">+{activeWarnings.length-1}</span>}
+        </button>;})()}
+      {showWarnList&&<WarningList list={activeWarnings} set={warnings!} settings={settings} now={nowSec} close={closeWarnings} headingRef={warnHeading}/>}
       {seaNow&&!overview&&<a className="sea-badge" href="#sea" aria-label={t('Baltic Sea off Klaipėda: water {w}, waves {h}. Open the Baltic coast section',{w:seaNow.water,h:seaNow.wave})}>
         <Icon name="wave" size={14}/><span><strong>{seaNow.water}</strong> {t('water')}</span><span><strong>{seaNow.wave}</strong> {t('waves')}</span>
       </a>}

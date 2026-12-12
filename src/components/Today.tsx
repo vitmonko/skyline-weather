@@ -1,4 +1,4 @@
-import {castWet as wetStep,nextHours,nowcastClaim,outlook,weather,type Forecast,type NowcastStep} from '../api/forecast';
+import {castMode,castWet as wetStep,nextHours,nowcastClaim,outlook,weather,type Forecast,type NowcastStep} from '../api/forecast';
 import type {Place} from '../api/places';
 import {countyName,levelName,warningKinds,type Warning} from '../api/warnings';
 import {amount,clock,date,temp} from '../format';
@@ -31,8 +31,10 @@ function nowcastText(steps:NowcastStep[],now:number,setting:Settings['clock']){
   return {text,ahead:c.steps,run:c.run};
 }
 
-export function Today({place,forecast,nowcast,warnings,county,warningsReady,settings,now,onAdvice,saved,toggleSave,stale,observations,warningsAt,warningsFallback,covered=true}:{
-  place:Place;forecast?:Forecast;nowcast?:NowcastStep[];warnings:Warning[];county?:string;warningsReady:boolean;settings:Settings;now:number;onAdvice:()=>void;
+export function Today({place,forecast,nowcast,nowcastFailed=false,nowcastAt,onRetry,warnings,county,warningsReady,settings,now,onAdvice,saved,toggleSave,stale,observations,warningsAt,warningsFallback,covered=true}:{
+  place:Place;forecast?:Forecast;nowcast?:NowcastStep[];
+  /** The latest 2-hour request failed; `nowcastAt` (ms) is when the saved estimates, if any, were fetched. */
+  nowcastFailed?:boolean;nowcastAt?:number;onRetry?:()=>void;warnings:Warning[];county?:string;warningsReady:boolean;settings:Settings;now:number;onAdvice:()=>void;
   saved:boolean;toggleSave:()=>void;stale?:boolean;observations?:ObservationSet;warningsAt?:number;warningsFallback?:boolean;covered?:boolean;
 }){
   const hours=forecast?nextHours(forecast,24,now):[];
@@ -48,7 +50,11 @@ export function Today({place,forecast,nowcast,warnings,county,warningsReady,sett
   const cast=nowcast?nowcastText(nowcast,now,settings.clock):null;
   // When the 15-minute forecast sees rain or snow in the next 2 hours, it speaks for that window.
   const castWet=Boolean(cast&&cast.run.some(wetStep));
-  const showCast=!cast||castWet||!dry12;
+  // A failed request with nothing usable saved is a terminal state, not "checking"; usable saved estimates keep their age.
+  const mode=castMode(nowcastFailed,nowcast?nowcastClaim(nowcast,now):null);
+  const castDown=mode==='down';
+  const castSaved=mode==='saved'&&nowcastAt!==undefined;
+  const showCast=!cast||castWet||!dry12||castSaved;
   const maxBar=Math.max(0.5,...(cast?.run.map(s=>s.precip)??[0]));
   const text=(w:Warning)=>lang()==='lt'&&w.lt?w.lt:w.en;
   const area=county?countyName(county):undefined;
@@ -97,7 +103,8 @@ export function Today({place,forecast,nowcast,warnings,county,warningsReady,sett
         {tomorrow&&<p className="today-next">{t('Tomorrow {min} to {max}, {cond}',{min:temp(tomorrow.min,settings.temperature),max:temp(tomorrow.max,settings.temperature),cond:weather(tomorrow.code).label.toLowerCase()})}</p>}
       </>:<div className="skeleton skeleton-line"/>}
       {showCast&&<div className="today-cast" aria-live="polite">
-        <p><Icon name="drop" size={15}/>{cast?cast.text:nowcast===undefined?t('Checking the next 2 hours…'):t('Short-term rain forecast unavailable')}</p>
+        {castDown?<p className="cast-failed"><Icon name="drop" size={15}/><span>{t('Two-hour rain and snow forecast unavailable.')} <a href="#hours">{t('See the hourly forecast')}</a></span>{onRetry&&<button type="button" className="cast-retry" onClick={onRetry}>{t('Retry')}</button>}</p>
+        :<p><Icon name="drop" size={15}/>{cast?cast.text:nowcast===undefined?t('Checking the next 2 hours…'):t('Short-term rain forecast unavailable')}{castSaved&&<span className="cast-age"> · {t('estimates from {time}',{time:clock(Math.floor(nowcastAt!/1000),settings.clock)})}</span>}{castSaved&&onRetry&&<button type="button" className="cast-retry" onClick={onRetry}>{t('Retry')}</button>}</p>}
         {cast&&cast.run.some(s=>s.precip>0)&&<div className="cast-bars" role="img" aria-label={t('Precipitation in 15-minute steps for the next 2 hours, up to {mm}',{mm:amount(Math.round(maxBar*10)/10,'mm')})+(cast.run.length<cast.ahead.length?'. '+t('Later estimates unavailable'):'')}>
           {cast.ahead.map(s=>s.unknown?<span key={s.time} className="gap"/>:<span key={s.time} className={s.precip<0.05&&s.snow<0.02?'dry':s.snow>=0.02?'snow':''} style={{height:s.precip<0.05&&s.snow<0.02?'2px':Math.max(8,Math.round(s.precip/maxBar*100))+'%'}}/>)}
           <i>{t('now')}</i><i>+1 {t('h')}</i><i>+2 {t('h')}</i>
