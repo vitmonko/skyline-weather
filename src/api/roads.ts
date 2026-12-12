@@ -36,6 +36,14 @@ export async function fetchRoads(signal:AbortSignal):Promise<RoadSet>{
 }
 /** The newest observation time in a set (sets from usableRoads are never empty). */
 export const roadsLatest=(set:RoadSet)=>set.stations.reduce((max,s)=>Math.max(max,s.t),-Infinity);
+/** When the stations in a set reported: the earliest and newest reading among stations within `window` seconds of the
+ *  newest one, plus how many stations lag further behind. Counts cover every station, so the summary dates them all
+ *  with a range instead of implying that one time applies to the whole map. */
+export function roadsSpan(set:RoadSet,window=3*3600){
+  const to=roadsLatest(set);
+  const recent=set.stations.filter(s=>to-s.t<=window);
+  return {from:recent.reduce((min,s)=>Math.min(min,s.t),to),to,older:set.stations.length-recent.length,count:set.stations.length};
+}
 
 /** Worst first: the order used for colours, legends and summaries. */
 // Road surfaces use a cool "winter" scale (violet ice → white snow → cyan freezing → blue wet), so they never

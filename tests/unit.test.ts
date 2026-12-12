@@ -3,7 +3,7 @@ import {agreement,decodeEnsemble} from '../src/api/ensemble';
 import {canonicalZone,clock,setZone,zoneOffset,date,temp,speed,percent} from '../src/format';
 import {castMode,decode,nowcastClaim,outlook,precipOver,slotCode,upgradeCodes,upgradeEndStamped,upgradeLegacy,upgradeLegacyCountry,usableRaw,type Forecast,type Hour,type NowcastStep,type RawForecast} from '../src/api/forecast';
 import {activeWarnings,areaLabel,normalizeWarningSet,validWarning,validWarningSet} from '../src/api/warnings';
-import {roadsLatest,usableRoads} from '../src/api/roads';
+import {roadsLatest,roadsSpan,usableRoads} from '../src/api/roads';
 import {summarizePrecip} from '../src/api/mapSummary';
 import {setLang} from '../src/i18n';
 let fails=0;const ok=(c:boolean,m:string)=>{console.log((c?'PASS ':'FAIL ')+m);if(!c)fails++;};
@@ -176,6 +176,12 @@ ok(usableRoads({fetched:1,stations:[]})===null,'roads: empty station list → un
 const rs=usableRoads({fetched:1,stations:[{id:'a',name:'A',lat:55,lon:24,t:100,cat:'ice',surface:-2},{id:'b',name:'B',lat:55,lon:24,t:'late'},{id:'c',name:'C',lat:55,lon:24,t:300,cat:'lava',surface:null}]});
 ok(!!rs&&rs.stations.length===2&&roadsLatest(rs)===300&&rs.stations[1].cat==='unknown','roads: row with a bad time dropped, unknown category → no surface data, latest 300');
 ok(usableRoads({fetched:1,stations:[{id:'b',name:'B',lat:55,lon:24,t:null}]})===null,'roads: no row with a finite time → unavailable');
+// Road summary dates every count: the range of recent readings, with lagging stations counted apart, never one time for all.
+const st=(id:string,t:number)=>({id,name:id,lat:55,lon:24,t,cat:'dry'});
+const span=roadsSpan(usableRoads({fetched:1,stations:[st('a',day0+10*3600),st('b',day0+12*3600+900),st('c',day0+11*3600),st('d',day0+3*3600)]})!,3*3600);
+ok(span.from===day0+10*3600&&span.to===day0+12*3600+900&&span.older===1&&span.count===4,'roads: observations 10:00–12:15, one station older than 3 h counted apart ('+clock(span.from,'24')+'–'+clock(span.to,'24')+', older '+span.older+')');
+const one=roadsSpan(usableRoads({fetched:1,stations:[st('a',day0+3600),st('b',day0+3600)]})!);
+ok(one.from===one.to&&one.older===0,'roads: readings sharing one time → a single time, nothing older');
 // Forecast responses without a usable timeline are rejected (the last saved forecast stays, not marked fresh).
 ok(!usableRaw({...rawFrom(times,day0),hourly:{...rawFrom(times,day0).hourly,time:[]}})&&!usableRaw({...rawFrom(times,day0),hourly:null})&&usableRaw(rawFrom(times,day0)),'forecast: empty or missing hourly timeline rejected');
 // Condition codes: a wet code describes the hour before its stamp, like the amounts (the 13:41 review's fixture).
