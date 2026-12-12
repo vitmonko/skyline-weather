@@ -12,7 +12,7 @@ import {agreement,fetchEnsemble} from './api/ensemble';
 import {fetchClimate,type Climate} from './api/climate';
 import {fetchObservations} from './api/observations';
 import {ClimatePanel,ModelsPanel,NationalPanel,SeaPanel} from './components/InsightPanels';
-import {nextHours} from './api/forecast';
+import {fromToday,nextHours,todayIndex} from './api/forecast';
 import {setLang,t,type Lang} from './i18n';
 import {pointName} from './components/WeatherMap';
 import {Seasons} from './components/Seasons';
@@ -113,9 +113,12 @@ function App(){
   const nowcastRequest=useCallback((signal:AbortSignal)=>fetchNowcast(selected,signal),[selected]);
   const nowcastState=useForecast('nowcast-v4-'+selected.id+'@'+placeZone(selected),demo?null:nowcastRequest,refresh);
   const [climate,setClimate]=useState<{id:string;data?:Climate;phase:'loading'|'ready'|'error'}>({id:'',phase:'loading'});
-  const forecast=isMapped?country?.[selected.id]:local.cache?.data;
+  const loaded=isMapped?country?.[selected.id]:local.cache?.data;
+  const nowSeconds=demo?(loaded?.current.time??0):Math.floor(minutes/1000);
+  // Days by the place's own calendar: after midnight a saved forecast's first row is yesterday, not "Today".
+  const dayRow=loaded?todayIndex(loaded,nowSeconds):0;
+  const forecast=useMemo(()=>loaded&&fromToday(loaded,nowSeconds),[loaded,dayRow]); // eslint-disable-line react-hooks/exhaustive-deps
   const ensemble=demo?(forecast?sampleEnsemble(forecast):undefined):ensembleState.cache?.data;
-  const nowSeconds=demo?(forecast?.current.time??0):Math.floor(minutes/1000);
   const county=useMemo(()=>covered?countyAt(selected.lat,selected.lon):undefined,[selected,covered]);
   // Coastal (Klaipėda county) places also show the Baltic Sea and Curonian Lagoon warnings.
   const placeWarnings=useMemo(()=>{
@@ -234,7 +237,7 @@ function App(){
         <section className="page-section" id="days" aria-labelledby="days-heading">
           <h3 className="section-label" id="days-heading">{t('Coming days')}</h3>
           <div className="row-3">
-            <DailyList forecast={forecast} settings={settings}/>
+            <DailyList forecast={forecast} settings={settings} now={now}/>
             <ModelsPanel agreement={modelAgreement} phase={demo?'ready':ensembleState.phase} forecast={forecast} settings={settings}/>
             <ClimatePanel climate={climate.id===selected.id?climate.data:undefined} phase={climate.phase} forecast={forecast} settings={settings}/>
           </div>

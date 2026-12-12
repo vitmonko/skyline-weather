@@ -158,6 +158,34 @@ export const upgradeCodesCountry=(country:Country):Country=>Object.fromEntries(O
 export const upgradeEndStampedCountry=(country:Country):Country=>Object.fromEntries(Object.entries(country).map(([id,f])=>[id,upgradeEndStamped(f)]));
 export const upgradeLegacyCountry=(country:Country):Country=>Object.fromEntries(Object.entries(country).map(([id,f])=>[id,upgradeLegacy(f)]));
 
+/** Index of the day (by the place's own calendar) that contains `now`, or -1 when `now` lies outside the daily rows.
+ *  Days run from one row's midnight to the next row's, so 23- and 25-hour DST days are handled. */
+export function todayIndex(forecast:Forecast,now:number):number{
+  const days=forecast.days;
+  for(let i=0;i<days.length;i++){const end=days[i+1]?.time??days[i].time+86400;if(now>=days[i].time&&now<end)return i;}
+  return -1;
+}
+/** The forecast as seen at `now`: a forecast saved yesterday and shown after midnight must not call yesterday "Today".
+ *  Days that have ended are dropped, so `days[0]` is always today and `days[1]` tomorrow, by the place's calendar.
+ *  Returns the same object when nothing has ended (keeps React memoisation cheap). */
+export function fromToday(forecast:Forecast,now:number):Forecast{
+  const i=todayIndex(forecast,now);
+  if(i>0)return {...forecast,days:forecast.days.slice(i)};
+  // Every row has ended: no day can be called today. (Before the first row, e.g. a sample scene, nothing changes.)
+  if(i<0&&forecast.days.length&&now>=forecast.days[0].time)return {...forecast,days:[]};
+  return forecast;
+}
+/** True when `hour` is the hour under way at `now`: only that column may be labelled "Now". */
+export const isHourNow=(hour:{time:number}|undefined,now:number)=>Boolean(hour&&now>=hour.time&&now<hour.time+3600);
+/** How an hourly precipitation cell reads: both amounts when rain and snow both fall in the hour, so a mixed hour
+ *  never hides its rain behind the snow (or the reverse). `kind` picks the cell's style. */
+export function wetCell(h:{rain:number;snow:number;unknown?:true}):{kind:'unknown'|'dry'|'rain'|'snow'|'mixed';rain?:number;snow?:number}{
+  if(h.unknown)return {kind:'unknown'};
+  if(h.rain+h.snow<0.1)return {kind:'dry'};
+  if(h.rain>=0.1&&h.snow>=0.1)return {kind:'mixed',rain:h.rain,snow:h.snow};
+  return h.snow>=0.02&&h.snow*7>=h.rain?{kind:'snow',snow:h.snow}:{kind:'rain',rain:h.rain};
+}
+
 /** Today's row as it stands now: chance and condition from the hours still to come, so the morning's snow does not
  *  outlive itself in the 10-day list. Temperatures keep the whole day's range. */
 export function restOfToday(forecast:Forecast,now?:number):Day|undefined{

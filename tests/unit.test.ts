@@ -1,7 +1,7 @@
 import {decision,plan} from '../src/api/plan';
 import {agreement,decodeEnsemble} from '../src/api/ensemble';
 import {canonicalZone,clock,setZone,zoneOffset,date,temp,speed,percent} from '../src/format';
-import {castMode,decode,nowcastClaim,outlook,precipOver,slotCode,upgradeCodes,upgradeEndStamped,upgradeLegacy,upgradeLegacyCountry,usableRaw,type Forecast,type Hour,type NowcastStep,type RawForecast} from '../src/api/forecast';
+import {castMode,decode,fromToday,isHourNow,todayIndex,wetCell,nowcastClaim,outlook,precipOver,slotCode,upgradeCodes,upgradeEndStamped,upgradeLegacy,upgradeLegacyCountry,usableRaw,type Forecast,type Hour,type NowcastStep,type RawForecast} from '../src/api/forecast';
 import {activeWarnings,areaLabel,normalizeWarningSet,validWarning,validWarningSet} from '../src/api/warnings';
 import {roadsLatest,roadsSpan,usableRoads} from '../src/api/roads';
 import {summarizePrecip} from '../src/api/mapSummary';
@@ -248,4 +248,21 @@ const castSteps=(from:number,n:number)=>Array.from({length:n},(_,i)=>({time:from
 ok(castMode(true,null)==='down','2-hour line: failed first request with nothing saved → unavailable, not "checking"');
 ok(castMode(true,nowcastClaim(castSteps(now-7200,4),now))==='down','2-hour line: failed request with only expired saved quarters → unavailable');
 ok(castMode(true,nowcastClaim(castSteps(now-300,9),now))==='saved'&&castMode(false,null)==='live','2-hour line: usable saved quarters show with their age; no failure → normal line');
+// Days by the place's calendar (Release K): a forecast saved on 10 Dec and shown at 00:40 on 11 Dec.
+{
+  const saved=mk(all);const after=day0+86400+40*60;
+  const f=fromToday(saved,after);
+  ok(todayIndex(saved,after)===1&&f.days[0].time===day0+86400&&f.days.length===2,'after midnight: yesterday dropped, days[0] is 11 Dec ('+date(f.days[0].time,{day:'numeric',month:'short'},'Europe/Vilnius')+')');
+  ok(fromToday(saved,now)===saved,'same day: forecast returned unchanged (no new object)');
+  ok(fromToday(saved,day0+3*86400+60).days.length===0,'every daily row ended: no day is called today');
+  ok(fromToday(saved,day0-3600)===saved,'before the first row (sample scenes): unchanged');
+  // DST end: 25 Oct 2026 is a 25-hour day in Vilnius; 23:30 that night is still 25 Oct.
+  const o0=Date.UTC(2026,9,24,21)/1000,o1=Date.UTC(2026,9,25,22)/1000;
+  const dst={...saved,days:[{...saved.days[0],time:o0},{...saved.days[1],time:o1}]};
+  ok(todayIndex(dst,o0+24.5*3600)===0&&todayIndex(dst,o1+60)===1,'25-hour DST day: 23:30 stays on 25 Oct, 00:01 is 26 Oct');
+  ok(isHourNow({time:day0+10*3600},now)&&!isHourNow({time:day0+11*3600},now)&&!isHourNow(undefined,now),'"Now" only on the hour under way');
+  const m=wetCell({rain:2,snow:0.6});
+  ok(m.kind==='mixed'&&m.rain===2&&m.snow===0.6,'mixed hour keeps both amounts (2 mm + 0.6 cm), rain not hidden behind snow');
+  ok(wetCell({rain:0,snow:1}).kind==='snow'&&wetCell({rain:1.2,snow:0}).kind==='rain'&&wetCell({rain:0.03,snow:0.02}).kind==='dry'&&wetCell({rain:0,snow:0,unknown:true}).kind==='unknown','single-kind, dry and unknown hours read as before');
+}
 console.log(fails?fails+' FAILED':'ALL PASSED');process.exit(fails?1:0);
