@@ -1,4 +1,4 @@
-import {castMode,castWet as wetStep,nextHours,nowcastClaim,outlook,weather,type Forecast,type NowcastStep} from '../api/forecast';
+import {castMode,castVisible,castWet as wetStep,nextHours,nowcastClaim,outlook,weather,type Forecast,type NowcastStep} from '../api/forecast';
 import type {Place} from '../api/places';
 import {countyName,levelName,warningKinds,type Warning} from '../api/warnings';
 import {amount,clock,date,temp} from '../format';
@@ -56,7 +56,7 @@ export function Today({place,forecast,nowcast,nowcastFailed=false,nowcastAt,onRe
   const mode=castMode(nowcastFailed,nowcast?nowcastClaim(nowcast,now):null);
   const castDown=mode==='down';
   const castSaved=mode==='saved'&&nowcastAt!==undefined;
-  const showCast=!cast||castWet||!dry12||castSaved;
+  const showCast=castVisible(mode,Boolean(cast),castWet,dry12);
   const maxBar=Math.max(0.5,...(cast?.run.map(s=>s.precip)??[0]));
   const text=(w:Warning)=>lang()==='lt'&&w.lt?w.lt:w.en;
   const area=county?countyName(county):undefined;
@@ -84,7 +84,9 @@ export function Today({place,forecast,nowcast,nowcastFailed=false,nowcastAt,onRe
   return <section className="panel today" id="today" aria-labelledby="today-title">
     <div className="today-main">
       <div className="today-head">
-        <div><p className="eyebrow">{t('Today')}{zone!==HOME_ZONE&&current&&<> · {t('local time')} ({zoneOffset(current.time)})</>}</p><h3 id="today-title">{current?capital(date(now,{weekday:'long',day:'numeric',month:'long'})):t('Today')}</h3>{stale&&current&&<p className="today-date">{t('last reported {time}',{time:atDay(current.time,now,settings.clock)})}</p>}</div>
+        <div><p className="eyebrow">{t('Today')}{zone!==HOME_ZONE&&current&&<> · {t('local time')} ({zoneOffset(current.time)})</>}</p><h3 id="today-title">{current?capital(date(now,{weekday:'long',day:'numeric',month:'long'})):t('Today')}</h3>{current&&(stale?<p className="today-date">{t('last reported {time}',{time:atDay(current.time,now,settings.clock)})}</p>
+          // A saved model value from another calendar day is dated even while the cache counts as fresh, so it never reads as today's.
+          :!measured&&!sameDay(current.time,now)&&<p className="today-date">{t('Forecast estimate · {time}',{time:atDay(current.time,now,settings.clock)})}</p>)}</div>
         <div className="today-actions">
           <button className="icon-button" aria-label={t('Share this forecast')} onClick={share}><Icon name="share" size={17}/></button>
           <button className="icon-button favorite" aria-label={saved?t('Remove saved location'):t('Save location')} aria-pressed={saved} onClick={toggleSave}><Icon name="star" size={17} filled={saved}/></button>
@@ -98,7 +100,7 @@ export function Today({place,forecast,nowcast,nowcastFailed=false,nowcastAt,onRe
           <Icon name={!current.day&&cond.kind==='clear'?'moon':cond.kind} size={46}/>
           <strong className="today-temp">{temp(measured?measured.temp:current.temp,settings.temperature)}</strong>
           <div className="today-cond"><span>{cond.label}</span><small>{t('Feels like {temp}',{temp:temp(measured?.feels??current.feels,settings.temperature)})}</small>
-            {measured&&<small className="today-measured">{t('Measured {time} · {station}, {n} km',{time:clock(measured.t,settings.clock),station:measured.name,n:measured.km})}{Math.round(measured.temp)!==Math.round(current.temp)&&' · '+t('forecast {temp}',{temp:temp(current.temp,settings.temperature)})}</small>}
+            {measured&&<small className="today-measured">{t('Measured {time} · {station}, {n} km',{time:atDay(measured.t,now,settings.clock),station:measured.name,n:measured.km})}{Math.round(measured.temp)!==Math.round(current.temp)&&' · '+t('forecast {temp}',{temp:temp(current.temp,settings.temperature)})}</small>}
             {forecast.days[0]&&<small>{t('High {a} · Low {b}',{a:temp(forecast.days[0].max,settings.temperature),b:temp(forecast.days[0].min,settings.temperature)})}</small>}</div>
         </div>
         {hours.length>0&&<p className="today-summary">{castWet?(hours.length>2?capital(t('later: {text}',{text:outlook(hours.slice(2),unix=>clock(unix,settings.clock),10).toLowerCase()})):''):outlook(hours,unix=>clock(unix,settings.clock),12,current.code)}</p>}
