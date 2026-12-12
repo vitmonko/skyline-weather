@@ -1,11 +1,16 @@
 import {decision,plan} from '../src/api/plan';
 import {agreement,decodeEnsemble} from '../src/api/ensemble';
 import {canonicalZone,clock,setZone,zoneOffset,date,temp,speed,percent} from '../src/format';
-import {castMode,decode,fromToday,isHourNow,todayIndex,wetCell,nowcastClaim,outlook,precipOver,slotCode,upgradeCodes,upgradeEndStamped,upgradeLegacy,upgradeLegacyCountry,usableRaw,type Forecast,type Hour,type NowcastStep,type RawForecast} from '../src/api/forecast';
+import {castMode,castVisible,decode,liquidMm,fromToday,isHourNow,todayIndex,wetCell,nowcastClaim,outlook,precipOver,slotCode,upgradeCodes,upgradeEndStamped,upgradeLegacy,upgradeLegacyCountry,usableRaw,type Forecast,type Hour,type NowcastStep,type RawForecast} from '../src/api/forecast';
 import {activeWarnings,areaLabel,normalizeWarningSet,validWarning,validWarningSet} from '../src/api/warnings';
 import {roadsLatest,roadsSpan,usableRoads} from '../src/api/roads';
 import {summarizePrecip} from '../src/api/mapSummary';
 import {setLang} from '../src/i18n';
+import {createElement} from 'react';
+import {renderToStaticMarkup} from 'react-dom/server';
+import {Today} from '../src/components/Today';
+import {HourlyStrip} from '../src/components/ForecastPanels';
+import {cities} from '../src/api/places';
 let fails=0;const ok=(c:boolean,m:string)=>{console.log((c?'PASS ':'FAIL ')+m);if(!c)fails++;};
 setZone('Europe/Vilnius');
 // 10 Dec 2026 10:40 Vilnius = 08:40 UTC
@@ -264,5 +269,47 @@ ok(castMode(true,nowcastClaim(castSteps(now-300,9),now))==='saved'&&castMode(fal
   const m=wetCell({rain:2,snow:0.6});
   ok(m.kind==='mixed'&&m.rain===2&&m.snow===0.6,'mixed hour keeps both amounts (2 mm + 0.6 cm), rain not hidden behind snow');
   ok(wetCell({rain:0,snow:1}).kind==='snow'&&wetCell({rain:1.2,snow:0}).kind==='rain'&&wetCell({rain:0.03,snow:0.02}).kind==='dry'&&wetCell({rain:0,snow:0,unknown:true}).kind==='unknown','single-kind, dry and unknown hours read as before');
+}
+
+// Release L (19:43 review): rendered Today and hourly table, not only the pure helpers.
+{
+  const S={temperature:'C' as const,wind:'km/h' as const,clock:'24' as const,theme:'auto' as const};
+  const render=(o:Record<string,unknown>)=>renderToStaticMarkup(createElement(Today,{place:cities[0],warnings:[],warningsReady:true,settings:S,now,onAdvice(){},saved:false,toggleSave(){},onRetry(){},...o} as Parameters<typeof Today>[0]));
+  // Dry 12 hours + a failed 2-hour request whose saved quarters cover now but are all unknown: terminal state with Retry.
+  const dryF=mk(all);
+  const unknownQuarters=Array.from({length:8},(_,i)=>({time:now-300+i*900,precip:0,snow:0,code:3,unknown:true as const}));
+  ok(castMode(true,nowcastClaim(unknownQuarters,now))==='down','2-hour line: current but unknown saved quarters → unavailable');
+  const down=render({forecast:dryF,nowcast:unknownQuarters,nowcastFailed:true,nowcastAt:(now-600)*1000});
+  ok(down.includes('Two-hour rain and snow forecast unavailable')&&down.includes('cast-retry'),'Today: unknown saved quarters + dry hourly forecast still show "unavailable" with Retry');
+  const dryCast=Array.from({length:8},(_,i)=>({time:now-300+i*900,precip:0,snow:0,code:3}));
+  ok(!render({forecast:dryF,nowcast:dryCast}).includes('today-cast'),'Today: a live dry 2-hour forecast under a dry 12-hour outlook stays quiet');
+  ok(castVisible('down',true,false,true)&&castVisible('saved',true,false,true)&&!castVisible('live',true,false,true),'2-hour line: any failure state is visible; only a live dry line hides');
+  // After midnight: yesterday's saved model value is dated even when the cache counts as fresh.
+  const late={...dryF,current:{...dryF.current,time:day0-900,temp:-8}};
+  const atMidnight=day0+600;
+  const r1=render({forecast:late,now:atMidnight});
+  ok(r1.includes('Forecast estimate · Wed 23:45'),'Today: previous-day current value labelled "Forecast estimate · Wed 23:45"');
+  ok(!render({forecast:dryF}).includes('Forecast estimate'),'Today: a same-day value carries no extra label');
+  ok(render({forecast:late,now:atMidnight,stale:true}).includes('last reported Wed 23:45'),'Today: a stale cache keeps "last reported"');
+  setLang('lt');
+  const r2=render({forecast:late,now:atMidnight});
+  ok(/Prognozuota · \S+ 23:45/.test(r2),'Today (LT): previous-day value dated ('+(r2.match(/Prognozuota · [^<]+/)?.[0])+')');
+  setLang('en');
+  // Hourly bar: one quantity (water equivalent); every wet cell names its kind and unit for screen readers.
+  ok(Math.abs(liquidMm({rain:0,snow:7})-10)<1e-9&&liquidMm({rain:2,snow:0})===2,'liquid equivalent: 7 cm snow = 10 mm, rain unchanged');
+  const wetHours=all.map(h=>h.time===day0+11*3600?{...h,rain:0.4,snow:0.5}:h.time===day0+12*3600?{...h,rain:0,snow:1.4}:h.time===day0+13*3600?{...h,rain:2}:h);
+  const strip=renderToStaticMarkup(createElement(HourlyStrip,{forecast:mk(wetHours),settings:S,now}));
+  ok(strip.includes('Rain 0.4 mm, snowfall 0.5 cm')&&strip.includes('Snowfall 1.4 cm')&&strip.includes('Rain 2 mm'),'hourly: wet cells spoken with kind and unit');
+  const hs=[...strip.matchAll(/height:([\d.]+)px/g)].map(m=>Number(m[1]));
+  ok(hs.length===3&&hs[1]===hs[2]&&hs[0]<hs[1],'hourly: 1.4 cm snow and 2 mm rain draw equal bars (same water), mixed 0.4 mm + 0.5 cm smaller ('+hs.join(', ')+')');
+  ok(/linear-gradient\(#9fb8cc 64%,#4b9bd1 64%\)/.test(strip),'hourly: mixed bar split by water share (snow 64%)');
+}
+// Road staleness against the present clock (19:43 review): a feed that aged as a whole counts every reading.
+{
+  const aged=usableRoads({fetched:1,stations:[st('a',day0+10*3600),st('b',day0+10*3600+600),st('c',day0+9*3600)]})!;
+  const later=roadsSpan(aged,3*3600,day0+14*3600);
+  ok(later.stale===3&&later.count===3&&later.from===day0+9*3600,'roads: four hours on, all 3 readings counted as older than 3 h, range kept');
+  const mixed=roadsSpan(aged,3*3600,day0+12*3600+300);
+  ok(mixed.stale===1,'roads: mixed ages → 1 of 3 older than 3 h by the clock ('+mixed.stale+')');
 }
 console.log(fails?fails+' FAILED':'ALL PASSED');process.exit(fails?1:0);

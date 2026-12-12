@@ -264,3 +264,11 @@ export function castMode(failed:boolean,claim:NowcastClaim|null):'down'|'saved'|
   if(!failed)return 'live';
   return !claim||claim.run.length===0?'down':'saved';
 }
+/** Whether Today shows the 2-hour line. It stays quiet only when live estimates add nothing to a dry 12-hour outlook;
+ *  a failed request (terminal or with saved estimates) always speaks, so its Retry can never be hidden. */
+export function castVisible(mode:'down'|'saved'|'live',hasCast:boolean,wet:boolean,dry12:boolean){
+  return mode!=='live'||!hasCast||wet||!dry12;
+}
+/** Liquid-equivalent millimetres for an hour: rain plus snowfall depth converted at Open-Meteo's 7 cm snow ≈ 10 mm
+ *  water. One quantity, so bar heights compare across rainy, snowy and mixed hours. */
+export const liquidMm=(h:{rain:number;snow:number})=>h.rain+h.snow*10/7;

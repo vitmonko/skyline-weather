@@ -380,13 +380,13 @@ function OptionsMenu({options,setOptions,systemReduced}:{options:MapOptions;setO
 function RoadSummary({set,settings,now}:{set:RoadSet;settings:Settings;now:number}){
   const counts=roadCategories.map(c=>({...c,n:set.stations.filter(s=>s.cat===c.id).length})).filter(c=>c.n>0);
   // Stations report at different times: date the counts with the range of readings, not just the newest one.
-  const span=roadsSpan(set,STALE_FEED);
+  const span=roadsSpan(set,STALE_FEED,now);
   // "Icy now" only from readings recent enough to vouch for now; older ice is listed with each station's own time.
   const icy=[...set.stations].filter(s=>s.cat==='ice').sort((a,b)=>(a.friction??1)-(b.friction??1));
   const fresh=icy.filter(s=>now-s.t<=STALE_FEED),old=icy.filter(s=>now-s.t>STALE_FEED).sort((a,b)=>b.t-a.t);
   const names=(list:typeof icy,timed=false)=>list.slice(0,4).map(s=>s.name+' ('+[s.surface!=null?temp(s.surface,settings.temperature):'',timed?stamp(s.t,now,settings.clock):''].filter(Boolean).join(', ')+')').map(x=>x.replace(' ()','')).join(', ')+(list.length>4?' '+t('and {n} more',{n:list.length-4}):'');
   return <div className="map-summary road-summary">
-    <p><strong>{t('Roads')}</strong> {count(span.count,['station','stations'],['stotelė','stotelės','stotelių'])} · <span className={now-span.to>STALE_FEED?'key-stale':''}>{t('observations {range}',{range:timeRange(span.from,span.to,now,settings.clock)})}</span>{span.older>0&&<> · {t('not updated in 3 h: {n}',{n:span.older})}</>}</p>
+    <p><strong>{t('Roads')}</strong> {count(span.count,['station','stations'],['stotelė','stotelės','stotelių'])} · <span className={now-span.to>STALE_FEED?'key-stale':''}>{t('observations {range}',{range:timeRange(span.from,span.to,now,settings.clock)})}</span>{span.stale>0&&<> · <span className="key-stale">{span.stale===span.count?t('all readings older than 3 h'):t('older than 3 h: {n} of {total}',{n:span.stale,total:span.count})}</span></>}</p>
     <p className="road-counts">{counts.map(c=>t('{label}: {n}',{label:t(c.label),n:c.n})).join(' · ')}</p>
     {fresh.length>0&&<p className="road-worst">{t('Icy now')}: {names(fresh)}</p>}
     {old.length>0&&<p className="road-worst stale">{t('Earlier ice reports, latest conditions unconfirmed')}: {names(old,true)}. <a href="https://eismoinfo.lt/" target="_blank" rel="noreferrer">eismoinfo.lt</a></p>}

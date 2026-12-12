@@ -37,12 +37,14 @@ export async function fetchRoads(signal:AbortSignal):Promise<RoadSet>{
 /** The newest observation time in a set (sets from usableRoads are never empty). */
 export const roadsLatest=(set:RoadSet)=>set.stations.reduce((max,s)=>Math.max(max,s.t),-Infinity);
 /** When the stations in a set reported: the earliest and newest reading among stations within `window` seconds of the
- *  newest one, plus how many stations lag further behind. Counts cover every station, so the summary dates them all
- *  with a range instead of implying that one time applies to the whole map. */
-export function roadsSpan(set:RoadSet,window=3*3600){
+ *  newest one (the observation range), plus how many stations lag further behind it. `stale` counts readings more than
+ *  `window` seconds older than `now`: the present clock, so a feed that aged as a whole never looks fresher than a
+ *  partly refreshed one. */
+export function roadsSpan(set:RoadSet,window=3*3600,now?:number){
   const to=roadsLatest(set);
   const recent=set.stations.filter(s=>to-s.t<=window);
-  return {from:recent.reduce((min,s)=>Math.min(min,s.t),to),to,older:set.stations.length-recent.length,count:set.stations.length};
+  const stale=now===undefined?set.stations.length-recent.length:set.stations.filter(s=>now-s.t>window).length;
+  return {from:recent.reduce((min,s)=>Math.min(min,s.t),to),to,older:set.stations.length-recent.length,stale,count:set.stations.length};
 }
 
 /** Worst first: the order used for colours, legends and summaries. */
