@@ -11,10 +11,12 @@ export function canonicalZone(name?:string|null){
 export function setZone(next:string){zone=canonicalZone(next)??HOME_ZONE;}
 /** "UTC+9" style offset of the display zone at a moment, for labels. */
 export const zoneOffset=(unix:number)=>new Intl.DateTimeFormat('en-GB',{timeZone:zone,timeZoneName:'shortOffset'}).formatToParts(unix*1000).find(p=>p.type==='timeZoneName')?.value.replace('GMT','UTC')??'';
+/** A real reading: null, undefined and NaN are missing, never 0 (Math.round(null) is 0, which would read as a measured 0°). */
+export const finite=(value:unknown):value is number=>typeof value==='number'&&Number.isFinite(value);
 export const round=(value:number)=>String(Math.round(value)).replace('-','−');
-export const temp=(value:number,unit:Settings['temperature'])=>round(unit==='F'?value*1.8+32:value)+'°';
-export const percent=(value:number)=>Number.isFinite(value)?round(value)+'%':'—';
-export const speed=(value:number,unit:Settings['wind'])=>round(value*(unit==='mph'?0.621371:unit==='m/s'?1/3.6:1))+' '+unit;
+export const temp=(value:number|null|undefined,unit:Settings['temperature'])=>finite(value)?round(unit==='F'?value*1.8+32:value)+'°':'—';
+export const percent=(value:number|null|undefined)=>finite(value)?round(value)+'%':'—';
+export const speed=(value:number|null|undefined,unit:Settings['wind'])=>finite(value)?round(value*(unit==='mph'?0.621371:unit==='m/s'?1/3.6:1))+' '+unit:'—';
 export const compass=(value:number)=>compassLabel(value);
 /** Intl formatters are costly to construct; cache one per option set (the timeline formats ~150 labels per hour change). */
 const formatters=new Map<string,Intl.DateTimeFormat>();

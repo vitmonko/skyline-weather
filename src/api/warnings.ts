@@ -15,11 +15,28 @@ export interface WarningSet { fetched:number; warnings:Warning[];
   fallback?:boolean; }
 export const SEA_AREA='LT801';
 
+const finite=(v:unknown):v is number=>typeof v==='number'&&Number.isFinite(v);
+const validText=(x:unknown):x is WarningText=>typeof x==='object'&&x!==null&&typeof (x as WarningText).event==='string';
+/** Every field the page reads: a record missing one (no area list, no English text, no times) would break the map or the
+ *  Today card, so it can never be shown. Mirrors validWarning in public/sw.js. */
+export function validWarning(w:unknown):w is Warning{
+  if(typeof w!=='object'||w===null)return false;
+  const x=w as Warning;
+  return typeof x.id==='string'&&[2,3,4].includes(x.level)&&finite(x.type)&&finite(x.sent)&&finite(x.onset)&&finite(x.expires)
+    &&Array.isArray(x.areas)&&x.areas.every(a=>typeof a==='string')&&validText(x.en)&&(x.lt===undefined||validText(x.lt));
+}
+/** A whole snapshot is accepted or rejected: dropping one bad record would turn "1 warning" into a clean "no warnings".
+ *  `warnings: []` stays a valid answer. */
+export function validWarningSet(data:unknown):data is WarningSet{
+  if(typeof data!=='object'||data===null)return false;
+  const x=data as WarningSet;
+  return finite(x.fetched)&&Array.isArray(x.warnings)&&x.warnings.every(validWarning);
+}
 export async function fetchWarnings(signal:AbortSignal):Promise<WarningSet>{
   const response=await fetch('./data/warnings.json',{signal,cache:'no-cache'});
   if(!response.ok)throw new Error('Warnings unavailable');
-  const data=await response.json() as WarningSet;
-  if(!Array.isArray(data.warnings)||!Number.isFinite(data.fetched))throw new Error('Warnings unavailable');
+  const data:unknown=await response.json();
+  if(!validWarningSet(data))throw new Error('Warnings unavailable');
   return response.headers.get('X-Skyline-Fallback')==='last-good'?{...data,fallback:true}:data;
 }
 

@@ -1,4 +1,4 @@
-import {nextHours,outlook,weather,type Forecast,type NowcastStep} from '../api/forecast';
+import {castWet as wetStep,nextHours,nowcastClaim,outlook,weather,type Forecast,type NowcastStep} from '../api/forecast';
 import type {Place} from '../api/places';
 import {countyName,levelName,warningKinds,type Warning} from '../api/warnings';
 import {amount,clock,date,temp} from '../format';
@@ -18,20 +18,17 @@ function span(w:Warning,now:number,setting:Settings['clock']){
   return w.onset<=now?t('In force until {time}',{time:at(w.expires)}):t('From {from} to {to}',{from:at(w.onset),to:at(w.expires)});
 }
 
-/** One-line nowcast from 15-minute steps, plus whether to draw bars at all. */
+/** One-line nowcast from 15-minute steps, plus the steps to draw. Claims stop where known, unbroken estimates stop. */
 function nowcastText(steps:NowcastStep[],now:number,setting:Settings['clock']){
-  const ahead=steps.filter(s=>s.time+900>now).slice(0,8);
-  if(!ahead.length)return null;
-  const wet=(s:NowcastStep)=>s.precip>=0.05||s.snow>=0.02;
-  const kind=(s:NowcastStep)=>s.snow>=0.02&&s.snow*7>=s.precip?t('Snow'):t('Rain');
-  const first=ahead.findIndex(wet);
-  if(first<0)return {text:t('No rain or snow in the next 2 hours'),ahead};
-  if(first===0){
-    const dry=ahead.findIndex(s=>!wet(s));
-    return {text:dry<0?t('{kind} for the next 2 hours',{kind:kind(ahead[0])}):t('{kind} now, easing around {time}',{kind:kind(ahead[0]),time:clock(ahead[dry].time,setting)}),ahead};
-  }
-  const mins=Math.max(5,Math.round((ahead[first].time-now)/300)*5);
-  return {text:t('{kind} from about {time} (in {n} min)',{kind:kind(ahead[first]),time:clock(ahead[first].time,setting),n:mins}),ahead};
+  const c=nowcastClaim(steps,now);
+  if(!c)return null;
+  const at=(u:number)=>clock(u,setting);
+  const kind=(snow:boolean)=>snow?t('Snow'):t('Rain');
+  const text=c.kind==='unavailable'?t('Short-term rain forecast unavailable')
+    :c.kind==='dry'?(c.until===undefined?t('No rain or snow in the next 2 hours'):t('No rain or snow until {time} · later estimates unavailable',{time:at(c.until)}))
+    :c.kind==='wetNow'?(c.easing!==undefined?t('{kind} now, easing around {time}',{kind:kind(c.snow),time:at(c.easing)}):c.limited?t('{kind} now · later estimates unavailable',{kind:kind(c.snow)}):t('{kind} for the next 2 hours',{kind:kind(c.snow)}))
+    :t('{kind} from about {time} (in {n} min)',{kind:kind(c.snow),time:at(c.from),n:Math.max(5,Math.round((c.from-now)/300)*5)});
+  return {text,ahead:c.steps,run:c.run};
 }
 
 export function Today({place,forecast,nowcast,warnings,county,warningsReady,settings,now,onAdvice,saved,toggleSave,stale,observations,warningsAt,warningsFallback,covered=true}:{
@@ -50,9 +47,9 @@ export function Today({place,forecast,nowcast,warnings,county,warningsReady,sett
   const tomorrow=forecast?.days[1];
   const cast=nowcast?nowcastText(nowcast,now,settings.clock):null;
   // When the 15-minute forecast sees rain or snow in the next 2 hours, it speaks for that window.
-  const castWet=Boolean(cast&&cast.ahead.some(st=>st.precip>=0.05||st.snow>=0.02));
+  const castWet=Boolean(cast&&cast.run.some(wetStep));
   const showCast=!cast||castWet||!dry12;
-  const maxBar=Math.max(0.5,...(cast?.ahead.map(s=>s.precip)??[0]));
+  const maxBar=Math.max(0.5,...(cast?.run.map(s=>s.precip)??[0]));
   const text=(w:Warning)=>lang()==='lt'&&w.lt?w.lt:w.en;
   const area=county?countyName(county):undefined;
   // A warnings snapshot that is hours old cannot vouch for "no warnings".
@@ -66,10 +63,13 @@ export function Today({place,forecast,nowcast,warnings,county,warningsReady,sett
     return d.best?sky+' · '+t('best time out {when}',{when:(date(d.best.from,{day:'numeric'})===date(now,{day:'numeric'})?'':t('tomorrow')+' ')+at(d.best.from)+'–'+at(d.best.to)}):sky+' · '+t('no good two-hour window');})():null;
   const [shared,setShared]=useState('');
   async function share(){
-    const url=location.href;
+    // The address bar leaves out the default city, and a recipient's own saved place would then win: always name it.
+    const link=new URL(location.href);
+    if(!link.searchParams.has('city'))link.searchParams.set('city',place.id);
+    const url=link.href;
     try{
       if(navigator.share){await navigator.share({title:t('Skyline weather: {name}',{name:place.name}),url});return;}
-      await navigator.clipboard.writeText(url);setShared(t('Link copied'));
+      await navigator.clipboard.writeText(url);setShared(t('Link copied: {name}',{name:place.name}));
     }catch(error){if((error as Error).name!=='AbortError')setShared(t('Copy the address from the browser bar to share'));}
     window.setTimeout(()=>setShared(''),2600);
   }
@@ -98,8 +98,8 @@ export function Today({place,forecast,nowcast,warnings,county,warningsReady,sett
       </>:<div className="skeleton skeleton-line"/>}
       {showCast&&<div className="today-cast" aria-live="polite">
         <p><Icon name="drop" size={15}/>{cast?cast.text:nowcast===undefined?t('Checking the next 2 hours…'):t('Short-term rain forecast unavailable')}</p>
-        {cast&&cast.ahead.some(s=>s.precip>0)&&<div className="cast-bars" role="img" aria-label={t('Precipitation in 15-minute steps for the next 2 hours, up to {mm}',{mm:amount(Math.round(maxBar*10)/10,'mm')})}>
-          {cast.ahead.map(s=><span key={s.time} className={s.precip<0.05&&s.snow<0.02?'dry':s.snow>=0.02?'snow':''} style={{height:s.precip<0.05&&s.snow<0.02?'2px':Math.max(8,Math.round(s.precip/maxBar*100))+'%'}}/>)}
+        {cast&&cast.run.some(s=>s.precip>0)&&<div className="cast-bars" role="img" aria-label={t('Precipitation in 15-minute steps for the next 2 hours, up to {mm}',{mm:amount(Math.round(maxBar*10)/10,'mm')})+(cast.run.length<cast.ahead.length?'. '+t('Later estimates unavailable'):'')}>
+          {cast.ahead.map(s=>s.unknown?<span key={s.time} className="gap"/>:<span key={s.time} className={s.precip<0.05&&s.snow<0.02?'dry':s.snow>=0.02?'snow':''} style={{height:s.precip<0.05&&s.snow<0.02?'2px':Math.max(8,Math.round(s.precip/maxBar*100))+'%'}}/>)}
           <i>{t('now')}</i><i>+1 {t('h')}</i><i>+2 {t('h')}</i>
         </div>}
       </div>}
