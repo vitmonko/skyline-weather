@@ -19,7 +19,7 @@ import {Seasons} from './components/Seasons';
 import {AirportPopup} from './components/AirportPopup';
 import {fetchMetars,type Airport} from './api/airports';
 import {Today} from './components/Today';
-import {countyAt,fetchWarnings,SEA_AREA,validWarningSet,warningsFor} from './api/warnings';
+import {countyAt,fetchWarnings,normalizeWarningSet,SEA_AREA,warningsFor} from './api/warnings';
 import {fetchRadar} from './api/radar';
 import {fetchRoads,roadsAround,usableRoads} from './api/roads';
 import {AdvicePopup} from './components/AdvicePopup';
@@ -105,8 +105,9 @@ function App(){
   const observationState=useForecast('lhmt-v1',demo?null:fetchObservations,refresh);
   const marineState=useForecast('marine-v1',demo?null:fetchMarine,refresh);
   const metarState=useForecast('metar-v1',fetchMetars,refresh);
-  // v2: saved copies are checked record by record before use (Release H).
-  const warningState=useForecast('warnings-v2',fetchWarnings,refresh,{key:'warnings-v1',upgrade:w=>{if(!validWarningSet(w))throw new Error('invalid');return w;}});
+  // v3: saved copies are checked record by record and their texts made printable before use (Release I); older saves
+  // go through the same check, and an invalid one is dropped.
+  const warningState=useForecast('warnings-v3',fetchWarnings,refresh,[{key:'warnings-v2',upgrade:normalizeWarningSet},{key:'warnings-v1',upgrade:normalizeWarningSet}]);
   const radarState=useForecast('radar-v1',fetchRadar,refresh);
   const roadState=useForecast('roads-v2',fetchRoads,refresh,{key:'roads-v1',upgrade:r=>{const ok=usableRoads(r);if(!ok)throw new Error('invalid');return ok;}});
   const nowcastRequest=useCallback((signal:AbortSignal)=>fetchNowcast(selected,signal),[selected]);
@@ -215,7 +216,7 @@ function App(){
         </div>
         {!covered&&cityNotice}
         <SectionNav hide={[...(selected.lat<0?['seasons']:[]),...(covered?[]:['sea'])]}/>
-        <Boundary label="Today" reset={refresh+'|'+selected.id+'|'+warningState.cache?.updated}><Today place={selected} forecast={forecast} nowcast={demo?sampleNowcast(nowSeconds,demo):nowcastState.cache?.data} warnings={placeWarnings} county={county} covered={covered} warningsReady={Boolean(warningState.cache)} warningsAt={warningState.cache?.data.fetched} warningsFallback={warningState.cache?.data.fallback} settings={settings} now={nowSeconds||Math.floor(minutes/1000)} onAdvice={()=>setAdviceOpen(true)} saved={savedSelected} toggleSave={toggleSave} stale={stale} observations={observations}/></Boundary>
+        <Boundary label="Today" reset={refresh+'|'+selected.id+'|'+warningState.cache?.updated}><Today place={selected} forecast={forecast} nowcast={demo?sampleNowcast(nowSeconds,demo):nowcastState.cache?.data} nowcastFailed={!demo&&nowcastState.phase==='error'} nowcastAt={demo?undefined:nowcastState.cache?.updated} onRetry={retry} warnings={placeWarnings} county={county} covered={covered} warningsReady={Boolean(warningState.cache)} warningsAt={warningState.cache?.data.fetched} warningsFallback={warningState.cache?.data.fallback} settings={settings} now={nowSeconds||Math.floor(minutes/1000)} onAdvice={()=>setAdviceOpen(true)} saved={savedSelected} toggleSave={toggleSave} stale={stale} observations={observations}/></Boundary>
         <section className="page-section" id="plan" aria-labelledby="plan-heading">
           <h3 className="section-label" id="plan-heading">{t('Plan')}</h3>
           <BestTime forecast={forecast} pending={!demo&&(isMapped?countryState.phase:local.phase)==='loading'} now={nowSeconds||Math.floor(minutes/1000)} settings={settings}/>

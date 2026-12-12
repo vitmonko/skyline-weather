@@ -1,15 +1,16 @@
-const CACHE = 'skyline-shell-v3';
+const CACHE = 'skyline-shell-v4';
 // The collection each published snapshot must carry. A 200 that parses but lacks it (a maintenance page, an error object)
 // must never replace the last good copy. An empty collection is valid: no warnings is an answer.
 const SNAPSHOTS = {'lhmt-observations.json':'stations','metar.json':'reports','warnings.json':'warnings','roads.json':'stations'};
 const finite = v => typeof v==='number'&&Number.isFinite(v);
-const text = x => x!==null&&typeof x==='object'&&typeof x.event==='string';
-// Record checks for the fields the page reads (mirrors validWarning in src/api/warnings.ts and usableRoads in
+const text = x => x!==null&&typeof x==='object'&&typeof x.event==='string'&&x.event.trim()!=='';
+// Record checks for the required fields the page reads (mirrors validWarning in src/api/warnings.ts and usableRoads in
 // src/api/roads.ts). A warnings snapshot with one bad record is rejected whole, so "no warnings" keeps its meaning;
-// a road snapshot needs at least one station that can be drawn and dated.
+// optional texts (description, instruction, the Lithuanian version) are cleaned by the page, never a reason to reject.
+// A road snapshot needs at least one station that can be drawn and dated.
 const RECORDS = {
-  'warnings.json': list => list.every(w => typeof w.id==='string'&&[2,3,4].includes(w.level)&&finite(w.type)&&finite(w.sent)&&finite(w.onset)&&finite(w.expires)
-    &&Array.isArray(w.areas)&&w.areas.every(a=>typeof a==='string')&&text(w.en)&&(w.lt===undefined||text(w.lt))),
+  'warnings.json': list => list.every(w => typeof w.id==='string'&&[2,3,4].includes(w.level)&&finite(w.type)&&finite(w.sent)&&finite(w.onset)&&finite(w.expires)&&w.onset<=w.expires
+    &&Array.isArray(w.areas)&&w.areas.every(a=>typeof a==='string')&&text(w.en)),
   'roads.json': list => list.some(r => typeof r.id==='string'&&typeof r.name==='string'&&finite(r.lat)&&finite(r.lon)&&finite(r.t)),
 };
 const validSnapshot = (url, data) => {

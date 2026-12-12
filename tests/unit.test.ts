@@ -1,8 +1,8 @@
 import {decision,plan} from '../src/api/plan';
 import {agreement,decodeEnsemble} from '../src/api/ensemble';
 import {canonicalZone,clock,setZone,zoneOffset,date,temp,speed,percent} from '../src/format';
-import {decode,nowcastClaim,outlook,precipOver,slotCode,upgradeCodes,upgradeEndStamped,upgradeLegacy,upgradeLegacyCountry,usableRaw,type Forecast,type Hour,type NowcastStep,type RawForecast} from '../src/api/forecast';
-import {validWarning,validWarningSet} from '../src/api/warnings';
+import {castMode,decode,nowcastClaim,outlook,precipOver,slotCode,upgradeCodes,upgradeEndStamped,upgradeLegacy,upgradeLegacyCountry,usableRaw,type Forecast,type Hour,type NowcastStep,type RawForecast} from '../src/api/forecast';
+import {activeWarnings,areaLabel,normalizeWarningSet,validWarning,validWarningSet} from '../src/api/warnings';
 import {roadsLatest,usableRoads} from '../src/api/roads';
 import {summarizePrecip} from '../src/api/mapSummary';
 import {setLang} from '../src/i18n';
@@ -216,4 +216,30 @@ ok(/Rain at 1 of 2/.test(summarizePrecip([{name:'A',rain:2,snow:0,precipKnown:tr
 setLang('lt');
 ok(/Be kritulių 1 iš 2/.test(summarizePrecip([{name:'Vilnius',rain:0,snow:0,precipKnown:false},{name:'Kaunas',rain:0,snow:0,precipKnown:true}])),'map (LT): partial dry summary translated');
 setLang('en');
+// Release I fixtures (12 Dec 13:36 review): optional warning text can't take down Today; the badge's national list;
+// a failed 2-hour request is a terminal state.
+const objDesc={...goodW,en:{event:'  Wind ',headline:'Yellow wind',description:{text:'object'},instruction:'  '},lt:{description:'Gūsiai'}};
+ok(validWarning(objDesc),'warning: an object description does not reject an otherwise valid record');
+const norm=normalizeWarningSet({fetched:1,warnings:[objDesc]});
+ok(norm.warnings[0].en.event==='Wind'&&norm.warnings[0].en.headline==='Yellow wind'&&!('description' in norm.warnings[0].en)&&!('instruction' in norm.warnings[0].en),'warning: event and headline kept, object description and blank instruction dropped');
+ok(norm.warnings[0].lt===undefined&&norm.warnings[0].en.event==='Wind','warning: a Lithuanian text without an event is dropped, the English warning stays');
+ok(Object.values(norm.warnings[0].en).every(v=>typeof v==='string'),'warning: every text the page prints is a string');
+ok(!validWarning({...goodW,en:{event:'   '}})&&!validWarning({...goodW,onset:5,expires:2}),'warning: blank event or an onset after expiry is invalid (required fields)');
+let threw=false;try{normalizeWarningSet({fetched:1,warnings:[goodW,{...goodW,onset:9,expires:2}]});}catch{threw=true;}
+ok(threw,'warning snapshot: an invalid required field rejects the whole snapshot (the last good copy stays)');
+const nat={fetched:now,warnings:[
+  {...goodW,id:'coast',level:2 as const,onset:now-3600,expires:now+20*3600,areas:['LT003']},
+  {...goodW,id:'sea',level:3 as const,onset:now+3600,expires:now+30*3600,areas:['LT801']},
+  {...goodW,id:'late',onset:now+25*3600,expires:now+40*3600,areas:['LT011']},
+  {...goodW,id:'gone',onset:now-9000,expires:now-60,areas:['LT011']}]};
+const natList=activeWarnings(nat,now);
+ok(natList.map(w=>w.id).join()==='sea,coast','national list: in force or within 24 h, most severe first, regardless of the selected place ('+natList.map(w=>w.id)+')');
+ok(areaLabel('LT003')==='Klaipėda county'&&areaLabel('LT801')==='South-eastern Baltic and Curonian Lagoon'&&areaLabel('XX9')==='XX9','areas in words (EN)');
+setLang('lt');
+ok(areaLabel('LT003')==='Klaipėdos apskritis'&&areaLabel('LT010')==='Vilniaus apskritis'&&areaLabel('LT801')==='Pietryčių Baltijos jūra ir Kuršių marios','areas in words (LT): '+areaLabel('LT003')+', '+areaLabel('LT010'));
+setLang('en');
+const castSteps=(from:number,n:number)=>Array.from({length:n},(_,i)=>({time:from+i*900,precip:0,snow:0,code:3}));
+ok(castMode(true,null)==='down','2-hour line: failed first request with nothing saved → unavailable, not "checking"');
+ok(castMode(true,nowcastClaim(castSteps(now-7200,4),now))==='down','2-hour line: failed request with only expired saved quarters → unavailable');
+ok(castMode(true,nowcastClaim(castSteps(now-300,9),now))==='saved'&&castMode(false,null)==='live','2-hour line: usable saved quarters show with their age; no failure → normal line');
 console.log(fails?fails+' FAILED':'ALL PASSED');process.exit(fails?1:0);

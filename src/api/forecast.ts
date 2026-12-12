@@ -228,3 +228,11 @@ export function nowcastClaim(all:NowcastStep[],now:number):NowcastClaim|null{
   if(first===0){const dry=run.findIndex(s=>!castWet(s));return {kind:'wetNow',snow:snowy(run[0]),...(dry>=0?{easing:run[dry].time}:{}),limited:dry<0&&!full,steps,run};}
   return {kind:'wetLater',snow:snowy(run[first]),from:run[first].time,steps,run};
 }
+
+/** How the 2-hour line should speak. `down`: the latest request failed and nothing usable is saved, a terminal state
+ *  (never "checking"). `saved`: the request failed but saved estimates still cover from now; they show their age.
+ *  `live`: the normal line (or "checking" while the first request is under way). */
+export function castMode(failed:boolean,claim:NowcastClaim|null):'down'|'saved'|'live'{
+  if(!failed)return 'live';
+  return !claim||claim.run.length===0?'down':'saved';
+}

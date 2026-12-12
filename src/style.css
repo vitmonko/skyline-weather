@@ -1038,7 +1038,8 @@ footer { flex-wrap:wrap; align-items:baseline; }
 .page-flow { display:flex; flex-direction:column; }
 /* Release D: the forecast comes first in the DOM too, so reading and visual order match. */
 .page-flow.forecast-first>.map-block { margin-top:28px; }
-p.warn-badge { margin:0; }
+button.warn-badge { font:inherit; font-size:12px; cursor:pointer; text-align:left; }
+.warn-badge::after { content:""; position:absolute; inset:-8px -4px; }
 .pc-foot button.text-button { border:0; background:none; padding:6px 0; min-height:32px; font:inherit; font-weight:650; color:#9ee3d6; cursor:pointer; }
 .pc-foot button.text-button::after { content:" ↑"; }
 .pc-foot button.text-button:focus-visible { outline:2px solid #9ee3d6; outline-offset:2px; }
@@ -1049,3 +1050,27 @@ p.pc-decision { margin:8px 0 0; }
 .today-decision { display:block; width:fit-content; margin-top:10px; padding:8px 12px; border-radius:10px; background:var(--soft); border:1px solid var(--hair); color:var(--ink); font-size:14px; font-weight:650; text-decoration:none; }
 .today-decision:hover { border-color:color-mix(in srgb,var(--ink) 35%,transparent); }
 .today-decision:focus-visible { outline:2px solid currentColor; outline-offset:2px; }
+/* 2-hour forecast: failure and saved-estimate states (Release I). */
+.today-cast p.cast-failed { font-weight:500; flex-wrap:wrap; }
+.today-cast p.cast-failed span { flex:1 1 200px; }
+.cast-age { font-weight:500; color:var(--muted); }
+.cast-retry { margin-left:auto; border:0; background:var(--soft); border-radius:8px; padding:6px 12px; font-size:13px; font-weight:600; color:inherit; min-height:32px; }
+@media (pointer:coarse) { .cast-retry { min-height:44px; min-width:44px; } }
+/* Release I: the national warning badge opens the warnings it counts. Always on the dark map, in both themes. */
+.warn-list { position:absolute; z-index:7; top:54px; left:12px; width:min(360px,calc(100% - 24px)); max-height:calc(100% - 66px); overflow:auto; padding:12px 14px; border-radius:14px; background:rgba(12,27,36,.96); border:1px solid rgba(191,216,222,.22); color:#e6f0f2; font-size:13px; box-shadow:0 10px 30px rgba(0,0,0,.35); }
+.warn-list-head { display:flex; align-items:center; justify-content:space-between; gap:8px; }
+.warn-list h3 { margin:0; font-size:14px; font-weight:700; color:#fff; }
+.warn-list h3:focus { outline:none; } .warn-list h3:focus-visible { outline:2px solid #fff; outline-offset:2px; }
+.warn-list-close { display:grid; place-items:center; width:32px; height:32px; border:0; border-radius:8px; background:rgba(208,236,245,.1); color:#e6f0f2; cursor:pointer; }
+.warn-list-close:focus-visible { outline:2px solid #fff; outline-offset:2px; }
+@media (pointer:coarse) { .warn-list-close { width:44px; height:44px; } }
+.warn-list ul { list-style:none; margin:10px 0 0; padding:0; display:grid; gap:8px; }
+.warn-list li { display:grid; gap:2px; padding:8px 10px; border-radius:10px; background:rgba(208,236,245,.06); border-left:3px solid var(--lvl); --lvl:#f0c64a; }
+.warn-list li.level-3 { --lvl:#f59a52; } .warn-list li.level-4 { --lvl:#ff7b72; }
+.warn-list .warning-level { color:var(--lvl); }
+.warn-list strong { color:#fff; font-size:14px; }
+.warn-list .warn-areas { color:#dbe7ea; }
+.warn-list small { color:#c3d2da; font-size:12px; }
+.warn-list-source { margin:10px 0 0; color:#c3d2da; font-size:12px; }
+.warn-list-source a { color:#9ee3d6; }
+.warn-list .feed-stale { color:#f3b469; }
