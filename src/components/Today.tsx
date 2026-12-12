@@ -13,8 +13,10 @@ import {StationStrip} from './InsightPanels';
 import {latest,nearestStation,stationName,type ObservationSet} from '../api/observations';
 
 const sameDay=(a:number,b:number)=>date(a,{weekday:'short',day:'numeric'})===date(b,{weekday:'short',day:'numeric'});
+/** A time, with its weekday when it is not on `now`'s day (in the display zone). */
+const atDay=(unix:number,now:number,setting:Settings['clock'])=>(sameDay(unix,now)?'':capital(date(unix,{weekday:'short'}))+' ')+clock(unix,setting);
 function span(w:Warning,now:number,setting:Settings['clock']){
-  const at=(unix:number)=>(sameDay(unix,now)?'':capital(date(unix,{weekday:'short'}))+' ')+clock(unix,setting);
+  const at=(unix:number)=>atDay(unix,now,setting);
   return w.onset<=now?t('In force until {time}',{time:at(w.expires)}):t('From {from} to {to}',{from:at(w.onset),to:at(w.expires)});
 }
 
@@ -82,7 +84,7 @@ export function Today({place,forecast,nowcast,nowcastFailed=false,nowcastAt,onRe
   return <section className="panel today" id="today" aria-labelledby="today-title">
     <div className="today-main">
       <div className="today-head">
-        <div><p className="eyebrow">{t('Today')}{zone!==HOME_ZONE&&current&&<> · {t('local time')} ({zoneOffset(current.time)})</>}</p><h3 id="today-title">{current?capital(date(current.time,{weekday:'long',day:'numeric',month:'long'})):t('Today')}</h3>{stale&&current&&<p className="today-date">{t('last reported {time}',{time:clock(current.time,settings.clock)})}</p>}</div>
+        <div><p className="eyebrow">{t('Today')}{zone!==HOME_ZONE&&current&&<> · {t('local time')} ({zoneOffset(current.time)})</>}</p><h3 id="today-title">{current?capital(date(now,{weekday:'long',day:'numeric',month:'long'})):t('Today')}</h3>{stale&&current&&<p className="today-date">{t('last reported {time}',{time:atDay(current.time,now,settings.clock)})}</p>}</div>
         <div className="today-actions">
           <button className="icon-button" aria-label={t('Share this forecast')} onClick={share}><Icon name="share" size={17}/></button>
           <button className="icon-button favorite" aria-label={saved?t('Remove saved location'):t('Save location')} aria-pressed={saved} onClick={toggleSave}><Icon name="star" size={17} filled={saved}/></button>

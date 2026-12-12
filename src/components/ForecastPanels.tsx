@@ -1,6 +1,6 @@
 import {motion} from 'framer-motion';
 import type {Day,Forecast} from '../api/forecast';
-import {nextHours,outlook,precipOver,restOfToday,weather} from '../api/forecast';
+import {isHourNow,nextHours,outlook,precipOver,restOfToday,weather,wetCell} from '../api/forecast';
 import {amount,aqiBand,clock,compass,date,percent,round,speed,temp,uvBand} from '../format';
 import type {Settings} from '../hooks/useSettings';
 import {Icon} from './Icon';
@@ -15,7 +15,7 @@ export function Hero({forecast,place,settings,saved,toggleSave,now,stale}:{forec
   const current=forecast?.current,today=forecast?.days[0],condition=current&&weather(current.code);
   return <section className="panel hero" aria-label={t('Current conditions: {name}',{name:place.name})}>
     <div className="hero-head"><p className="eyebrow"><Icon name="pin" size={16}/> {stale?t('Last reported conditions'):t('Current conditions')}</p><button className="icon-button favorite" aria-label={saved?t('Remove saved location'):t('Save location')} aria-pressed={saved} onClick={toggleSave}><Icon name="star" size={19} filled={saved}/></button></div>
-    <h3 className="hero-place">{place.name}</h3><p className="hero-date">{current?date(current.time,{weekday:'long',day:'numeric',month:'long'})+(stale?' · '+clock(current.time,settings.clock):''):t('Forecast location')}</p>
+    <h3 className="hero-place">{place.name}</h3><p className="hero-date">{current?date(now??current.time,{weekday:'long',day:'numeric',month:'long'})+(stale?' · '+t('last reported {time}',{time:(now!==undefined&&date(now,{day:'numeric'})!==date(current.time,{day:'numeric'})?capital(date(current.time,{weekday:'short'}))+' ':'')+clock(current.time,settings.clock)}):''):t('Forecast location')}</p>
     <div className="hero-center">
       {current&&condition?<><motion.div className="temperature" key={place.id+current.temp+settings.temperature} initial={{opacity:.35,y:6}} animate={{opacity:1,y:0}} transition={{duration:.26}}>{temp(current.temp,settings.temperature)}</motion.div><Icon name={!current.day&&condition.kind==='clear'?'moon':condition.kind} size={66}/></>:<div className="skeleton hero-temp"/>}
     </div>
@@ -37,16 +37,22 @@ export function HourlyStrip({forecast,settings,now}:{forecast?:Forecast;settings
   const newDay=(i:number)=>i>0&&date(hours[i].time,{day:'numeric'})!==date(hours[i-1].time,{day:'numeric'});
   const cls=(i:number,extra='')=>(newDay(i)?'day-start ':'')+extra;
   const strong=hours.some(h=>(h.gust??0)>=STRONG_GUST);
+  // "Now" only on the hour under way; when the feed lacks it, the first column shows its own time (and day).
+  const nowCol=now===undefined||isHourNow(hours[0],now);
   return <section className="panel forecast-panel" aria-labelledby="hourly-title">
     <div className="section-title"><Icon name="clock" size={19}/><h3 id="hourly-title">{t('Hourly forecast')}</h3><span>{t('Next 48 hours')}</span></div>
     {hours.length>0?<div className="met-scroll" tabIndex={0} role="region" aria-label={t('Scrollable hourly forecast')}>
       <table className="met">
-        <thead><tr><th scope="row">{t('Time')}</th>{hours.map((h,i)=><th scope="col" key={h.time} className={cls(i)}>{newDay(i)&&<b>{capital(date(h.time,{weekday:'short'}))}</b>}{i===0?t('Now'):clock(h.time,settings.clock)}</th>)}</tr></thead>
+        <thead><tr><th scope="row">{t('Time')}</th>{hours.map((h,i)=><th scope="col" key={h.time} className={cls(i)}>{(newDay(i)||(i===0&&!nowCol&&now!==undefined&&date(h.time,{day:'numeric'})!==date(now,{day:'numeric'})))&&<b>{capital(date(h.time,{weekday:'short'}))}</b>}{i===0&&nowCol?t('Now'):clock(h.time,settings.clock)}</th>)}</tr></thead>
         <tbody>
           <tr className="met-icons"><th scope="row">{t('Sky')}</th>{hours.map((h,i)=>{const w=weather(h.code);return <td key={h.time} className={cls(i)} title={w.label}><Icon name={w.kind==='clear'&&forecast&&isNight(forecast,h.time)?'moon':w.kind} size={18}/><span className="sr-only">{w.label}</span></td>;})}</tr>
           <tr className="met-temp"><th scope="row">{t('Temperature')}</th>{hours.map((h,i)=><td key={h.time} className={cls(i,i===loI?'low':i===hiI?'high':'')}>{temp(h.temp,settings.temperature)}</td>)}</tr>
           <tr className="met-feels"><th scope="row">{t('Feels like')}</th>{hours.map((h,i)=><td key={h.time} className={cls(i)}>{temp(feelsLike(h.temp,h.wind),settings.temperature)}</td>)}</tr>
-          <tr className="met-wet"><th scope="row">{t('Rain · snow')}</th>{hours.map((h,i)=>{const wet=h.rain+h.snow;const snow=h.snow>=0.02&&h.snow*7>=h.rain;if(h.unknown)return <td key={h.time} className={cls(i)}><span>—</span><span className="sr-only">{t('Unavailable')}</span></td>;return <td key={h.time} className={cls(i,wet>=0.1?(snow?'snow':'rain'):'')}>{wet>=0.1&&<i style={{height:Math.max(3,wet/maxWet*14)+'px'}} aria-hidden="true"/>}<span>{wet>=0.1?(snow?amount(h.snow,'cm'):amount(h.rain,'mm')).replace(/\s?(mm|cm)$/,''):'–'}</span></td>;})}</tr>
+          <tr className="met-wet"><th scope="row">{t('Rain · snow')}</th>{hours.map((h,i)=>{const c=wetCell(h);if(c.kind==='unknown')return <td key={h.time} className={cls(i)}><span>—</span><span className="sr-only">{t('Unavailable')}</span></td>;
+            if(c.kind==='dry')return <td key={h.time} className={cls(i)}><span>–</span></td>;
+            const bar=<i style={{height:Math.max(3,(h.rain+h.snow)/maxWet*14)+'px'}} aria-hidden="true"/>;
+            // A mixed hour names both amounts with their units; single-kind cells keep the row's mm/cm note.
+            return <td key={h.time} className={cls(i,c.kind)}>{bar}<span>{c.kind==='mixed'?amount(c.rain!,'mm')+' + '+amount(c.snow!,'cm'):(c.kind==='snow'?amount(c.snow!,'cm'):amount(c.rain!,'mm')).replace(/\s?(mm|cm)$/,'')}</span></td>;})}</tr>
           <tr className="met-pop"><th scope="row">{t('Chance')}</th>{hours.map((h,i)=><td key={h.time} className={cls(i,h.pop>=50?'likely':'')}>{h.unknown?'—':h.pop>=10?percent(h.pop):'–'}</td>)}</tr>
           <tr className="met-wind"><th scope="row">{t('Wind')}, {unit}</th>{hours.map((h,i)=><td key={h.time} className={cls(i)}>{h.wind!==undefined?<>{h.windDir!==undefined&&<i className="met-arrow" style={{rotate:h.windDir+180+'deg'}} aria-hidden="true">↑</i>}{num(h.wind)}{h.windDir!==undefined&&<span className="sr-only"> {t('From {dir}',{dir:compass(h.windDir),from:windFrom(h.windDir)})}</span>}</>:'—'}</td>)}</tr>
           <tr className="met-gust"><th scope="row">{t('Gusts')}, {unit}</th>{hours.map((h,i)=><td key={h.time} className={cls(i,(h.gust??0)>=STRONG_GUST?'strong':'')}>{h.gust!==undefined?num(h.gust):'—'}</td>)}</tr>
@@ -60,8 +66,8 @@ export function RangeBar({day,low,high,todayTemp}:{day:Day;low:number;high:numbe
   const range=high-low||1;
   return <span className="range-track" aria-hidden="true"><span className="range-segment" style={{left:(day.min-low)/range*100+'%',width:(day.max-day.min)/range*100+'%'}}/>{todayTemp!==undefined&&<i style={{left:Math.max(0,Math.min(100,(todayTemp-low)/range*100))+'%'}}/>}</span>;
 }
-export function DailyList({forecast,settings}:{forecast?:Forecast;settings:Settings}){
-  const today=forecast?restOfToday(forecast):undefined;
+export function DailyList({forecast,settings,now}:{forecast?:Forecast;settings:Settings;now?:number}){
+  const today=forecast?restOfToday(forecast,now):undefined;
   const days=forecast?forecast.days.map((d,i)=>i===0&&today?today:d):[];
   const low=Math.min(...days.map(day=>day.min)),high=Math.max(...days.map(day=>day.max));
   return <section className="panel forecast-panel" aria-labelledby="daily-title">
