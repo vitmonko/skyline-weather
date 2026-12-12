@@ -349,7 +349,7 @@ export const lt:Record<string,string>={
   'No data':'Nėra duomenų','Precipitation unavailable at all {n} forecast locations.':'Kritulių duomenų nėra nė vienoje iš {n} prognozės vietovių.',
   'Precipitation unavailable at {k} of {n} locations.':'Kritulių duomenų nėra {k} iš {n} vietovių.','Dry at {k} of {n} forecast locations.':'Be kritulių {k} iš {n} prognozės vietovių.',
   'Precipitation unavailable for this hour':'Šios valandos kritulių duomenų nėra',
-  'observed {time}, out of date':'stebėta {time}, duomenys pasenę','Ice reported at {time}, latest conditions unconfirmed':'Apledėjimas užfiksuotas {time}, dabartinė būklė nepatvirtinta',
+  'observed {time}, out of date':'stebėta {time}, duomenys pasenę','Earlier ice reports, latest conditions unconfirmed':'Ankstesni pranešimai apie apledėjimą, dabartinė būklė nepatvirtinta','observations {range}':'stebėta {range}','and {n} more':'ir dar {n}','not updated in 3 h: {n}':'neatnaujinta per 3 val.: {n}',
   'Road station data is unavailable right now.':'Kelių stočių duomenys šiuo metu nepasiekiami.',
   'Observation timeline unavailable':'Stebėjimų laiko juosta nepasiekiama','Forecast timeline unavailable':'Prognozės laiko juosta nepasiekiama',
   'No rain or snow until {time} · later estimates unavailable':'Iki {time} lietaus ar sniego nebus · vėlesnių įverčių nėra',

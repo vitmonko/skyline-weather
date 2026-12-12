@@ -8,6 +8,14 @@ import {amount,compass,speed,STALE_FEED,temp,clock as clockIn,date as dateIn,HOM
 /** This file shows Lithuanian data (map, airports): its times are always Lithuanian time. */
 const clock=(unix:number,setting:'12'|'24')=>clockIn(unix,setting,HOME_ZONE);
 const date=(unix:number,options:Intl.DateTimeFormatOptions)=>dateIn(unix,options,HOME_ZONE);
+/** A Lithuanian clock time, with the weekday when it is not the same calendar day as `now` (e.g. "Thu 23:40"). */
+const stamp=(unix:number,now:number,setting:'12'|'24')=>(date(unix,{weekday:'short',day:'numeric'})===date(now,{weekday:'short',day:'numeric'})?'':capital(date(unix,{weekday:'short'}))+' ')+clock(unix,setting);
+/** "10:00–12:15", or one time when every reading shares it; a day other than today is named once per day ("Wed 20:00–21:55"). */
+const timeRange=(from:number,to:number,now:number,setting:'12'|'24')=>{
+  if(from===to)return stamp(to,now,setting);
+  const sameDay=date(from,{weekday:'short',day:'numeric'})===date(to,{weekday:'short',day:'numeric'});
+  return sameDay?stamp(from,now,setting)+'–'+clock(to,setting):stamp(from,now,setting)+'–'+stamp(to,now,setting);
+};
 
 import type {Settings} from '../hooks/useSettings';
 import {Icon} from './Icon';
@@ -16,7 +24,7 @@ import {counties} from '../api/counties';
 import {mainRoads,roadLabels} from '../api/mainroads';
 import {activeWarnings as nationalWarnings,areaLabel,countyLevels,levelName,SEA_AREA,warningKinds,type Warning,type WarningSet} from '../api/warnings';
 import {summarizePrecip} from '../api/mapSummary';
-import {gripLabel,hazardous,nearestRoad,roadCategories,roadColor,roadLabel,roadsLatest,type RoadSet} from '../api/roads';
+import {gripLabel,hazardous,nearestRoad,roadCategories,roadColor,roadLabel,roadsLatest,roadsSpan,type RoadSet} from '../api/roads';
 import {loadMosaic,mosaicX,mosaicY,RADAR_BOUNDS,type RadarSet} from '../api/radar';
 import {PlaneIcon} from './AirportPopup';
 import {decision} from '../api/plan';
@@ -92,7 +100,7 @@ const windMax=windStops[windStops.length-1][0];
 const windGradient='linear-gradient(90deg,'+windStops.map(([v,c])=>'rgb('+c.join(',')+') '+(v/windMax*100).toFixed(1)+'%').join(',')+')';
 const radarRain='linear-gradient(90deg,#88ddee,#00a3e0 25%,#005588 45%,#ffee00 55%,#ff8100 68%,#c10000 82%,#ff77ff)';
 const radarSnow='linear-gradient(90deg,#bfffff,#7fbfff 45%,#2f6fff 75%,#0000ff)';
-function Legend({layer,settings,roadsAt,roadsStale,points}:{layer:Layer;settings:Settings;roadsAt?:number;roadsStale?:boolean;points:number}){
+function Legend({layer,settings,roadsAt,roadsFrom,roadsStale,points,now}:{layer:Layer;settings:Settings;roadsAt?:number;roadsFrom?:number;roadsStale?:boolean;points:number;now:number}){
   const smooth=<span className="key-note">{t(layer==='live'?'Smoothed between {n} stations':'Smoothed between {n} forecast points',{n:points})}</span>;
   if(layer==='radar')return <div className="map-key radar-key"><span className="key-title">{t('Radar: rain')}</span><span className="key-scale" style={{background:radarRain}}/>
     <div className="key-ticks"><span style={{left:0,translate:'0'}}>{t('light')}</span><span style={{left:'50%'}}>{t('heavy')}</span><span style={{left:'100%',translate:'-100%'}}>{t('extreme')}</span></div>
@@ -100,7 +108,7 @@ function Legend({layer,settings,roadsAt,roadsStale,points}:{layer:Layer;settings
     <span className="key-line"><a href="https://www.rainviewer.com/" target="_blank" rel="noreferrer">{t('Radar data by RainViewer')}</a></span></div>;
   if(layer==='roads')return <div className="map-key road-key"><span className="key-title">{t('Road surface')}</span>
     <ul>{roadCategories.filter(c=>c.id!=='unknown').map(c=><li key={c.id}><i className={hazardous(c.id)?'diamond':''} style={{background:c.color}}/>{t(c.label)}</li>)}</ul>
-    <span className="key-line">{t('Road weather stations · eismoinfo.lt')}{roadsAt&&<> · <span className={roadsStale?'key-stale':''}>{roadsStale?t('data from {time}, may be out of date',{time:clock(roadsAt,settings.clock)}):clock(roadsAt,settings.clock)}</span></>}</span></div>;
+    <span className="key-line">{t('Road weather stations · eismoinfo.lt')}{roadsAt&&<> · <span className={roadsStale?'key-stale':''}>{roadsStale?t('data from {time}, may be out of date',{time:timeRange(roadsFrom??roadsAt,roadsAt,now,settings.clock)}):timeRange(roadsFrom??roadsAt,roadsAt,now,settings.clock)}</span></>}</span></div>;
   if(layer==='precipitation')return <div className="map-key"><span className="key-title">{t('Rain in the hour, mm')}</span><span className="key-scale" style={{background:rainGradient}}/>
     <div className="key-ticks">{[[0.1,0],[1,40],[5,80]].map(([value,left])=><span key={value} style={{left:left+'%',translate:left?undefined:'0'}}>{amount(value,'')}</span>)}</div>
     <span className="key-line"><i className="snow"/> {t('Snow in the hour, cm')}</span>{smooth}</div>;
@@ -371,16 +379,17 @@ function OptionsMenu({options,setOptions,systemReduced}:{options:MapOptions;setO
 /* ---------- Road conditions summary ---------- */
 function RoadSummary({set,settings,now}:{set:RoadSet;settings:Settings;now:number}){
   const counts=roadCategories.map(c=>({...c,n:set.stations.filter(s=>s.cat===c.id).length})).filter(c=>c.n>0);
-  const latest=roadsLatest(set);
-  // "Icy now" only from readings recent enough to vouch for now; older ice is reported with its time.
+  // Stations report at different times: date the counts with the range of readings, not just the newest one.
+  const span=roadsSpan(set,STALE_FEED);
+  // "Icy now" only from readings recent enough to vouch for now; older ice is listed with each station's own time.
   const icy=[...set.stations].filter(s=>s.cat==='ice').sort((a,b)=>(a.friction??1)-(b.friction??1));
-  const fresh=icy.filter(s=>now-s.t<=STALE_FEED),old=icy.filter(s=>now-s.t>STALE_FEED);
-  const names=(list:typeof icy)=>list.slice(0,4).map(s=>s.name+(s.surface!=null?' ('+temp(s.surface,settings.temperature)+')':'')).join(', ');
-  const oldest=old.length?Math.min(...old.map(s=>s.t)):0;
+  const fresh=icy.filter(s=>now-s.t<=STALE_FEED),old=icy.filter(s=>now-s.t>STALE_FEED).sort((a,b)=>b.t-a.t);
+  const names=(list:typeof icy,timed=false)=>list.slice(0,4).map(s=>s.name+' ('+[s.surface!=null?temp(s.surface,settings.temperature):'',timed?stamp(s.t,now,settings.clock):''].filter(Boolean).join(', ')+')').map(x=>x.replace(' ()','')).join(', ')+(list.length>4?' '+t('and {n} more',{n:list.length-4}):'');
   return <div className="map-summary road-summary">
-    <p><strong>{t('Roads')} {clock(latest,settings.clock)}</strong> {counts.map(c=>t('{label}: {n}',{label:t(c.label),n:c.n})).join(' · ')}</p>
+    <p><strong>{t('Roads')}</strong> {count(span.count,['station','stations'],['stotelė','stotelės','stotelių'])} · <span className={now-span.to>STALE_FEED?'key-stale':''}>{t('observations {range}',{range:timeRange(span.from,span.to,now,settings.clock)})}</span>{span.older>0&&<> · {t('not updated in 3 h: {n}',{n:span.older})}</>}</p>
+    <p className="road-counts">{counts.map(c=>t('{label}: {n}',{label:t(c.label),n:c.n})).join(' · ')}</p>
     {fresh.length>0&&<p className="road-worst">{t('Icy now')}: {names(fresh)}</p>}
-    {old.length>0&&<p className="road-worst stale">{t('Ice reported at {time}, latest conditions unconfirmed',{time:clock(oldest,settings.clock)})}: {names(old)}. <a href="https://eismoinfo.lt/" target="_blank" rel="noreferrer">eismoinfo.lt</a></p>}
+    {old.length>0&&<p className="road-worst stale">{t('Earlier ice reports, latest conditions unconfirmed')}: {names(old,true)}. <a href="https://eismoinfo.lt/" target="_blank" rel="noreferrer">eismoinfo.lt</a></p>}
   </div>;
 }
 
@@ -495,8 +504,9 @@ export function WeatherMap({country,observations,sea,forecast,settings,selected,
   const seaHour=sea&&current?(()=>{const p=sea.points.find(x=>x.id==='klaipeda');return p?hourAt(p,current):undefined;})():undefined;
   const seaNow=seaHour&&seaHour.sst!==null&&seaHour.wave!==null?{water:amount(settings.temperature==='F'?Math.round(seaHour.sst*1.8+32):Math.round(seaHour.sst*10)/10,'')+'°',wave:amount(seaHour.wave,'m')}:null;
   // On phones the timeline sits right under the map, so scrubbing and the map stay on screen together.
-  const roadsAt=roads?.stations.length?roadsLatest(roads):undefined;
-  const legend=<Legend layer={layer} settings={settings} roadsAt={roadsAt} roadsStale={roadsAt!==undefined&&nowSec-roadsAt>STALE_FEED} points={layer==='live'?readings.length:forecasts.length}/>;
+  const roadsTimes=roads?.stations.length?roadsSpan(roads,STALE_FEED):undefined;
+  const roadsAt=roadsTimes?.to;
+  const legend=<Legend layer={layer} settings={settings} roadsAt={roadsAt} roadsFrom={roadsTimes?.from} now={nowSec} roadsStale={roadsAt!==undefined&&nowSec-roadsAt>STALE_FEED} points={layer==='live'?readings.length:forecasts.length}/>;
   const timeline=<Timeline cells={cells} index={index} onIndex={setIndex} playing={playing} setPlaying={setPlaying} settings={settings} mode={observedLayer(layer)?'Observed':'Forecast'} days={forecast?.days}/>;
   return <section className="map-shell" aria-labelledby="map-title">
     <h1 id="map-title" className="sr-only">{t('Lithuania weather map')}</h1>
