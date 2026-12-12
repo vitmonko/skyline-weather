@@ -345,4 +345,15 @@ export const lt:Record<string,string>={
   'The forecast ends at {time}. Refresh later for more hours.':'Prognozės pabaiga: {time}. Vėliau atnaujinkite – atsiras daugiau valandų.',
   'No good two-hour window before {time}':'Tinkamo dviejų valandų laiko nėra (prognozė iki: {time})',
   'Open forecast: {name}':'Atidaryti prognozę: {name}','Weather warnings in Lithuania:':'Orų įspėjimai Lietuvoje:',
+  // Release H: incomplete and broken feeds
+  'No data':'Nėra duomenų','Precipitation unavailable at all {n} forecast locations.':'Kritulių duomenų nėra nė vienoje iš {n} prognozės vietovių.',
+  'Precipitation unavailable at {k} of {n} locations.':'Kritulių duomenų nėra {k} iš {n} vietovių.','Dry at {k} of {n} forecast locations.':'Be kritulių {k} iš {n} prognozės vietovių.',
+  'Precipitation unavailable for this hour':'Šios valandos kritulių duomenų nėra',
+  'observed {time}, out of date':'stebėta {time}, duomenys pasenę','Ice reported at {time}, latest conditions unconfirmed':'Apledėjimas užfiksuotas {time}, dabartinė būklė nepatvirtinta',
+  'Road station data is unavailable right now.':'Kelių stočių duomenys šiuo metu nepasiekiami.',
+  'Observation timeline unavailable':'Stebėjimų laiko juosta nepasiekiama','Forecast timeline unavailable':'Prognozės laiko juosta nepasiekiama',
+  'No rain or snow until {time} · later estimates unavailable':'Iki {time} lietaus ar sniego nebus · vėlesnių įverčių nėra',
+  '{kind} now · later estimates unavailable':'{kind} dabar · vėlesnių įverčių nėra','Later estimates unavailable':'Vėlesnių įverčių nėra',
+  'Link copied: {name}':'Nuoroda nukopijuota: {name}',
+  '{section} couldn’t be shown. The rest of the forecast is still available.':'{section}: nepavyko parodyti. Likusi prognozė pasiekiama.','The map':'Žemėlapis',
 };

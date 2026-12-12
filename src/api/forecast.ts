@@ -14,8 +14,9 @@ export function weather(code: number): {kind:Condition;label:string} {
 export const snowWater=(cm:number)=>cm*10/7;
 /** Rain plus snow as liquid water, mm: the only honest way to add them. */
 export const waterTotal=(h:{rain:number;snow:number})=>h.rain+snowWater(h.snow);
-/** One hourly slot starting at `time`. Instantaneous values (temp, wind, code, cloud…) are the provider's at `time`; rain,
- *  snow and pop cover the hour from `time` to `time + 1 h` (see `startLabelled`). */
+/** One hourly slot starting at `time`. Instantaneous values (temp, wind, cloud…) are the provider's at `time`; rain,
+ *  snow and pop cover the hour from `time` to `time + 1 h` (see `startLabelled`), and so does a rain, snow or storm
+ *  `code` (see `slotCode`). */
 export interface Hour { time:number; temp:number; rain:number; snow:number; pop:number; code:number; gust?:number; wind?:number; windDir?:number; dew?:number; cloud?:number; snowDepth?:number; pressure?:number;
   /** Precipitation amount or chance was missing from the feed: rain, snow and pop read 0 for drawing, but no dry or wet claim may rest on this hour. */
   unknown?:true; }
@@ -34,6 +35,17 @@ export interface RawForecast {
 export function startLabelled(times:number[]):number[]{
   return times.map((time,i)=>times[i+1]===time+3600?i+1:-1);
 }
+/** The condition for the slot starting at sample `i`, whose precipitation comes from bucket `j` (-1 if none). Open-Meteo's
+ *  hourly code is derived from the preceding hour's precipitation when it reports rain, snow or storms, but is the
+ *  instant's sky (clear, cloud, fog) otherwise. So a wet code at `j` belongs to this slot, and a wet code at `i`
+ *  belongs to the slot before: then the sky at `j` is the nearest honest description. Keeps the icon, the outlook and
+ *  the amounts on the same hour. */
+export function slotCode(codes:(number|null|undefined)[],i:number,j:number):number{
+  const here=codes[i],next=j>=0?codes[j]:undefined;
+  const ok=(v:number|null|undefined):v is number=>typeof v==='number'&&Number.isFinite(v);
+  if(ok(next)&&(next>=51||(ok(here)&&here>=51)))return next;
+  return ok(here)?here:0;
+}
 export function decode(raw:RawForecast):Forecast {
   const {current:c,hourly:h,daily:d}=raw;
   // Visibility from the sample whose hour contains the current time (samples sit on :15 or :45 in some zones); unknown stays unknown.
@@ -46,9 +58,15 @@ export function decode(raw:RawForecast):Forecast {
   return {
     current:{time:c.time,temp:c.temperature_2m,feels:c.apparent_temperature,code:c.weather_code,day:c.is_day===1,wind:c.wind_speed_10m,direction:c.wind_direction_10m,humidity:c.relative_humidity_2m,pressure:c.pressure_msl,visibility:num(seen)?seen!:NaN},
     hours:h.time.map((time,i)=>{const j=next[i];return {time,temp:h.temperature_2m[i],rain:(h.rain[j]??0)+(h.showers[j]??0),snow:h.snowfall[j]??0,pop:h.precipitation_probability[j]??0,
-      ...(j>=0&&num(h.rain[j])&&num(h.showers[j])&&num(h.snowfall[j])&&num(h.precipitation_probability[j])?{}:{unknown:true as const}),code:h.weather_code[i],gust:h.wind_gusts_10m?.[i],wind:h.wind_speed_10m?.[i],windDir:h.wind_direction_10m?.[i],dew:h.dew_point_2m?.[i],cloud:h.cloud_cover?.[i],snowDepth:h.snow_depth?.[i],pressure:h.pressure_msl?.[i]};}),
+      ...(j>=0&&num(h.rain[j])&&num(h.showers[j])&&num(h.snowfall[j])&&num(h.precipitation_probability[j])?{}:{unknown:true as const}),code:slotCode(h.weather_code,i,j),gust:h.wind_gusts_10m?.[i],wind:h.wind_speed_10m?.[i],windDir:h.wind_direction_10m?.[i],dew:h.dew_point_2m?.[i],cloud:h.cloud_cover?.[i],snowDepth:h.snow_depth?.[i],pressure:h.pressure_msl?.[i]};}),
     days:d.time.map((time,i)=>({time,min:d.temperature_2m_min[i],max:d.temperature_2m_max[i],pop:d.precipitation_probability_max[i],code:d.weather_code[i],sunrise:d.sunrise[i],sunset:d.sunset[i],uv:d.uv_index_max[i],sunshine:d.sunshine_duration?.[i],daylight:d.daylight_duration?.[i],precipSum:d.precipitation_sum?.[i],gustMax:d.wind_gusts_10m_max?.[i]}))
   };
+}
+/** The minimum a forecast needs to be shown at all: a dated current block and a non-empty hourly and daily timeline. */
+export function usableRaw(raw:unknown):raw is RawForecast{
+  const r=raw as RawForecast|null;
+  return typeof r==='object'&&r!==null&&typeof r.current==='object'&&r.current!==null&&Number.isFinite(r.current.time)
+    &&Array.isArray(r.hourly?.time)&&r.hourly.time.length>0&&Array.isArray(r.daily?.time)&&r.daily.time.length>0;
 }
 async function request(places:Place[],signal:AbortSignal,tz='Europe/Vilnius'):Promise<Forecast[]> {
   const params=new URLSearchParams({
@@ -63,6 +81,8 @@ async function request(places:Place[],signal:AbortSignal,tz='Europe/Vilnius'):Pr
   const payload=await response.json() as RawForecast | RawForecast[];
   const results=Array.isArray(payload)?payload:[payload];
   if(results.length!==places.length) throw new Error('Incomplete forecast');
+  // A 200 without a usable timeline must not replace the last saved forecast or look freshly updated.
+  if(!results.every(usableRaw)) throw new Error('Incomplete forecast');
   return results.map(decode);
 }
 export async function fetchCountry(signal:AbortSignal):Promise<Country>{
@@ -129,6 +149,12 @@ export function upgradeEndStamped(forecast:Forecast):Forecast{
     return b?{...rest,rain:b.rain,snow:b.snow,pop:b.pop,...(b.unknown?{unknown:true as const}:{})}:{...rest,rain:0,snow:0,pop:0,unknown:true as const};
   })};
 }
+/** A forecast saved by Release G kept every condition code at its sample time; move wet codes onto the hour they cover. */
+export function upgradeCodes(forecast:Forecast):Forecast{
+  const hours=forecast.hours,codes=hours.map(h=>h.code);
+  return {...forecast,hours:hours.map((h,i)=>({...h,code:slotCode(codes,i,hours[i+1]?.time===h.time+3600?i+1:-1)}))};
+}
+export const upgradeCodesCountry=(country:Country):Country=>Object.fromEntries(Object.entries(country).map(([id,f])=>[id,upgradeCodes(f)]));
 export const upgradeEndStampedCountry=(country:Country):Country=>Object.fromEntries(Object.entries(country).map(([id,f])=>[id,upgradeEndStamped(f)]));
 export const upgradeLegacyCountry=(country:Country):Country=>Object.fromEntries(Object.entries(country).map(([id,f])=>[id,upgradeLegacy(f)]));
 
@@ -164,7 +190,9 @@ export function outlook(hours:Hour[],clockLabel:(unix:number)=>string,span=12,cu
 
 /** 15-minute precipitation for the next 2 hours (Open-Meteo minutely_15). `precip` is liquid mm, `snow` cm, over the
  *  15 minutes starting at `time`. */
-export interface NowcastStep { time:number; precip:number; snow:number; code:number; }
+export interface NowcastStep { time:number; precip:number; snow:number; code:number;
+  /** The feed left out this step's amount: precip and snow read 0 for drawing, but no claim may rest on it. */
+  unknown?:true; }
 export async function fetchNowcast(place:Place,signal:AbortSignal):Promise<NowcastStep[]>{
   const params=new URLSearchParams({latitude:String(place.lat),longitude:String(place.lon),timezone:placeZone(place),timeformat:'unixtime',
     minutely_15:'precipitation,snowfall,weather_code',forecast_minutely_15:'12',past_minutely_15:'1'});
@@ -173,5 +201,30 @@ export async function fetchNowcast(place:Place,signal:AbortSignal):Promise<Nowca
   const m=(await response.json()).minutely_15 as {time:number[];precipitation:number[];snowfall:number[];weather_code:number[]}|undefined;
   if(!m?.time?.length)throw new Error('Nowcast unavailable');
   // Each value is the sum over the 15 minutes *before* its timestamp; steps are stamped at their start here.
-  return m.time.map((time,i)=>({time:time-900,precip:m.precipitation[i]??0,snow:m.snowfall[i]??0,code:m.weather_code[i]??0}));
+  const num=(v:unknown):v is number=>typeof v==='number'&&Number.isFinite(v);
+  return m.time.map((time,i)=>{const p=m.precipitation?.[i],sn=m.snowfall?.[i],c=m.weather_code?.[i];
+    return {time:time-900,precip:num(p)?p:0,snow:num(sn)?sn:0,code:num(c)?c:0,...(num(p)&&num(sn)?{}:{unknown:true as const})};});
+}
+export const castWet=(s:NowcastStep)=>!s.unknown&&(s.precip>=0.05||s.snow>=0.02);
+/** What the 15-minute feed can honestly say about the next 2 hours. `steps` are the 8 starting with the quarter under
+ *  way; `run` is the leading part with known amounts and no gap, starting at or before `now`. A claim only covers `run`:
+ *  "dry until 14:15" when estimates stop there, "unavailable" when there are none. Keys are translated by the caller. */
+export type NowcastClaim =
+  | {kind:'unavailable';steps:NowcastStep[];run:NowcastStep[]}
+  | {kind:'dry';until?:number;steps:NowcastStep[];run:NowcastStep[]}
+  | {kind:'wetNow';snow:boolean;easing?:number;limited:boolean;steps:NowcastStep[];run:NowcastStep[]}
+  | {kind:'wetLater';snow:boolean;from:number;steps:NowcastStep[];run:NowcastStep[]};
+export function nowcastClaim(all:NowcastStep[],now:number):NowcastClaim|null{
+  const steps=all.filter(s=>s.time+900>now).slice(0,8);
+  if(!steps.length)return null;
+  let end=steps[0].time<=now?steps.findIndex((s,i)=>s.unknown||(i>0&&s.time!==steps[i-1].time+900)):0;
+  if(end<0)end=steps.length;
+  const run=steps.slice(0,end);
+  const full=run.length===8;
+  const snowy=(s:NowcastStep)=>s.snow>=0.02&&s.snow*7>=s.precip;
+  if(!run.length)return {kind:'unavailable',steps,run};
+  const first=run.findIndex(castWet);
+  if(first<0)return full?{kind:'dry',steps,run}:{kind:'dry',until:run[run.length-1].time+900,steps,run};
+  if(first===0){const dry=run.findIndex(s=>!castWet(s));return {kind:'wetNow',snow:snowy(run[0]),...(dry>=0?{easing:run[dry].time}:{}),limited:dry<0&&!full,steps,run};}
+  return {kind:'wetLater',snow:snowy(run[first]),from:run[first].time,steps,run};
 }

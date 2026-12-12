@@ -1,7 +1,11 @@
 import {decision,plan} from '../src/api/plan';
 import {agreement,decodeEnsemble} from '../src/api/ensemble';
-import {canonicalZone,clock,setZone,zoneOffset,date} from '../src/format';
-import {decode,outlook,precipOver,upgradeEndStamped,upgradeLegacy,upgradeLegacyCountry,type Forecast,type Hour,type RawForecast} from '../src/api/forecast';
+import {canonicalZone,clock,setZone,zoneOffset,date,temp,speed,percent} from '../src/format';
+import {decode,nowcastClaim,outlook,precipOver,slotCode,upgradeCodes,upgradeEndStamped,upgradeLegacy,upgradeLegacyCountry,usableRaw,type Forecast,type Hour,type NowcastStep,type RawForecast} from '../src/api/forecast';
+import {validWarning,validWarningSet} from '../src/api/warnings';
+import {roadsLatest,usableRoads} from '../src/api/roads';
+import {summarizePrecip} from '../src/api/mapSummary';
+import {setLang} from '../src/i18n';
 let fails=0;const ok=(c:boolean,m:string)=>{console.log((c?'PASS ':'FAIL ')+m);if(!c)fails++;};
 setZone('Europe/Vilnius');
 // 10 Dec 2026 10:40 Vilnius = 08:40 UTC
@@ -157,4 +161,59 @@ const saved=mk(all.map(h=>h.time===day0+12*3600?{...h,rain:6}:h));
 const shifted=upgradeEndStamped(saved);
 ok(shifted.hours.find(h=>h.time===day0+11*3600)?.rain===6&&shifted.hours.find(h=>h.time===day0+12*3600)?.rain===0,'end-stamped save: 6 mm at 12:00 moves to the 11:00 slot');
 ok(shifted.hours[shifted.hours.length-1].unknown===true&&shifted.hours[5].temp===saved.hours[5].temp,'end-stamped save: last slot unknown, temperatures kept');
+
+// Release H fixtures (12 Dec reviews): bad or incomplete feeds can neither crash the page nor read as dry, mild or icy now.
+// Missing core values read "—", never 0.
+ok(temp(null,'C')==='—'&&temp(undefined,'F')==='—'&&temp(NaN,'C')==='—','missing temperature → "—", not 0° ('+temp(null,'C')+')');
+ok(temp(0,'C')==='0°'&&temp(-3,'C')==='−3°','a real 0° still reads 0°, −3° keeps its sign');
+ok(speed(null,'km/h')==='—'&&percent(null)==='—','missing wind and percentages → "—"');
+// Warnings: every record the page reads must be complete; one bad record rejects the snapshot, an empty list is valid.
+const goodW={id:'a',level:2,type:1,sent:1,onset:1,expires:2,areas:['LT001'],en:{event:'Wind'}};
+ok(validWarning(goodW)&&!validWarning({...goodW,areas:undefined})&&!validWarning({...goodW,en:undefined})&&!validWarning({...goodW,level:5})&&!validWarning({...goodW,expires:'soon'}),'warning records: missing areas, text, level or time rejected');
+ok(validWarningSet({fetched:1,warnings:[]})&&!validWarningSet({fetched:1,warnings:[goodW,{...goodW,areas:null}]})&&!validWarningSet({fetched:NaN,warnings:[]}),'warning snapshot: empty valid, one bad record or bad time rejects it');
+// Roads: zero usable stations is no data (the layer reads "unavailable"), malformed rows are dropped, not drawn.
+ok(usableRoads({fetched:1,stations:[]})===null,'roads: empty station list → unavailable, not an empty map');
+const rs=usableRoads({fetched:1,stations:[{id:'a',name:'A',lat:55,lon:24,t:100,cat:'ice',surface:-2},{id:'b',name:'B',lat:55,lon:24,t:'late'},{id:'c',name:'C',lat:55,lon:24,t:300,cat:'lava',surface:null}]});
+ok(!!rs&&rs.stations.length===2&&roadsLatest(rs)===300&&rs.stations[1].cat==='unknown','roads: row with a bad time dropped, unknown category → no surface data, latest 300');
+ok(usableRoads({fetched:1,stations:[{id:'b',name:'B',lat:55,lon:24,t:null}]})===null,'roads: no row with a finite time → unavailable');
+// Forecast responses without a usable timeline are rejected (the last saved forecast stays, not marked fresh).
+ok(!usableRaw({...rawFrom(times,day0),hourly:{...rawFrom(times,day0).hourly,time:[]}})&&!usableRaw({...rawFrom(times,day0),hourly:null})&&usableRaw(rawFrom(times,day0)),'forecast: empty or missing hourly timeline rejected');
+// Condition codes: a wet code describes the hour before its stamp, like the amounts (the 13:41 review's fixture).
+const rc=(codes:number[],rain:number[],pop:number[])=>{const r=rawFrom(times,day0+8*3600,{rain,pop});r.hourly.weather_code=codes;return decode(r);};
+const codes=times.map(t=>t===day0+9*3600?61:2),rain09=times.map(t=>t===day0+9*3600?2:0),pop09=times.map(t=>t===day0+9*3600?100:5);
+f=rc(codes,rain09,pop09);
+const h08=f.hours.find(h=>h.time===day0+8*3600)!,h09=f.hours.find(h=>h.time===day0+9*3600)!;
+ok(h08.code===61&&h08.rain===2&&h08.pop===100,'2 mm, 100% and rain code stamped 09:00 all sit on the 08:00 slot (code '+h08.code+')');
+ok(h09.code===2&&h09.rain===0,'09:00 slot: dry amounts and the sky code, not the rain code ('+h09.code+')');
+ok(/likely now/.test(outlook(f.hours.filter(h=>h.time>=day0+8*3600),u=>clock(u,'24'))),'outlook from 08:00 agrees: rain likely now, not "no precipitation expected"');
+ok(slotCode([3,45,2],0,1)===3&&slotCode([3,63],0,1)===63&&slotCode([61,2],0,-1)===61&&slotCode([null as any,2],0,-1)===0,'slotCode: sky stays at its instant, wet codes move back, missing → clear');
+const savedG=mk(all.map(h=>h.time===day0+12*3600?{...h,code:63}:h));
+const cu=upgradeCodes(savedG);
+ok(cu.hours.find(h=>h.time===day0+11*3600)?.code===63&&cu.hours.find(h=>h.time===day0+12*3600)?.code===2,'Release G save: wet code at 12:00 moves to the 11:00 slot on read');
+// Two-hour nowcast: claims rest only on known, unbroken 15-minute steps from now.
+const q0=day0+10*3600+30*60; // 10:30, quarter under way 10:30–10:45
+const steps=(n:number,o:(i:number)=>Partial<NowcastStep>=()=>({})):NowcastStep[]=>Array.from({length:n},(_,i)=>({time:q0+i*900,precip:0,snow:0,code:2,...o(i)}));
+let nc=nowcastClaim(steps(9),q0+300);
+ok(nc?.kind==='dry'&&nc.until===undefined,'nowcast: complete dry feed → no rain or snow in the next 2 hours');
+nc=nowcastClaim(steps(2,()=>({unknown:true})),q0+300);
+ok(nc?.kind==='unavailable','nowcast: two null quarters → unavailable, not "dry for 2 hours" ('+nc?.kind+')');
+nc=nowcastClaim(steps(9,i=>i===3?{unknown:true}:{}),q0+300);
+ok(nc?.kind==='dry'&&nc.until===q0+3*900,'nowcast: missing 11:15 quarter → dry until 11:15 only');
+nc=nowcastClaim(steps(9).filter((_,i)=>i!==4),q0+300);
+ok(nc?.kind==='dry'&&nc.until===q0+4*900,'nowcast: gap in the grid ends the claim');
+nc=nowcastClaim(steps(9).slice(1),q0+300);
+ok(nc?.kind==='unavailable','nowcast: first step starts after now → no claim about now');
+nc=nowcastClaim(steps(3,()=>({precip:0.4})),q0+300);
+ok(nc?.kind==='wetNow'&&nc.limited&&nc.easing===undefined,'nowcast: rain in all 3 known quarters → rain now, later estimates unavailable');
+nc=nowcastClaim(steps(9,i=>i===2?{precip:0.5}:{}),q0+300);
+ok(nc?.kind==='wetLater'&&nc.from===q0+1800,'nowcast: rain from 11:00 on a complete feed');
+// Map summary: unknown precipitation is never "dry".
+setLang('en');
+const sm=summarizePrecip([{name:'Vilnius',rain:0,snow:0,precipKnown:false},{name:'Kaunas',rain:0,snow:0,precipKnown:true}]);
+ok(!/all 2/.test(sm)&&/Dry at 1 of 2/.test(sm)&&/unavailable at 1 of 2/.test(sm),'map: one dry and one unknown city → "Dry at 1 of 2 … unavailable at 1 of 2" ('+sm+')');
+ok(/unavailable at all 2/.test(summarizePrecip([{name:'A',rain:0,snow:0,precipKnown:false},{name:'B',rain:0,snow:0,precipKnown:false}])),'map: all unknown → unavailable everywhere');
+ok(/Rain at 1 of 2/.test(summarizePrecip([{name:'A',rain:2,snow:0,precipKnown:true},{name:'B',rain:0,snow:0,precipKnown:false}])),'map: rain counted against every location, the unknown one named');
+setLang('lt');
+ok(/Be kritulių 1 iš 2/.test(summarizePrecip([{name:'Vilnius',rain:0,snow:0,precipKnown:false},{name:'Kaunas',rain:0,snow:0,precipKnown:true}])),'map (LT): partial dry summary translated');
+setLang('en');
 console.log(fails?fails+' FAILED':'ALL PASSED');process.exit(fails?1:0);

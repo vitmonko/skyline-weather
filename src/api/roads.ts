@@ -10,13 +10,32 @@ export interface RoadStation {
 }
 export interface RoadSet { fetched:number; stations:RoadStation[]; }
 
+const finite=(v:unknown):v is number=>typeof v==='number'&&Number.isFinite(v);
+const categories:RoadCategory[]=['ice','snow','frost','freezing','wet','dry','unknown'];
+const orNull=(v:unknown)=>finite(v)?v:null;
+/** Only stations with a name, a position and a finite observation time can be drawn or dated; unreadable values become
+ *  null and an unknown category "No surface data". A snapshot with no usable station is no road data at all, so the
+ *  layer reads "unavailable" instead of an empty map with a broken time. */
+export function usableRoads(data:unknown):RoadSet|null{
+  if(typeof data!=='object'||data===null)return null;
+  const x=data as {fetched?:unknown;stations?:unknown};
+  if(!finite(x.fetched)||!Array.isArray(x.stations))return null;
+  const stations=x.stations.flatMap((s:Partial<RoadStation>|null):RoadStation[]=>{
+    if(typeof s!=='object'||s===null||typeof s.id!=='string'||typeof s.name!=='string'||!finite(s.lat)||!finite(s.lon)||!finite(s.t))return [];
+    return [{...s,id:s.id,name:s.name,lat:s.lat,lon:s.lon,t:s.t,air:orNull(s.air),surface:orNull(s.surface),dew:orNull(s.dew),friction:orNull(s.friction),wind:orNull(s.wind),gust:orNull(s.gust),
+      status:typeof s.status==='string'?s.status:null,precip:typeof s.precip==='string'?s.precip:null,cat:categories.includes(s.cat as RoadCategory)?s.cat as RoadCategory:'unknown'}];
+  });
+  return stations.length?{fetched:x.fetched,stations}:null;
+}
 export async function fetchRoads(signal:AbortSignal):Promise<RoadSet>{
   const response=await fetch('./data/roads.json',{signal,cache:'no-cache'});
   if(!response.ok)throw new Error('Road stations unavailable');
-  const data=await response.json() as RoadSet;
-  if(!Array.isArray(data.stations))throw new Error('Road stations unavailable');
+  const data=usableRoads(await response.json());
+  if(!data)throw new Error('Road stations unavailable');
   return data;
 }
+/** The newest observation time in a set (sets from usableRoads are never empty). */
+export const roadsLatest=(set:RoadSet)=>set.stations.reduce((max,s)=>Math.max(max,s.t),-Infinity);
 
 /** Worst first: the order used for colours, legends and summaries. */
 // Road surfaces use a cool "winter" scale (violet ice → white snow → cyan freezing → blue wet), so they never
