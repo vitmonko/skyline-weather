@@ -1,12 +1,12 @@
 import {useEffect,useRef} from 'react';
-import {buildAdvice,type Level,type Section,type Tip} from '../api/advice';
+import {buildAdvice,warningsInWindow,withWarnings,type Level,type Section,type Tip} from '../api/advice';
 import {weather,type Forecast} from '../api/forecast';
 import type {Place} from '../api/places';
-import {amount,clock,speed,temp} from '../format';
+import {amount,clock,speed,STALE_FEED,temp} from '../format';
 import type {Settings} from '../hooks/useSettings';
 import {capital,lang,t} from '../i18n';
 import {Icon} from './Icon';
-import {levelName,warningKinds,type Warning} from '../api/warnings';
+import {atDay,levelName,validity,warningKinds,type Warning} from '../api/warnings';
 import {hazardous,roadLabel,type RoadStation} from '../api/roads';
 
 /** 24×24 line icons for the recommendations (stroke, round caps). */
@@ -53,22 +53,25 @@ export function Glyph({name,size=18}:{name:string;size?:number}){
 const levelText:Record<Level,string>={good:'Good|advice',fair:'Fair|advice',poor:'Poor|advice'};
 function Chip({level}:{level:Level}){return <span className={'adv-chip '+level}><i aria-hidden="true"/>{t(levelText[level])}</span>;}
 
-export function AdvicePopup({place,forecast,now,settings,sea,warnings=[],roads=[],close}:{place:Place;forecast?:Forecast;now:number;settings:Settings;sea?:{water:number};warnings?:Warning[];roads?:{station:RoadStation;distance:number}[];close:()=>void}){
+export function AdvicePopup({place,forecast,now,settings,sea,warnings=[],warningsAt,warningsFallback,covered=false,roads=[],close}:{place:Place;forecast?:Forecast;now:number;settings:Settings;sea?:{water:number};warnings?:Warning[];
+  /** When the warnings snapshot was fetched (unix s) and whether it is a fallback copy; `covered`: the place is in Lithuania. */
+  warningsAt?:number;warningsFallback?:boolean;covered?:boolean;roads?:{station:RoadStation;distance:number}[];close:()=>void}){
   const dialog=useRef<HTMLDialogElement>(null);
   // The dialog unmounts on close, so focus goes back to the control that opened it.
   useEffect(()=>{const opener=document.activeElement as HTMLElement|null;dialog.current?.showModal();return ()=>{if(opener?.isConnected)opener.focus({preventScroll:true});};},[]);
   const built=forecast?buildAdvice(forecast,now,sea):null;
-  // An official warning caps the driving and outdoor levels: yellow → at best fair, orange/red → poor.
-  const worst=Math.max(0,...warnings.map(w=>w.level));
-  const cap=(section:Section,headline?:string):Section=>worst>=3?{...section,level:'poor',...(headline?{headline,vars:undefined}:{})}:worst===2&&section.level==='good'?{...section,level:'fair'}:section;
-  const capped=built&&{...built,driving:cap(built.driving,'Official warning in force — drive with extra care'),outdoor:cap(built.outdoor)};
+  // Only warnings that overlap the 12-hour period grade it (yellow → at best fair, orange/red → poor); later ones are
+  // listed apart. Without a forecast the whole list counts as "during".
+  const {during,later}=built?warningsInWindow(warnings,built.from,built.to):{during:warnings,later:[] as Warning[]};
+  const worst=Math.max(0,...during.map(w=>w.level));
+  const capped=built&&withWarnings(built,warnings,now);
   // Measured road surfaces nearby (eismoinfo road weather stations) lead the driving card.
   const bad=roads.filter(r=>hazardous(r.station.cat)&&now-r.station.t<3*3600);
   const roadTips:Tip[]=bad.slice(0,2).map(({station,distance})=>({icon:station.cat==='ice'||station.cat==='frost'?'ice':station.cat==='snow'?'snow':'ice',level:station.cat==='ice'||station.cat==='snow'?'poor':'fair',
     text:'Measured on the road at {name} ({km} km): {cond}, surface {temp}',vars:{name:station.name,km:Math.round(distance),cond:t(roadLabel(station.cat)).toLowerCase(),temp:station.surface??0}}));
   const roadLevel:Level|undefined=bad.some(r=>r.station.cat==='ice'||r.station.cat==='snow')?'poor':bad.length?'fair':undefined;
   const rank:Record<Level,number>={good:0,fair:1,poor:2};
-  const advice=capped&&{...capped,driving:{...capped.driving,...(roadLevel==='poor'&&worst<3?{headline:'Slippery roads measured nearby — drive with extra care',vars:undefined}:{}),level:roadLevel&&rank[roadLevel]>rank[capped.driving.level]?roadLevel:capped.driving.level,tips:[...roadTips,...capped.driving.tips.filter(tip=>!(roadTips.length&&tip.text==='No weather hazards expected'))]}};
+  const advice=capped&&{...capped,driving:{...capped.driving,...(roadLevel==='poor'&&worst<3?{headline:'Slippery roads measured nearby — drive with extra care',vars:undefined}:{}),level:roadLevel&&rank[roadLevel]>rank[capped.driving.level]?roadLevel:capped.driving.level,tips:[...roadTips,...capped.driving.tips.filter(tip=>!(roadTips.length&&(tip.text==='No weather hazards expected'||tip.text==='No other hazards in the forecast')))]}};
   // Raw rule values → user units and language.
   const fmt=(vars?:Record<string,string|number>)=>{
     if(!vars)return undefined;
@@ -86,6 +89,11 @@ export function AdvicePopup({place,forecast,now,settings,sea,warnings=[],roads=[
     <ul>{section.tips.map(tip)}</ul>
   </section>;
   const condition=forecast?weather(forecast.current.code):undefined;
+  const warningsStale=warningsAt!==undefined&&now-warningsAt>STALE_FEED;
+  // Each warning keeps its recorded validity, so an upcoming one never reads as "in force".
+  const warningItem=(w:Warning)=><li key={w.id} className={'warning level-'+w.level}>
+    <Icon name={warningKinds[w.type]?.icon??'spark'} size={16}/><span><strong>{t('{level} warning',{level:t(levelName[w.level])})}</strong> · {capital((lang()==='lt'&&w.lt?w.lt:w.en).event)}<small>{validity(w,now,settings.clock)}</small></span>
+  </li>;
   return <dialog ref={dialog} className="advice" aria-labelledby="advice-title" onCancel={event=>{event.preventDefault();close();}} onClick={event=>{if(event.target===event.currentTarget)close();}}>
     <div className="adv-body">
       <header className="adv-head">
@@ -97,10 +105,14 @@ export function AdvicePopup({place,forecast,now,settings,sea,warnings=[],roads=[
         </div>
         <button className="icon-button adv-close" aria-label={t('Close recommendations')} onClick={close}><Glyph name="close" size={20}/></button>
       </header>
-      {warnings.length>0&&<ul className="adv-warnings">{warnings.map(w=><li key={w.id} className={'warning level-'+w.level}>
-        <Icon name={warningKinds[w.type]?.icon??'spark'} size={16}/><span><strong>{t('{level} warning',{level:t(levelName[w.level])})}</strong> · {capital((lang()==='lt'&&w.lt?w.lt:w.en).event)}</span>
-      </li>)}</ul>}
-      {advice?<div className="adv-grid">
+      {during.length>0&&<ul className="adv-warnings">{during.map(warningItem)}</ul>}
+      {later.length>0&&<><p className="adv-later">{t('Later warnings')}</p><ul className="adv-warnings later">{later.map(warningItem)}</ul></>}
+      {covered&&warningsAt!==undefined&&<p className="adv-warn-source">
+        {!warnings.length&&<>{warningsStale?t('No warnings in the last data, from {time}. It may be out of date.',{time:atDay(warningsAt,now,settings.clock)}):t('No official warnings for this place.')} </>}
+        {t('Warnings: LHMT via')} <a href="https://meteoalarm.org/en/live/region/LT" target="_blank" rel="noreferrer">MeteoAlarm</a> · <span className={warningsStale?'feed-stale':''}>{t('checked {time}',{time:atDay(warningsAt,now,settings.clock)})}</span>
+        {warningsFallback&&<span className="feed-stale"> · {t('Couldn’t refresh')}</span>}{warningsStale&&warnings.length>0&&<span className="feed-stale"> · {t('may be out of date')}</span>}
+      </p>}
+      {advice?<div className="adv-grid" tabIndex={0} role="region" aria-label={t('Recommendations')}>
         {card('wear','shirt','What to wear',advice.wear)}
         {card('drive','car','Driving',advice.driving)}
         {card('outdoor','tree','Outdoor activities',advice.outdoor)}

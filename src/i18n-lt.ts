@@ -265,6 +265,12 @@ export const lt:Record<string,string>={
   'Flooding':'Potvynis',
   'Rain and flooding':'Lietus ir potvynis',
   'Official warning in force — drive with extra care':'Galioja oficialus įspėjimas – vairuokite itin atsargiai',
+  'Official warning in force — drive with care':'Galioja oficialus įspėjimas – vairuokite atsargiai',
+  'Official warning from {time} — drive with extra care':'Oficialus įspėjimas nuo {time} – vairuokite itin atsargiai',
+  'Official warning from {time} — drive with care':'Oficialus įspėjimas nuo {time} – vairuokite atsargiai',
+  'No other hazards in the forecast':'Prognozėje kitų pavojų nenumatoma',
+  'Later warnings':'Vėlesni įspėjimai',
+  'No official warnings for this place.':'Šiai vietai oficialių įspėjimų nėra.',
   // Radar and road layers
   'Warning areas':'Įspėjimų zonos',
   'Counties and sea areas under a weather warning':'Apskritys ir jūros rajonai, kuriems paskelbtas įspėjimas',

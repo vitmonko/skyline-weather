@@ -139,3 +139,29 @@ export function buildAdvice(forecast:Forecast,now:number,sea?:{water:number}):Ad
     sports,
   };
 }
+
+/** The part of an official warning that advice needs: its level and recorded validity (unix seconds). */
+export interface WarningWindow { level:number; onset:number; expires:number; }
+/** Splits warnings by the advice period [from, to): `during` overlap it and grade it; `later` start after it and only
+ *  inform. Expired ones are dropped. Each list keeps the most severe first, then the earliest. */
+export function warningsInWindow<W extends WarningWindow>(list:W[],from:number,to:number){
+  const order=(a:W,b:W)=>b.level-a.level||a.onset-b.onset;
+  return {during:list.filter(w=>w.onset<to&&w.expires>from).sort(order),later:list.filter(w=>w.onset>=to).sort(order)};
+}
+const NO_HAZARDS='No weather hazards expected';
+/** Official warnings that overlap the advice period cap its grades (yellow → at best fair, orange/red → poor). The
+ *  driving headline says whether the warning is in force now or from when, and the forecast's unconditional
+ *  "no hazards" line gives way to one that leaves room for the warning. Warnings after the period change nothing. */
+export function withWarnings(advice:Advice,list:WarningWindow[],now:number):Advice{
+  const {during}=warningsInWindow(list,advice.from,advice.to);
+  if(!during.length)return advice;
+  const top=during[0],severe=top.level>=3,inForce=top.onset<=now;
+  const cap=<S extends Section>(s:S):S=>severe?{...s,level:'poor'}:s.level==='good'?{...s,level:'fair'}:s;
+  const driving=cap(advice.driving);
+  const raised=driving.level!==advice.driving.level||severe;
+  return {...advice,
+    driving:{...driving,
+      ...(raised?{headline:inForce?(severe?'Official warning in force — drive with extra care':'Official warning in force — drive with care'):(severe?'Official warning from {time} — drive with extra care':'Official warning from {time} — drive with care'),vars:inForce?undefined:{time:top.onset}}:{}),
+      tips:driving.tips.map(tip=>tip.text===NO_HAZARDS?{icon:'check',text:'No other hazards in the forecast',level:'good' as Level}:tip)},
+    outdoor:cap(advice.outdoor)};
+}

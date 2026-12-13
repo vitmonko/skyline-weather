@@ -1,5 +1,7 @@
 import {counties} from './counties';
-import {genitive,t} from '../i18n';
+import {capital,genitive,t} from '../i18n';
+import {clock,date} from '../format';
+import type {Settings} from '../hooks/useSettings';
 
 /**
  * Weather warnings issued by LHMT, via MeteoAlarm. feeds.meteoalarm.org does not allow browser requests,
@@ -58,6 +60,15 @@ export async function fetchWarnings(signal:AbortSignal):Promise<WarningSet>{
   if(!response.ok)throw new Error('Warnings unavailable');
   const data=normalizeWarningSet(await response.json());
   return response.headers.get('X-Skyline-Fallback')==='last-good'?{...data,fallback:true}:data;
+}
+
+const dayKey=(unix:number)=>date(unix,{weekday:'short',day:'numeric'});
+/** A time, with its weekday when it is not on `now`'s day (in the display zone). */
+export const atDay=(unix:number,now:number,setting:Settings['clock'])=>(dayKey(unix)===dayKey(now)?'':capital(date(unix,{weekday:'short'}))+' ')+clock(unix,setting);
+/** "In force until 18:00" or "From Sat 05:00 to 11:00": a warning's recorded validity, the same wording everywhere. */
+export function validity(w:Pick<Warning,'onset'|'expires'>,now:number,setting:Settings['clock']){
+  const at=(unix:number)=>atDay(unix,now,setting);
+  return w.onset<=now?t('In force until {time}',{time:at(w.expires)}):t('From {from} to {to}',{from:at(w.onset),to:at(w.expires)});
 }
 
 /** MeteoAlarm awareness types → the icon and short label used in the UI. */

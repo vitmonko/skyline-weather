@@ -1,6 +1,6 @@
 import {castMode,castVisible,castWet as wetStep,nextHours,nowcastClaim,outlook,weather,type Forecast,type NowcastStep} from '../api/forecast';
 import type {Place} from '../api/places';
-import {countyName,levelName,warningKinds,type Warning} from '../api/warnings';
+import {atDay,countyName,levelName,validity,warningKinds,type Warning} from '../api/warnings';
 import {amount,clock,date,temp} from '../format';
 import type {Settings} from '../hooks/useSettings';
 import {capital,genitive,lang,t} from '../i18n';
@@ -13,12 +13,7 @@ import {StationStrip} from './InsightPanels';
 import {latest,nearestStation,stationName,type ObservationSet} from '../api/observations';
 
 const sameDay=(a:number,b:number)=>date(a,{weekday:'short',day:'numeric'})===date(b,{weekday:'short',day:'numeric'});
-/** A time, with its weekday when it is not on `now`'s day (in the display zone). */
-const atDay=(unix:number,now:number,setting:Settings['clock'])=>(sameDay(unix,now)?'':capital(date(unix,{weekday:'short'}))+' ')+clock(unix,setting);
-function span(w:Warning,now:number,setting:Settings['clock']){
-  const at=(unix:number)=>atDay(unix,now,setting);
-  return w.onset<=now?t('In force until {time}',{time:at(w.expires)}):t('From {from} to {to}',{from:at(w.onset),to:at(w.expires)});
-}
+const span=validity;
 
 /** One-line nowcast from 15-minute steps, plus the steps to draw. Claims stop where known, unbroken estimates stop. */
 function nowcastText(steps:NowcastStep[],now:number,setting:Settings['clock']){
@@ -131,7 +126,7 @@ export function Today({place,forecast,nowcast,nowcastFailed=false,nowcastAt,onRe
       :warningsReady&&warningsStale?<p className="no-warnings stale"><Icon name="clock" size={16}/>{t('No warnings in the last data, from {time}. It may be out of date.',{time:capital(date(warningsAt!,{weekday:'short'}))+' '+clock(warningsAt!,settings.clock)})}</p>
       :warningsReady?<p className="no-warnings"><Glyph name="check" size={16}/>{area?t('No weather warnings for {county} county',{county:genitive(area)}):t('No weather warnings for this place')}</p>
       :<p className="no-warnings muted">{t('Weather warnings unavailable')}</p>}
-      {covered&&<p className="warning-source">{t('Warnings: LHMT via')} <a href="https://meteoalarm.org/en/live/region/LT" target="_blank" rel="noreferrer">MeteoAlarm</a>{warningsAt!==undefined&&<> · <span className={warningsStale?'feed-stale':''}>{t('checked {time}',{time:(sameDay(warningsAt,now)?'':capital(date(warningsAt,{weekday:'short'}))+' ')+clock(warningsAt,settings.clock)})}</span>{warningsFallback&&<span className="feed-stale"> · {t('Couldn’t refresh')}</span>}</>}</p>}
+      {covered&&<p className="warning-source">{t('Warnings: LHMT via')} <a href="https://meteoalarm.org/en/live/region/LT" target="_blank" rel="noreferrer">MeteoAlarm</a>{warningsAt!==undefined&&<> · <span className={warningsStale?'feed-stale':''}>{t('checked {time}',{time:(sameDay(warningsAt,now)?'':capital(date(warningsAt,{weekday:'short'}))+' ')+clock(warningsAt,settings.clock)})}</span>{warningsFallback&&<span className="feed-stale"> · {t('Couldn’t refresh')}</span>}{warningsStale&&warnings.length>0&&<span className="feed-stale"> · {t('may be out of date')}</span>}</>}</p>}
     </div>
     {covered&&<StationStrip set={observations} place={place} settings={settings} now={now}/>}
   </section>;
