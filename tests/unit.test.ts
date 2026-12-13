@@ -429,7 +429,7 @@ ok(castMode(true,nowcastClaim(castSteps(now-300,9),now))==='saved'&&castMode(fal
   // Warning feed status beside the score.
   ok(warningFeed(undefined,false,now)==='unknown'&&warningFeed(undefined,true,now)==='unavailable','feed: loading vs failed with nothing saved');
   ok(warningFeed({fetched:now-600},false,now)==='ok'&&warningFeed({fetched:now-600,fallback:true},false,now)==='stale'&&warningFeed({fetched:now-4*3600},false,now)==='stale','feed: fresh, fallback copy, over three hours old');
-  ok(warningFeedNote('ok',now,now,'24')===null&&warningFeedNote('unknown',undefined,now,'24')===null,'feed: no note when current or still loading');
+  ok(warningFeedNote('ok',now,now,'24')===null,'feed: no note when current');
   ok(bt({warningState:'unavailable'}).includes('Forecast-only score · official warnings unavailable'),'Best time: forecast-only score said when warnings are unavailable');
   ok(bt({warningState:'stale',warningsAt:now-4*3600}).includes('Official warnings checked 06:40 · may be out of date'),'Best time: old warnings dated beside the score');
   ok(!bt({}).includes('bt-feed'),'Best time: no feed note when warnings are current (or abroad)');
@@ -437,6 +437,43 @@ ok(castMode(true,nowcastClaim(castSteps(now-300,9),now))==='saved'&&castMode(fal
   ok(bt({warningState:'stale',warningsAt:now-4*3600}).includes('Oficialūs įspėjimai tikrinti 06:40 · gali būti pasenę'),'Best time (LT): stale warnings note');
   ok(bt({warnings:[ww(3,H(10),H(60))]}).includes('be oficialaus įspėjimo nėra'),'Best time (LT): blocked by the warning');
   ok(decisionText(f,now,S4,[ww(3,H(10),H(60))])?.includes('dviejų valandų laiko be įspėjimo nėra')===true,'map card (LT): no window outside the warning');
+  setLang('en');
+}
+{
+  // Release P: one horizon for the windows offered, the hours drawn and the warnings looked up (13 Dec 13:38 review:
+  // at 10:00 the planner offered "Good 21:00–23:00" tomorrow, past its 36 hours, while a red warning from 22:05 that the
+  // 36-hour lookup had dropped covered its last hour).
+  const S5={temperature:'C' as const,wind:'km/h' as const,clock:'24' as const,theme:'auto' as const};
+  const H=(h:number)=>day0+h*3600,f=mk(all),at10=H(10);
+  const wk=(id:string,level:2|3|4,from:number,to:number):Warning=>({id,level,type:1,sent:at10-3600,onset:from,expires:to,areas:['LT003'],en:{event:'strong wind'}});
+  const set={fetched:at10,warnings:[wk('or',3,at10,H(45)),wk('red',4,H(46)+300,H(50))]};
+  const place=warningsForPlace(set,'LT003',at10);
+  ok(place.length===1&&place[0].id==='or','horizon: the 36-hour lookup drops the red warning from 22:05 tomorrow');
+  const ph=plan(f,at10,'walk',36,place);
+  ok(!ph.best&&ph.noGood?.blocked===3,'horizon: no window past the 36 hours (was "Good 21:00–23:00" into a red warning) ('+(ph.best&&clock(ph.best.from,'24'))+')');
+  ok(ph.hours.length===36&&ph.until===H(46),'horizon: 36 hours drawn, ending at 22:00 tomorrow');
+  const ph2=plan(f,at10,'walk',36,[wk('or2',3,at10,H(44))]);
+  ok(ph2.best?.from===H(44)&&ph2.best.to===H(46),'horizon: a window ending exactly at the horizon is still offered');
+  const ph3=plan(f,now,'walk',36,[wk('or3',3,now,H(44))]);
+  ok(ph3.best?.from===H(44)&&ph3.best.to===ph3.until&&ph3.until!<=now+36*3600,'horizon at 10:40: the last window ends with the drawn hours, within 36 hours');
+  const anyBest=plan(f,now,'walk');
+  ok(!!anyBest.best&&anyBest.best.to<=anyBest.until!,'horizon: the best window never ends after the drawn hours');
+  const bt=(o:Record<string,unknown>)=>renderToStaticMarkup(createElement(BestTime,{forecast:f,now:at10,settings:S5,...o} as Parameters<typeof BestTime>[0]));
+  const bh=bt({warnings:place});
+  ok(!bh.includes('21:00–23:00')&&bh.includes('No two-hour window outside the official warning'),'Best time: no slot past the horizon, says no window outside the warning');
+  ok(decisionText(f,at10,S5,place)?.includes('best time out')===false,'map card: no slot past its horizon');
+  // The warning check pending, or a refresh failing with an earlier copy, is said beside the score.
+  ok(warningFeed(undefined,false,now)==='unknown','feed: first check pending');
+  ok(warningFeed({fetched:now-3600},true,now)==='unrefreshed'&&warningFeed({fetched:now-3600},false,now)==='ok','feed: recent copy + failed refresh → unrefreshed; same copy, no failure → ok');
+  ok(warningFeed({fetched:now-4*3600},true,now)==='stale'&&warningFeed({fetched:now-600,fallback:true},true,now)==='stale','feed: an old or fallback copy stays "may be out of date" when the refresh fails');
+  ok(warningFeedNote('unknown',undefined,now,'24')==='Checking official warnings…','feed: pending note');
+  ok(warningFeedNote('unrefreshed',now-3600,now,'24')==='Official warnings checked 09:40 · couldn’t refresh','feed: failed refresh note dated');
+  const pend=bt({warningState:'unknown'});
+  ok(pend.includes('Checking official warnings…')&&/class="bt-feed"/.test(pend),'Best time: pending check said, in neutral style');
+  ok(bt({warningState:'unrefreshed',warningsAt:at10-3600}).includes('Official warnings checked 09:00 · couldn’t refresh'),'Best time: failed refresh said beside the score');
+  setLang('lt');
+  ok(warningFeedNote('unknown',undefined,now,'24')==='Tikrinami oficialūs įspėjimai…','feed (LT): pending note');
+  ok(bt({warningState:'unrefreshed',warningsAt:at10-3600}).includes('Oficialūs įspėjimai tikrinti 09:00 · atnaujinti nepavyko'),'Best time (LT): failed refresh note');
   setLang('en');
 }
 console.log(fails?fails+' FAILED':'ALL PASSED');process.exit(fails?1:0);

@@ -61,7 +61,7 @@ export function BestTime({forecast,now,settings,pending,warnings=[],warningState
           :<><span className="adv-chip poor"><i aria-hidden="true"/>{t('Poor|advice')}</span><strong>{blocked?(reach<35?t('No two-hour window outside the official warning before {time}',{time:when(result.until??now)}):t('No two-hour window outside the official warning in the next 36 hours'))
             :reach<35?t('No good two-hour window before {time}',{time:when(result.until??now)}):t('No good two-hour window in the next 36 hours')}</strong>
             {blocked?<p>{t('Every two-hour window overlaps an orange or red warning at least in part.')}</p>:result.noGood?.why&&<p>{t('Mostly because of {factor}.',{factor:t(factorText[result.noGood.why])})}</p>}</>}</>}
-        {feedNote&&<p className="bt-feed feed-stale"><Icon name="clock" size={15}/>{feedNote}</p>}
+        {feedNote&&<p className={'bt-feed'+(warningState==='unknown'?'':' feed-stale')}><Icon name="clock" size={15}/>{feedNote}</p>}
         {named.length>0&&<div className={'bt-warning level-'+named[0].level}><Icon name={warningKinds[named[0].type]?.icon??'spark'} size={15}/><div>
           <ul>{named.map(w=><li key={w.id}><strong>{t('{level} warning',{level:t(levelName[w.level])})} · {t(warningKinds[w.type]?.label??'Warning')}</strong> · {validity(w,now,settings.clock)}</li>)}</ul>
           <p>{t('A window under a yellow warning is fair at best; one that touches an orange or red warning is not suggested.')}</p></div></div>}

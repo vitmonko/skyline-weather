@@ -378,6 +378,8 @@ export const lt:Record<string,string>={
   '{level} warning in force until {time}':'galioja {level} įspėjimas iki {time}','{level} warning from {time}':'{level} įspėjimas nuo {time}',
   'Forecast-only score · official warnings unavailable':'Vertinta tik pagal prognozę · oficialūs įspėjimai nepasiekiami',
   'Official warnings checked {time} · may be out of date':'Oficialūs įspėjimai tikrinti {time} · gali būti pasenę',
+  'Official warnings checked {time} · couldn’t refresh':'Oficialūs įspėjimai tikrinti {time} · atnaujinti nepavyko',
+  'Checking official warnings…':'Tikrinami oficialūs įspėjimai…',
   'No two-hour window outside the official warning in the next 36 hours':'Artimiausias 36 val. dviejų valandų laiko be oficialaus įspėjimo nėra',
   'No two-hour window outside the official warning before {time}':'Dviejų valandų laiko be oficialaus įspėjimo nėra (prognozė iki: {time})',
   'Every two-hour window overlaps an orange or red warning at least in part.':'Kiekvieną dviejų valandų laikotarpį bent iš dalies dengia oranžinis ar raudonas įspėjimas.',

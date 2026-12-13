@@ -96,11 +96,17 @@ export function plan(forecast:Forecast,now:number,activity:Activity,span=36,warn
     const score=capByWarning(r.score,level);
     return {time:h.time,score,main:score<r.score?'warning':r.main,dark:d,hour:h,...(level?{warning:level}:{})};
   });
+  // One horizon for everything the planner says: the hours drawn, the windows offered and the warnings looked up all end
+  // at the earlier of the last drawn hour and now + span. The place's warnings are fetched for exactly that span, so a
+  // window reaching past it could run into a warning nobody checked (13 Dec 13:38 review: "Good 21:00–23:00" with a red
+  // warning from 22:05 that the 36-hour lookup had dropped).
+  const shown=hours.filter(h=>h.time<now+span*3600).slice(0,span);
+  const end=Math.min(now+span*3600,shown.length?shown[shown.length-1].time+3600:now);
   // The sample under way (its start has passed) can only offer "from now"; full windows start at a sample still ahead.
   const cur=hours[0]&&hours[0].time<now&&now<hours[0].time+3600?hours[0]:undefined;
   let best:Plan['best'],candidates=0,blocked=0;
   for(let i=0;i+1<hours.length;i++){
-    if(hours[i].time<now)continue;
+    if(hours[i].time<now||hours[i+1].time+3600>end)continue;
     candidates++;
     // A window is judged as a whole: a clear first hour must not average away a warning in the second. Any overlap
     // with an orange or red warning rules the window out; a yellow one caps the whole window at fair.
@@ -117,13 +123,12 @@ export function plan(forecast:Forecast,now:number,activity:Activity,span=36,warn
   if(!noData&&!best)noGood={why:'warning',blocked};
   else if(!noData&&best!.score<45){
     const counts=new Map<Factor,number>();
-    hours.filter(h=>h.time>=now&&h.score<45&&h.main).forEach(h=>counts.set(h.main!,(counts.get(h.main!)??0)+1));
+    hours.filter(h=>h.time>=now&&h.time+3600<=end&&h.score<45&&h.main).forEach(h=>counts.set(h.main!,(counts.get(h.main!)??0)+1));
     noGood={why:[...counts.entries()].sort((a,b)=>b[1]-a[1])[0]?.[0]};
   }
   let avoid:Plan['avoid'],run:number[]=[];
   const flush=()=>{if(run.length>=2&&(!avoid||run.length>(avoid.to-avoid.from)/3600))avoid={from:hours[run[0]].time,to:hours[run[run.length-1]].time+3600};run=[];};
-  hours.forEach((h,i)=>{if(h.time>=now&&h.score<45&&!h.dark&&waterTotal(h.hour)>=0.1)run.push(i);else flush();});flush();
-  const shown=hours.slice(0,span);
+  hours.forEach((h,i)=>{if(h.time>=now&&h.time+3600<=end&&h.score<45&&!h.dark&&waterTotal(h.hour)>=0.1)run.push(i);else flush();});flush();
   return {hours:shown,best:noGood||noData?undefined:best,fromNow,noGood,noData:noData||undefined,until:shown.length?shown[shown.length-1].time+3600:undefined,avoid};
 }
 
