@@ -269,6 +269,3 @@ export function castMode(failed:boolean,claim:NowcastClaim|null):'down'|'saved'|
 export function castVisible(mode:'down'|'saved'|'live',hasCast:boolean,wet:boolean,dry12:boolean){
   return mode!=='live'||!hasCast||wet||!dry12;
 }
-/** Liquid-equivalent millimetres for an hour: rain plus snowfall depth converted at Open-Meteo's 7 cm snow ≈ 10 mm
- *  water. One quantity, so bar heights compare across rainy, snowy and mixed hours. */
-export const liquidMm=(h:{rain:number;snow:number})=>h.rain+h.snow*10/7;

@@ -1,6 +1,6 @@
 import {motion} from 'framer-motion';
 import type {Day,Forecast} from '../api/forecast';
-import {isHourNow,liquidMm,nextHours,outlook,precipOver,restOfToday,weather,wetCell} from '../api/forecast';
+import {isHourNow,nextHours,snowWater,waterTotal,outlook,precipOver,restOfToday,weather,wetCell} from '../api/forecast';
 import {amount,aqiBand,clock,compass,date,percent,round,speed,temp,uvBand} from '../format';
 import type {Settings} from '../hooks/useSettings';
 import {Icon} from './Icon';
@@ -31,7 +31,8 @@ const STRONG_GUST=50;
 export function HourlyStrip({forecast,settings,now}:{forecast?:Forecast;settings:Settings;now?:number;band?:Agreement['band']}){
   const hours=forecast?nextHours(forecast,48,now):[];
   const temps=hours.map(h=>h.temp),loI=temps.indexOf(Math.min(...temps)),hiI=temps.indexOf(Math.max(...temps));
-  const maxWet=Math.max(1,...hours.map(liquidMm));
+  // The bar scale comes from the bars actually drawn: an hour shown as unknown ("—") or dry cannot compress the rest.
+  const maxWet=Math.max(1,...hours.filter(h=>{const k=wetCell(h).kind;return k!=='unknown'&&k!=='dry';}).map(waterTotal));
   const unit=settings.wind;
   const num=(v:number)=>speed(v,unit).replace(' '+unit,'');
   const newDay=(i:number)=>i>0&&date(hours[i].time,{day:'numeric'})!==date(hours[i-1].time,{day:'numeric'});
@@ -51,7 +52,7 @@ export function HourlyStrip({forecast,settings,now}:{forecast?:Forecast;settings
           <tr className="met-wet"><th scope="row">{t('Rain · snow')}</th>{hours.map((h,i)=>{const c=wetCell(h);if(c.kind==='unknown')return <td key={h.time} className={cls(i)}><span>—</span><span className="sr-only">{t('Unavailable')}</span></td>;
             if(c.kind==='dry')return <td key={h.time} className={cls(i)}><span>–</span></td>;
             // Bar height is one quantity (water equivalent); a mixed bar splits by each kind's share of it, snow on top.
-            const water=liquidMm(h),snowShare=c.kind==='mixed'?Math.round(c.snow!*10/7/water*100):0;
+            const water=waterTotal(h),snowShare=c.kind==='mixed'?Math.round(snowWater(c.snow!)/water*100):0;
             const bar=<i style={{height:Math.max(3,water/maxWet*14)+'px',...(c.kind==='mixed'?{background:`linear-gradient(#9fb8cc ${snowShare}%,#4b9bd1 ${snowShare}%)`}:{})}} aria-hidden="true"/>;
             // A mixed hour names both amounts with their units; single-kind cells keep the row's mm/cm note visually and
             // give screen readers the kind and unit.

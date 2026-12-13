@@ -1,7 +1,7 @@
 import {decision,plan} from '../src/api/plan';
 import {agreement,decodeEnsemble} from '../src/api/ensemble';
 import {canonicalZone,clock,setZone,zoneOffset,date,temp,speed,percent} from '../src/format';
-import {castMode,castVisible,decode,liquidMm,fromToday,isHourNow,todayIndex,wetCell,nowcastClaim,outlook,precipOver,slotCode,upgradeCodes,upgradeEndStamped,upgradeLegacy,upgradeLegacyCountry,usableRaw,type Forecast,type Hour,type NowcastStep,type RawForecast} from '../src/api/forecast';
+import {castMode,castVisible,decode,waterTotal,fromToday,isHourNow,todayIndex,wetCell,nowcastClaim,outlook,precipOver,slotCode,upgradeCodes,upgradeEndStamped,upgradeLegacy,upgradeLegacyCountry,usableRaw,type Forecast,type Hour,type NowcastStep,type RawForecast} from '../src/api/forecast';
 import {activeWarnings,areaLabel,normalizeWarningSet,validWarning,validWarningSet} from '../src/api/warnings';
 import {roadsLatest,roadsSpan,usableRoads} from '../src/api/roads';
 import {summarizePrecip} from '../src/api/mapSummary';
@@ -10,6 +10,8 @@ import {createElement} from 'react';
 import {renderToStaticMarkup} from 'react-dom/server';
 import {Today} from '../src/components/Today';
 import {HourlyStrip} from '../src/components/ForecastPanels';
+import {AdvicePopup} from '../src/components/AdvicePopup';
+import {buildAdvice,warningsInWindow,withWarnings} from '../src/api/advice';
 import {cities} from '../src/api/places';
 let fails=0;const ok=(c:boolean,m:string)=>{console.log((c?'PASS ':'FAIL ')+m);if(!c)fails++;};
 setZone('Europe/Vilnius');
@@ -296,7 +298,7 @@ ok(castMode(true,nowcastClaim(castSteps(now-300,9),now))==='saved'&&castMode(fal
   ok(/Prognozuota · \S+ 23:45/.test(r2),'Today (LT): previous-day value dated ('+(r2.match(/Prognozuota · [^<]+/)?.[0])+')');
   setLang('en');
   // Hourly bar: one quantity (water equivalent); every wet cell names its kind and unit for screen readers.
-  ok(Math.abs(liquidMm({rain:0,snow:7})-10)<1e-9&&liquidMm({rain:2,snow:0})===2,'liquid equivalent: 7 cm snow = 10 mm, rain unchanged');
+  ok(Math.abs(waterTotal({rain:0,snow:7})-10)<1e-9&&waterTotal({rain:2,snow:0})===2,'liquid equivalent: 7 cm snow = 10 mm, rain unchanged');
   const wetHours=all.map(h=>h.time===day0+11*3600?{...h,rain:0.4,snow:0.5}:h.time===day0+12*3600?{...h,rain:0,snow:1.4}:h.time===day0+13*3600?{...h,rain:2}:h);
   const strip=renderToStaticMarkup(createElement(HourlyStrip,{forecast:mk(wetHours),settings:S,now}));
   ok(strip.includes('Rain 0.4 mm, snowfall 0.5 cm')&&strip.includes('Snowfall 1.4 cm')&&strip.includes('Rain 2 mm'),'hourly: wet cells spoken with kind and unit');
@@ -311,5 +313,41 @@ ok(castMode(true,nowcastClaim(castSteps(now-300,9),now))==='saved'&&castMode(fal
   ok(later.stale===3&&later.count===3&&later.from===day0+9*3600,'roads: four hours on, all 3 readings counted as older than 3 h, range kept');
   const mixed=roadsSpan(aged,3*3600,day0+12*3600+300);
   ok(mixed.stale===1,'roads: mixed ages → 1 of 3 older than 3 h by the clock ('+mixed.stale+')');
+}
+// Warning timing in Recommendations (13 Dec 01:37 review): only warnings that overlap the 12-hour period grade it, an
+// upcoming one says when it starts, and the forecast's "no hazards" line never sits under an official warning.
+{
+  const S2={temperature:'C' as const,wind:'km/h' as const,clock:'24' as const,theme:'auto' as const};
+  const W=(id:string,level:2|3|4,onset:number,expires:number)=>({id,level,type:1,sent:now-7200,onset,expires,areas:['LT010'],en:{event:'strong wind'},lt:{event:'stiprus vėjas'}});
+  const soon=W('soon',3,now+4*3600,now+10*3600),late=W('late',4,day0+23*3600,day0+30*3600),active=W('act',2,now-3600,now+3600),gone=W('gone',3,now-7200,now-3600);
+  const base=buildAdvice(mk(all),now)!;
+  ok(base.driving.level==='good'&&base.driving.tips.some(x=>x.text==='No weather hazards expected'),'advice fixture: dry day grades driving good');
+  const split=warningsInWindow([late,soon,gone],base.from,base.to);
+  ok(split.during.map(w=>w.id).join()==='soon'&&split.later.map(w=>w.id).join()==='late','advice: upcoming orange overlaps the period, a warning after it is "later", an expired one is dropped');
+  const up=withWarnings(base,[soon,late],now);
+  ok(up.driving.level==='poor'&&up.driving.headline==='Official warning from {time} — drive with extra care'&&up.driving.vars?.time===soon.onset,'advice: upcoming orange → poor, headline names its start, not "in force"');
+  ok(!up.driving.tips.some(x=>x.text==='No weather hazards expected'),'advice: no "No weather hazards expected" under an overlapping warning');
+  ok(up.outdoor.level==='poor','advice: outdoor capped by the overlapping orange');
+  ok(withWarnings(base,[late],now)===base,'advice: a warning starting after the period leaves every grade unchanged');
+  const y=withWarnings(base,[active],now);
+  ok(y.driving.level==='fair'&&y.driving.headline==='Official warning in force — drive with care','advice: active yellow → fair with a matching headline (not "Good driving conditions")');
+  const pop=(o:Record<string,unknown>)=>renderToStaticMarkup(createElement(AdvicePopup,{place:cities[0],forecast:mk(all),now,settings:S2,covered:true,close(){},...o} as Parameters<typeof AdvicePopup>[0]));
+  const m=pop({warnings:[soon,late],warningsAt:now-4*3600});
+  ok(m.includes('From 14:40 to 20:40')&&m.includes('Official warning from 14:40 — drive with extra care'),'Recommendations: upcoming warning shows its validity and start time');
+  ok(m.includes('Later warnings')&&m.includes('From 23:00 to Fri 06:00'),'Recommendations: a warning after the period is listed under "Later warnings" with its validity');
+  ok(m.includes('checked 06:40')&&m.includes('may be out of date')&&m.includes('meteoalarm.org'),'Recommendations: warning source, check time and staleness as text');
+  ok(!m.includes('No weather hazards expected')&&!m.includes('in force'),'Recommendations: no reassurance or "in force" for a future warning');
+  const none=pop({warnings:[],warningsAt:now-600});
+  ok(none.includes('No official warnings for this place.')&&!none.includes('may be out of date'),'Recommendations: a fresh empty snapshot says so, with its source');
+  ok(!pop({warnings:[],warningsAt:now-600,covered:false}).includes('Warnings: LHMT'),'Recommendations: no LHMT line abroad');
+  setLang('lt');
+  const lt=pop({warnings:[soon,late],warningsAt:now-4*3600});
+  ok(lt.includes('Oficialus įspėjimas nuo 14:40 – vairuokite itin atsargiai')&&lt.includes('Vėlesni įspėjimai')&&lt.includes('gali būti pasenę'),'Recommendations (LT): start time, later list and staleness in Lithuanian');
+  setLang('en');
+  // Hourly bars scale from the bars drawn: a hidden (unknown) hour with a large amount cannot compress them.
+  const wetA=all.map(h=>h.time===day0+11*3600?{...h,rain:2}:h);
+  const wetB=wetA.map(h=>h.time===day0+12*3600?{...h,rain:30,unknown:true as const}:h);
+  const bars=(f:Forecast)=>[...renderToStaticMarkup(createElement(HourlyStrip,{forecast:f,settings:S2,now})).matchAll(/height:([\d.]+)px/g)].map(x=>x[1]).join();
+  ok(bars(mk(wetA))===bars(mk(wetB))&&bars(mk(wetA))!=='','hourly: an unknown hour cannot set the bar scale ('+bars(mk(wetB))+')');
 }
 console.log(fails?fails+' FAILED':'ALL PASSED');process.exit(fails?1:0);

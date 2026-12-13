@@ -279,7 +279,7 @@ function App(){
           </footer>
       </div>
       {airport&&<AirportPopup airport={airport} settings={settings} metars={metarState.cache?.data} now={Math.floor(minutes/1000)} close={()=>setAirport(null)}/>}
-      {adviceOpen&&<AdvicePopup warnings={placeWarnings} roads={roadsAround(roadState.cache?.data,selected)} place={selected} forecast={forecast} now={nowSeconds||Math.floor(minutes/1000)} settings={settings} sea={seaWater} close={()=>setAdviceOpen(false)}/>}
+      {adviceOpen&&<AdvicePopup warnings={placeWarnings} warningsAt={warningState.cache?.data.fetched} warningsFallback={warningState.cache?.data.fallback} covered={covered} roads={roadsAround(roadState.cache?.data,selected)} place={selected} forecast={forecast} now={nowSeconds||Math.floor(minutes/1000)} settings={settings} sea={seaWater} close={()=>setAdviceOpen(false)}/>}
       {sheet==='search'&&<SearchSheet saved={saved} setSaved={setSaved} onSelect={choose} close={()=>setSheet(null)}/>}
       {sheet==='settings'&&<SettingsSheet settings={settings} setSettings={setSettings} close={()=>setSheet(null)}/>}
     </div>
