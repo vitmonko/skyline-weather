@@ -376,5 +376,11 @@ export const lt:Record<string,string>={
   'estimates from {time}':'įverčiai gauti {time}',
   'an official warning':'oficialus įspėjimas',
   '{level} warning in force until {time}':'galioja {level} įspėjimas iki {time}','{level} warning from {time}':'{level} įspėjimas nuo {time}',
-  'Hours under an official warning score fair at best (yellow) or poor (orange, red).':'Valandos, kai galioja oficialus įspėjimas, vertinamos ne geriau nei „Vidutiniškai“ (geltonas) arba „Prastai“ (oranžinis, raudonas).',
+  'Forecast-only score · official warnings unavailable':'Vertinta tik pagal prognozę · oficialūs įspėjimai nepasiekiami',
+  'Official warnings checked {time} · may be out of date':'Oficialūs įspėjimai tikrinti {time} · gali būti pasenę',
+  'No two-hour window outside the official warning in the next 36 hours':'Artimiausias 36 val. dviejų valandų laiko be oficialaus įspėjimo nėra',
+  'No two-hour window outside the official warning before {time}':'Dviejų valandų laiko be oficialaus įspėjimo nėra (prognozė iki: {time})',
+  'Every two-hour window overlaps an orange or red warning at least in part.':'Kiekvieną dviejų valandų laikotarpį bent iš dalies dengia oranžinis ar raudonas įspėjimas.',
+  'A window under a yellow warning is fair at best; one that touches an orange or red warning is not suggested.':'Laikas, kai galioja geltonas įspėjimas, vertinamas ne geriau nei „Vidutiniškai“; laikas, kurį paliečia oranžinis ar raudonas įspėjimas, nesiūlomas.',
+  'no two-hour window outside the warning':'dviejų valandų laiko be įspėjimo nėra',
 };

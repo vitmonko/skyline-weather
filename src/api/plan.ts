@@ -75,8 +75,9 @@ export interface Plan {
   best?:{from:number;to:number;score:number};
   /** The hour already under way and the next are both good: go now, with this much time left. */
   fromNow?:{to:number;minutes:number};
-  /** Every full window scores poor; `why` is the factor that most often pulled hours down. */
-  noGood?:{why?:Factor};
+  /** Every full window scores poor; `why` is the factor that most often pulled hours down. `blocked` is set when an
+   *  orange or red warning left no window outside it: its level, so the planner and the map card say so the same way. */
+  noGood?:{why?:Factor;blocked?:number};
   /** Too few consecutive forecast hours ahead for any full two-hour window: a data gap, not bad weather. */
   noData?:boolean;
   /** End of the unbroken run with known precipitation (unix seconds); later hours are not judged. */
@@ -97,11 +98,15 @@ export function plan(forecast:Forecast,now:number,activity:Activity,span=36,warn
   });
   // The sample under way (its start has passed) can only offer "from now"; full windows start at a sample still ahead.
   const cur=hours[0]&&hours[0].time<now&&now<hours[0].time+3600?hours[0]:undefined;
-  let best:Plan['best'],candidates=0;
+  let best:Plan['best'],candidates=0,blocked=0;
   for(let i=0;i+1<hours.length;i++){
     if(hours[i].time<now)continue;
     candidates++;
-    const score=(hours[i].score+hours[i+1].score)/2;
+    // A window is judged as a whole: a clear first hour must not average away a warning in the second. Any overlap
+    // with an orange or red warning rules the window out; a yellow one caps the whole window at fair.
+    const worst=Math.max(hours[i].warning??0,hours[i+1].warning??0);
+    if(worst>=3){blocked=Math.max(blocked,worst);continue;}
+    const score=capByWarning((hours[i].score+hours[i+1].score)/2,worst||undefined);
     if(!best||score>best.score+1)best={from:hours[i].time,to:hours[i+1].time+3600,score};
   }
   let fromNow:Plan['fromNow'];
@@ -109,7 +114,8 @@ export function plan(forecast:Forecast,now:number,activity:Activity,span=36,warn
   if(cur&&next&&cur.score>=70&&next.score>=70)fromNow={to:next.time+3600,minutes:Math.round((next.time+3600-now)/60)};
   let noGood:Plan['noGood'];
   const noData=!candidates;
-  if(!noData&&best!.score<45){
+  if(!noData&&!best)noGood={why:'warning',blocked};
+  else if(!noData&&best!.score<45){
     const counts=new Map<Factor,number>();
     hours.filter(h=>h.time>=now&&h.score<45&&h.main).forEach(h=>counts.set(h.main!,(counts.get(h.main!)??0)+1));
     noGood={why:[...counts.entries()].sort((a,b)=>b[1]-a[1])[0]?.[0]};
@@ -140,7 +146,7 @@ export function decision(forecast:Forecast,now:number,warnings:WarningWindow[]=[
   const p=plan(forecast,now,'walk',24,warnings);
   // The most severe official warning over the same 24 hours, named after the answer it shaped.
   const warning=warningsOver(warnings,now,until)[0];
-  return {sky,best:p.best,fromNow:p.fromNow,...(warning?{warning:{level:warning.level,onset:warning.onset,expires:warning.expires}}:{})};
+  return {sky,best:p.best,fromNow:p.fromNow,...(p.noGood?.blocked?{blocked:p.noGood.blocked}:{}),...(warning?{warning:{level:warning.level,onset:warning.onset,expires:warning.expires}}:{})};
 }
 
 /** Up to three short notes on what is changing: against this time yesterday, then the days ahead. */
