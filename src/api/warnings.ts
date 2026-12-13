@@ -127,18 +127,22 @@ export function countyLevels(set:WarningSet|undefined,now:number,ahead=24*3600){
   return levels;
 }
 
-/** Whether a score that claims to follow official warnings can trust them. 'unknown' while loading, 'unavailable' when
- *  the feed failed with nothing saved, 'stale' when the copy is over three hours old or the service worker could not
- *  refresh it. The planner and the map card say so beside the grade, so a good score never reads as warning-checked
- *  when it is forecast-only. */
-export type WarningFeedState='ok'|'unknown'|'unavailable'|'stale';
+/** Whether a score that claims to follow official warnings can trust them. 'unknown' while the first check is still
+ *  under way, 'unavailable' when the feed failed with nothing saved, 'stale' when the copy is over three hours old or the
+ *  service worker could not refresh it, 'unrefreshed' when the latest request failed and an earlier copy stands in.
+ *  The planner and the map card say so beside the grade, so a good score never reads as warning-checked when the check
+ *  is pending, failed or old. */
+export type WarningFeedState='ok'|'unknown'|'unavailable'|'stale'|'unrefreshed';
 export function warningFeed(set:Pick<WarningSet,'fetched'|'fallback'>|undefined,failed:boolean,now:number):WarningFeedState{
   if(!set)return failed?'unavailable':'unknown';
-  return set.fallback||now-set.fetched>STALE_FEED?'stale':'ok';
+  if(set.fallback||now-set.fetched>STALE_FEED)return 'stale';
+  return failed?'unrefreshed':'ok';
 }
 /** The one status line shared by Best time and the map card, or null when the warnings are current. */
 export function warningFeedNote(state:WarningFeedState,at:number|undefined,now:number,setting:Settings['clock']){
+  if(state==='unknown')return t('Checking official warnings…');
   if(state==='unavailable')return t('Forecast-only score · official warnings unavailable');
   if(state==='stale'&&at!==undefined)return t('Official warnings checked {time} · may be out of date',{time:atDay(at,now,setting)});
+  if(state==='unrefreshed'&&at!==undefined)return t('Official warnings checked {time} · couldn’t refresh',{time:atDay(at,now,setting)});
   return null;
 }
