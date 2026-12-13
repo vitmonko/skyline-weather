@@ -1074,6 +1074,8 @@ p.pc-decision { margin:8px 0 0; }
 .today-cast p.cast-failed span { flex:1 1 200px; }
 .cast-age { font-weight:500; color:var(--muted); }
 .cast-retry { margin-left:auto; border:0; background:var(--soft); border-radius:8px; padding:6px 12px; font-size:13px; font-weight:600; color:inherit; min-height:32px; }
+/* Best time's unavailable states put Retry under the message. */
+.bt-unavailable .cast-retry { display:block; margin:8px 0 0; }
 @media (pointer:coarse) { .cast-retry { min-height:44px; min-width:44px; } }
 /* Release I: the national warning badge opens the warnings it counts. Always on the dark map, in both themes. */
 .warn-list { position:absolute; z-index:7; top:54px; left:12px; width:min(360px,calc(100% - 24px)); max-height:calc(100% - 66px); overflow:auto; padding:12px 14px; border-radius:14px; background:rgba(12,27,36,.96); border:1px solid rgba(191,216,222,.22); color:#e6f0f2; font-size:13px; box-shadow:0 10px 30px rgba(0,0,0,.35); }

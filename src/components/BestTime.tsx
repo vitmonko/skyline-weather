@@ -15,7 +15,9 @@ const glyph:Record<Activity,string>={walk:'walk',run:'run',bike:'bike',drive:'ca
 const levelText={good:'Good|advice',fair:'Fair|advice',poor:'Poor|advice'} as const;
 
 /** Best two-hour window in the next 36 hours for a chosen activity, with the reasons behind it. */
-export function BestTime({forecast,now,settings,pending,warnings=[],warningState='ok',warningsAt}:{forecast?:Forecast;now:number;settings:Settings;pending?:boolean;
+export function BestTime({forecast,now,settings,pending,failed=false,offline=false,onRetry,warnings=[],warningState='ok',warningsAt}:{forecast?:Forecast;now:number;settings:Settings;pending?:boolean;
+  /** The forecast request has ended in failure (not loading): with nothing saved, say so with Retry instead of a skeleton. */
+  failed?:boolean;offline?:boolean;onRetry?:()=>void;
   /** The place's official warnings: hours under one are capped like Recommendations (yellow → fair, orange/red → poor). */
   warnings?:Warning[];
   /** Whether those warnings are current (Lithuanian places only; 'ok' elsewhere), and when they were checked. */
@@ -46,13 +48,17 @@ export function BestTime({forecast,now,settings,pending,warnings=[],warningState
   const blocked=Boolean(result?.noGood?.blocked);
   const horizon=reach<35?t('Next {n} hours',{n:Math.max(0,reach)}):t('Next 36 hours');
   return <section className="panel forecast-panel best-time" aria-labelledby="best-title">
-    <div className="section-title"><Icon name="clock" size={19}/><h3 id="best-title">{t('Best time to go out')}</h3>{result&&!result.hours.length?null:<span>{horizon}</span>}</div>
+    <div className="section-title"><Icon name="clock" size={19}/><h3 id="best-title">{t('Best time to go out')}</h3>{(result&&!result.hours.length)||(!forecast&&(failed||offline)&&!pending)?null:<span>{horizon}</span>}</div>
     <div className="bt-activities" role="group" aria-label={t('Activity')}>
       {activities.map(a=><button key={a} aria-pressed={activity===a} onClick={()=>setActivity(a)}><Glyph name={glyph[a]} size={17}/>{t(names[a])}</button>)}
     </div>
-    {!result||!result.hours.length?(pending||!forecast?<div className="skeleton skeleton-chart"/>
+    {!result||!result.hours.length?(!forecast&&(failed||offline)&&!pending
+      // The first request is over and nothing is saved: a skeleton would promise a load that is not coming.
+      ?<div className="bt-answer bt-unavailable" role="status"><strong>{t('Forecast unavailable')}</strong><p>{offline?t('You’re offline. Reconnect to find a time to go out.'):t('Couldn’t load the forecast to find a time to go out.')}</p>{onRetry&&<button type="button" className="cast-retry" onClick={onRetry}>{t('Retry')}</button>}</div>
+      :pending||!forecast?<div className="skeleton skeleton-chart"/>
       // A forecast is here but no hour ahead has known precipitation (a saved copy awaiting refresh, or a broken feed): say so.
-      :<div className="bt-answer bt-unavailable" role="status"><strong>{t('Precipitation data unavailable')}</strong><p>{t('Saved temperatures are available. Reconnect to check precipitation and find a time to go out.')}</p></div>):<>
+      // "Reconnect" only when offline; online, the fix is to try again.
+      :<div className="bt-answer bt-unavailable" role="status"><strong>{t('Precipitation data unavailable')}</strong><p>{offline?t('Saved temperatures are available. Reconnect to check precipitation and find a time to go out.'):t('Saved temperatures are available. Try again to check precipitation and find a time to go out.')}</p>{onRetry&&<button type="button" className="cast-retry" onClick={onRetry}>{t('Retry')}</button>}</div>):<>
       <div className="bt-answer" aria-live="polite">
         {merged?<><span className="adv-chip good"><i aria-hidden="true"/>{t('Now|go')}</span><strong>{t('Good from now until {time} ({n} min left)',{time:clock(fromNow!.to,settings.clock),n:fromNow!.minutes})}</strong><p>{capital(reasons.join(' · '))}</p></>
           :<>{fromNow&&<p className="bt-now"><span className="adv-chip good"><i aria-hidden="true"/>{t('Now|go')}</span> {t('Good from now until {time} ({n} min left)',{time:clock(fromNow.to,settings.clock),n:fromNow.minutes})}</p>}
