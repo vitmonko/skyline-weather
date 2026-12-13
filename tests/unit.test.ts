@@ -4,7 +4,7 @@ import {canonicalZone,clock,setZone,zoneOffset,date,temp,speed,percent} from '..
 import {castMode,castVisible,decode,waterTotal,fromToday,isHourNow,todayIndex,wetCell,nowcastClaim,outlook,precipOver,slotCode,upgradeCodes,upgradeEndStamped,upgradeLegacy,upgradeLegacyCountry,usableRaw,type Forecast,type Hour,type NowcastStep,type RawForecast} from '../src/api/forecast';
 import {activeWarnings,areaLabel,normalizeWarningSet,validWarning,validWarningSet,warningFeed,warningFeedNote,warningsForPlace,type Warning} from '../src/api/warnings';
 import {BestTime} from '../src/components/BestTime';
-import {decisionText} from '../src/components/WeatherMap';
+import {decisionText,WarningList,warningAge,warningBadgeLabel} from '../src/components/WeatherMap';
 import {roadsLatest,roadsSpan,usableRoads} from '../src/api/roads';
 import {summarizePrecip} from '../src/api/mapSummary';
 import {setLang} from '../src/i18n';
@@ -474,6 +474,32 @@ ok(castMode(true,nowcastClaim(castSteps(now-300,9),now))==='saved'&&castMode(fal
   setLang('lt');
   ok(warningFeedNote('unknown',undefined,now,'24')==='Tikrinami oficialūs įspėjimai…','feed (LT): pending note');
   ok(bt({warningState:'unrefreshed',warningsAt:at10-3600}).includes('Oficialūs įspėjimai tikrinti 09:00 · atnaujinti nepavyko'),'Best time (LT): failed refresh note');
+  setLang('en');
+}
+
+// Release Q: the map's national warnings badge and list say when the copy is old or could not be refreshed, and the list
+// says so when its warnings end while it is open (13 Dec roadmap "Now": stale warnings on the map badge).
+{
+  const S5={temperature:'C' as const,wind:'km/h' as const,clock:'24' as const,theme:'auto' as const};
+  const orange:Warning={id:'q1',level:3,type:1,sent:now-7200,onset:now-3600,expires:now+3600,areas:['LT003'],en:{event:'strong wind'}};
+  const list=(o:{list?:Warning[];fetched?:number;fallback?:boolean;feed:Parameters<typeof warningAge>[0]})=>renderToStaticMarkup(createElement(WarningList,{list:o.list??[orange],set:{fetched:o.fetched??now-600,warnings:[orange],...(o.fallback?{fallback:true}:{})},feed:o.feed,settings:S5,now,close:()=>{}}));
+  ok(warningAge('ok')===''&&warningAge('unknown')===''&&warningAge('unavailable')==='','badge: a current copy adds no age words');
+  ok(warningAge('stale')==='may be out of date'&&warningAge('unrefreshed')==='couldn’t refresh','badge: old and unrefreshed copies are said in words');
+  ok(warningBadgeLabel(2,null)==='2 weather warnings in Lithuania, in force or in the next 24 hours. Show affected areas','badge label: current copy unchanged');
+  ok(warningBadgeLabel(1,warningFeedNote('stale',now-5*3600,now,'24'))==='1 weather warning in Lithuania, in force or in the next 24 hours. Show affected areas. Official warnings checked 05:40 · may be out of date','badge label: old copy spoken with its check time');
+  const fresh=list({feed:'ok'});
+  ok(!fresh.includes('may be out of date')&&!fresh.includes('Couldn’t refresh')&&fresh.includes('checked 10:30'),'list: current copy shows only its check time');
+  ok(list({feed:'unrefreshed',fetched:now-3600}).includes('Couldn’t refresh'),'list: a failed refresh with a recent saved copy is said (it was silent before)');
+  const old=list({feed:'stale',fetched:now-5*3600});
+  ok(old.includes('may be out of date')&&!old.includes('Couldn’t refresh'),'list: old copy says may be out of date');
+  ok(list({feed:'stale',fallback:true}).includes('Couldn’t refresh'),'list: service-worker fallback says couldn’t refresh');
+  const ended=list({list:[],feed:'ok'});
+  ok(ended.includes('These warnings have ended. No other warnings in force or in the next 24 hours.')&&!ended.includes('<ul'),'list: warnings that end while open leave a status, not an empty box');
+  ok(/role="status"[^>]*><\/p>/.test(fresh),'list: the status region is present (empty) before it is needed, so the change is announced');
+  setLang('lt');
+  ok(warningAge('unrefreshed')==='atnaujinti nepavyko'&&warningAge('stale')==='gali būti pasenę','badge (LT): age words');
+  ok(list({list:[],feed:'ok'}).includes('Šie įspėjimai baigėsi. Kitų galiojančių ar per 24 val. įsigaliosiančių įspėjimų nėra.'),'list (LT): ended status');
+  ok(list({feed:'unrefreshed',fetched:now-3600}).includes('Nepavyko atnaujinti'),'list (LT): failed refresh');
   setLang('en');
 }
 console.log(fails?fails+' FAILED':'ALL PASSED');process.exit(fails?1:0);

@@ -372,6 +372,7 @@ export const lt:Record<string,string>={
   'Weather warnings in Lithuania':'Orų įspėjimai Lietuvoje','Close the warnings list':'Uždaryti įspėjimų sąrašą',
   'South-eastern Baltic and Curonian Lagoon':'Pietryčių Baltijos jūra ir Kuršių marios','{county} county':'{county} apskritis','Area not stated':'Vietovė nenurodyta',
   'may be out of date':'gali būti pasenę',
+  'couldn’t refresh':'atnaujinti nepavyko','These warnings have ended. No other warnings in force or in the next 24 hours.':'Šie įspėjimai baigėsi. Kitų galiojančių ar per 24 val. įsigaliosiančių įspėjimų nėra.',
   'Two-hour rain and snow forecast unavailable.':'Dviejų valandų lietaus ir sniego prognozė nepasiekiama.','See the hourly forecast':'Žiūrėkite valandinę prognozę',
   'estimates from {time}':'įverčiai gauti {time}',
   'an official warning':'oficialus įspėjimas',
