@@ -494,12 +494,43 @@ ok(castMode(true,nowcastClaim(castSteps(now-300,9),now))==='saved'&&castMode(fal
   ok(old.includes('may be out of date')&&!old.includes('Couldn’t refresh'),'list: old copy says may be out of date');
   ok(list({feed:'stale',fallback:true}).includes('Couldn’t refresh'),'list: service-worker fallback says couldn’t refresh');
   const ended=list({list:[],feed:'ok'});
-  ok(ended.includes('These warnings have ended. No other warnings in force or in the next 24 hours.')&&!ended.includes('<ul'),'list: warnings that end while open leave a status, not an empty box');
+  ok(ended.includes('The latest feed lists no warnings in force or starting in the next 24 hours.')&&!ended.includes('<ul'),'list: warnings that end while open leave a status, not an empty box');
   ok(/role="status"[^>]*><\/p>/.test(fresh),'list: the status region is present (empty) before it is needed, so the change is announced');
   setLang('lt');
   ok(warningAge('unrefreshed')==='atnaujinti nepavyko'&&warningAge('stale')==='gali būti pasenę','badge (LT): age words');
-  ok(list({list:[],feed:'ok'}).includes('Šie įspėjimai baigėsi. Kitų galiojančių ar per 24 val. įsigaliosiančių įspėjimų nėra.'),'list (LT): ended status');
+  ok(list({list:[],feed:'ok'}).includes('Naujausiuose duomenyse galiojančių ar per 24 val. įsigaliosiančių įspėjimų nėra.'),'list (LT): empty status from a current feed');
   ok(list({feed:'unrefreshed',fetched:now-3600}).includes('Nepavyko atnaujinti'),'list (LT): failed refresh');
+  setLang('en');
+}
+
+// Release R: the national list's empty status says only what its copy can confirm, and Best time has a terminal state
+// when the first forecast request fails (13 Dec 19:37 review, P1 and P2).
+{
+  const S6={temperature:'C' as const,wind:'km/h' as const,clock:'24' as const,theme:'auto' as const};
+  const gone:Warning={id:'r1',level:3,type:1,sent:now-7200,onset:now-3600,expires:now-60,areas:['LT003'],en:{event:'strong wind'}};
+  const empty=(o:{fetched:number;fallback?:boolean;feed:Parameters<typeof warningAge>[0]})=>renderToStaticMarkup(createElement(WarningList,{list:[],set:{fetched:o.fetched,warnings:[gone],...(o.fallback?{fallback:true}:{})},feed:o.feed,settings:S6,now,close:()=>{}}));
+  const status=(html:string)=>/<p class="warn-list-empty" role="status">([^<]*)<\/p>/.exec(html)?.[1]??'';
+  for(const [name,o] of [['old copy',{fetched:now-4*3600,feed:'stale'}],['failed refresh',{fetched:now-3600,feed:'unrefreshed'}],['worker fallback',{fetched:now-600,fallback:true,feed:'stale'}]] as const){
+    const s=status(empty(o));
+    ok(s.includes('listed in the copy checked')&&s.includes('New or updated warnings may be missing.')&&!/ended|No other/.test(s),'list: empty status ('+name+') is qualified, not an all-clear');
+  }
+  ok(status(empty({fetched:now-4*3600,feed:'stale'})).includes('checked 06:40'),'list: the qualified status names the check time');
+  const fresh=status(empty({fetched:now-300,feed:'ok'}));
+  ok(fresh==='The latest feed lists no warnings in force or starting in the next 24 hours.','list: a fresh empty feed says what the feed lists, without claiming why a warning left');
+  setLang('lt');
+  ok(status(empty({fetched:now-3600,feed:'unrefreshed'})).startsWith('Kopijoje, tikrintoje 09:40, galiojančių'),'list (LT): qualified empty status');
+  setLang('en');
+
+  const bt=(o:Record<string,unknown>)=>renderToStaticMarkup(createElement(BestTime,{now,settings:S6,...o} as Parameters<typeof BestTime>[0]));
+  ok(bt({pending:true}).includes('skeleton')&&!bt({pending:true}).includes('Forecast unavailable'),'Best time: skeleton while the first request is loading');
+  const cold=bt({failed:true,onRetry(){}});
+  ok(!cold.includes('skeleton')&&cold.includes('Forecast unavailable')&&cold.includes('Couldn’t load the forecast')&&cold.includes('>Retry</button>')&&cold.includes('role="status"'),'Best time: a failed first request shows a status with Retry, not a skeleton');
+  ok(!cold.includes('Next 36 hours'),'Best time: no horizon promised when there is no forecast');
+  const off=bt({failed:true,offline:true,onRetry(){}});
+  ok(off.includes('Reconnect')&&!off.includes('skeleton'),'Best time: offline with nothing saved says reconnect');
+  ok(bt({failed:true,pending:true}).includes('skeleton'),'Best time: a retry under way shows the skeleton again');
+  setLang('lt');
+  ok(bt({failed:true,onRetry(){}}).includes('Prognozė nepasiekiama')&&bt({failed:true,onRetry(){}}).includes('Bandyti dar kartą'),'Best time (LT): failed first request');
   setLang('en');
 }
 console.log(fails?fails+' FAILED':'ALL PASSED');process.exit(fails?1:0);

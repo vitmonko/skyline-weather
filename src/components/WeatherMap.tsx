@@ -421,7 +421,8 @@ export function WarningList({list,set,feed,settings,now,close,headingRef}:{list:
       <h3 id="warn-list-title" tabIndex={-1} ref={headingRef}>{t('Weather warnings in Lithuania')}</h3>
       <button type="button" className="warn-list-close" aria-label={t('Close the warnings list')} onClick={close}><Icon name="close" size={16}/></button>
     </div>
-    <p className="warn-list-empty" role="status">{list.length?'':t('These warnings have ended. No other warnings in force or in the next 24 hours.')}</p>
+    {/* An empty list only says what the copy shows: an old or unrefreshed copy can't vouch that nothing new was issued. */}
+    <p className="warn-list-empty" role="status">{list.length?'':stale||failed?t('No warnings in force or in the next 24 hours are listed in the copy checked {time}. New or updated warnings may be missing.',{time:at(set.fetched)}):t('The latest feed lists no warnings in force or starting in the next 24 hours.')}</p>
     {list.length>0&&<ul>{list.map(w=>{const kind=warningKinds[w.type];const tx=lang()==='lt'&&w.lt?w.lt:w.en;return <li key={w.id} className={'level-'+w.level}>
       <span className="warning-level">{t(levelName[w.level])} · {t(kind?.label??'Warning')}</span>
       <strong>{capital(tx.event)}</strong>
