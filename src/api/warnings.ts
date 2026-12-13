@@ -1,6 +1,6 @@
 import {counties} from './counties';
 import {capital,genitive,t} from '../i18n';
-import {clock,date} from '../format';
+import {clock,date,STALE_FEED} from '../format';
 import type {Settings} from '../hooks/useSettings';
 
 /**
@@ -125,4 +125,20 @@ export function countyLevels(set:WarningSet|undefined,now:number,ahead=24*3600){
   const levels:Record<string,number>={};
   for(const w of set?.warnings??[])if(w.expires>now&&w.onset<now+ahead)for(const a of w.areas)levels[a]=Math.max(levels[a]??0,w.level);
   return levels;
+}
+
+/** Whether a score that claims to follow official warnings can trust them. 'unknown' while loading, 'unavailable' when
+ *  the feed failed with nothing saved, 'stale' when the copy is over three hours old or the service worker could not
+ *  refresh it. The planner and the map card say so beside the grade, so a good score never reads as warning-checked
+ *  when it is forecast-only. */
+export type WarningFeedState='ok'|'unknown'|'unavailable'|'stale';
+export function warningFeed(set:Pick<WarningSet,'fetched'|'fallback'>|undefined,failed:boolean,now:number):WarningFeedState{
+  if(!set)return failed?'unavailable':'unknown';
+  return set.fallback||now-set.fetched>STALE_FEED?'stale':'ok';
+}
+/** The one status line shared by Best time and the map card, or null when the warnings are current. */
+export function warningFeedNote(state:WarningFeedState,at:number|undefined,now:number,setting:Settings['clock']){
+  if(state==='unavailable')return t('Forecast-only score · official warnings unavailable');
+  if(state==='stale'&&at!==undefined)return t('Official warnings checked {time} · may be out of date',{time:atDay(at,now,setting)});
+  return null;
 }

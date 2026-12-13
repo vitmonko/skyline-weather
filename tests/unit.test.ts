@@ -2,7 +2,7 @@ import {decision,plan} from '../src/api/plan';
 import {agreement,decodeEnsemble} from '../src/api/ensemble';
 import {canonicalZone,clock,setZone,zoneOffset,date,temp,speed,percent} from '../src/format';
 import {castMode,castVisible,decode,waterTotal,fromToday,isHourNow,todayIndex,wetCell,nowcastClaim,outlook,precipOver,slotCode,upgradeCodes,upgradeEndStamped,upgradeLegacy,upgradeLegacyCountry,usableRaw,type Forecast,type Hour,type NowcastStep,type RawForecast} from '../src/api/forecast';
-import {activeWarnings,areaLabel,normalizeWarningSet,validWarning,validWarningSet,warningsForPlace,type Warning} from '../src/api/warnings';
+import {activeWarnings,areaLabel,normalizeWarningSet,validWarning,validWarningSet,warningFeed,warningFeedNote,warningsForPlace,type Warning} from '../src/api/warnings';
 import {BestTime} from '../src/components/BestTime';
 import {decisionText} from '../src/components/WeatherMap';
 import {roadsLatest,roadsSpan,usableRoads} from '../src/api/roads';
@@ -378,7 +378,7 @@ ok(castMode(true,nowcastClaim(castSteps(now-300,9),now))==='saved'&&castMode(fal
   ok(decisionText(f,now,S3,[])?.includes('warning')===false,'map card: no warning text without warnings');
   const bt=(o:Record<string,unknown>)=>renderToStaticMarkup(createElement(BestTime,{forecast:f,now,settings:S3,...o} as Parameters<typeof BestTime>[0]));
   const b=bt({warnings:[orange]});
-  ok(b.includes('Orange warning · Wind</strong> · In force until 14:00')&&b.includes('Hours under an official warning'),'Best time: names the warning with its validity');
+  ok(b.includes('Orange warning · Wind</strong> · In force until 14:00')&&b.includes('A window under a yellow warning'),'Best time: names the warning with its validity');
   ok(!b.includes('Good from now'),'Best time: no "Good from now" under orange');
   ok(!bt({warnings:[]}).includes('bt-warning')&&bt({warnings:[]}).includes('Good from now'),'Best time: no warning note without warnings');
   ok(!bt({warnings:[ww(3,day0+4*86400,day0+5*86400)]}).includes('bt-warning'),'Best time: a warning beyond the 36 hours is not named');
@@ -392,5 +392,51 @@ ok(castMode(true,nowcastClaim(castSteps(now-300,9),now))==='saved'&&castMode(fal
   const kl=warningsForPlace(set,'LT003',now);
   ok(kl.length===2&&kl[0].id==='sea','place warnings: Klaipėda county adds sea warnings, deduplicated, severe first');
   ok(warningsForPlace(set,'LT010',now).length===0,'place warnings: inland county gets no sea warnings');
+}
+{
+  // Release O: a window is judged whole. A clear first hour cannot average away an orange warning in the second
+  // (13 Dec 07:42 review: "Good 10:00–12:00" beside "orange warning from 11:00"), and the score says when the
+  // official warnings behind it are missing or old.
+  const S4={temperature:'C' as const,wind:'km/h' as const,clock:'24' as const,theme:'auto' as const};
+  const ww=(level:2|3|4,from:number,to:number):Warning=>({id:'o'+level+from,level,type:1,sent:now-3600,onset:from,expires:to,areas:['LT010'],en:{event:'strong wind'}});
+  const f=mk(all),H=(h:number)=>day0+h*3600;
+  ok(plan(f,now,'walk').best?.from===H(11),'window rule: baseline best window is 11:00–13:00');
+  const p1=plan(f,now,'walk',36,[ww(3,H(12),H(14))]);
+  ok(p1.best?.from===H(14),'window rule: orange from 12:00 rules out 11:00–13:00, best starts 14:00 ('+(p1.best&&clock(p1.best.from,'24'))+')');
+  ok(plan(f,now,'walk',36,[ww(3,H(13),H(15))]).best?.from===H(11),'window rule: a window ending exactly at onset stays');
+  ok(plan(f,now,'walk',36,[ww(3,H(12)+1800,H(14))]).best?.from===H(14),'window rule: a warning starting partway through an hour rules that hour out');
+  const p2=plan(f,now,'walk',36,[ww(4,H(12),H(13))]);
+  ok(!!p2.best&&p2.best.to<=H(12)||!!p2.best&&p2.best.from>=H(13),'window rule: no best window touches a red hour');
+  const y=plan(f,now,'walk',36,[ww(2,H(12),H(13))]);
+  ok(!!y.best&&y.best.from===H(13)&&y.best.score>=70,'window rule: a yellow hour caps its windows at fair, so a clear window wins ('+(y.best&&clock(y.best.from,'24'))+')');
+  const yAll=plan(f,now,'walk',36,[ww(2,H(11),H(12))].concat(Array.from({length:40},(_,i)=>ww(2,H(12+i),H(13+i)))));
+  ok(!!yAll.best&&yAll.best.score<=69,'window rule: windows that mix a clear and a yellow hour are fair at best ('+yAll.best?.score+')');
+  // The reviewed case: a short forecast whose only full window is 11:00–13:00, orange from 12:00. Averaging said "Good".
+  const short=mk(all.filter(h=>h.time<H(13)));
+  const ps=plan(short,now,'walk',36,[ww(3,H(12),H(14))]);
+  ok(!ps.best&&ps.noGood?.blocked===3,'window rule: the only window runs into orange → none suggested (was "Good 11:00–13:00")');
+  ok(decisionText(short,now,S4,[ww(3,H(12),H(14))])?.includes('best time out')===false,'map card: no best time into an orange warning ('+decisionText(short,now,S4,[ww(3,H(12),H(14))])+')');
+  const py2=plan(short,now,'walk',36,[ww(2,H(12),H(14))]);
+  ok(!!py2.best&&py2.best.score<=69,'window rule: the only window touches yellow → fair at best ('+py2.best?.score+')');
+  const blocked=plan(f,now,'walk',36,[ww(3,H(10),H(60))]);
+  ok(!blocked.best&&blocked.noGood?.blocked===3&&blocked.noGood.why==='warning','window rule: orange over every window → blocked, with its level');
+  ok(decisionText(f,now,S4,[ww(3,H(11),H(13))])?.includes('best time out 13:00–15:00')===true,'map card: best window after the orange warning ('+decisionText(f,now,S4,[ww(3,H(11),H(13))])+')');
+  ok(decisionText(f,now,S4,[ww(3,H(10),H(60))])?.includes('no two-hour window outside the warning')===true,'map card: says no window outside the warning');
+  const bt=(o:Record<string,unknown>)=>renderToStaticMarkup(createElement(BestTime,{forecast:f,now,settings:S4,...o} as Parameters<typeof BestTime>[0]));
+  const bb=bt({warnings:[ww(3,H(10),H(60))]});
+  ok(bb.includes('No two-hour window outside the official warning')&&bb.includes('overlaps an orange or red warning'),'Best time: blocked by the warning, said in words');
+  ok(!bt({warnings:[ww(3,H(12),H(14))]}).includes('11:00–13:00'),'Best time: never suggests the window that runs into an orange warning');
+  // Warning feed status beside the score.
+  ok(warningFeed(undefined,false,now)==='unknown'&&warningFeed(undefined,true,now)==='unavailable','feed: loading vs failed with nothing saved');
+  ok(warningFeed({fetched:now-600},false,now)==='ok'&&warningFeed({fetched:now-600,fallback:true},false,now)==='stale'&&warningFeed({fetched:now-4*3600},false,now)==='stale','feed: fresh, fallback copy, over three hours old');
+  ok(warningFeedNote('ok',now,now,'24')===null&&warningFeedNote('unknown',undefined,now,'24')===null,'feed: no note when current or still loading');
+  ok(bt({warningState:'unavailable'}).includes('Forecast-only score · official warnings unavailable'),'Best time: forecast-only score said when warnings are unavailable');
+  ok(bt({warningState:'stale',warningsAt:now-4*3600}).includes('Official warnings checked 06:40 · may be out of date'),'Best time: old warnings dated beside the score');
+  ok(!bt({}).includes('bt-feed'),'Best time: no feed note when warnings are current (or abroad)');
+  setLang('lt');
+  ok(bt({warningState:'stale',warningsAt:now-4*3600}).includes('Oficialūs įspėjimai tikrinti 06:40 · gali būti pasenę'),'Best time (LT): stale warnings note');
+  ok(bt({warnings:[ww(3,H(10),H(60))]}).includes('be oficialaus įspėjimo nėra'),'Best time (LT): blocked by the warning');
+  ok(decisionText(f,now,S4,[ww(3,H(10),H(60))])?.includes('dviejų valandų laiko be įspėjimo nėra')===true,'map card (LT): no window outside the warning');
+  setLang('en');
 }
 console.log(fails?fails+' FAILED':'ALL PASSED');process.exit(fails?1:0);
