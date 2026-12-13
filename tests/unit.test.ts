@@ -2,7 +2,9 @@ import {decision,plan} from '../src/api/plan';
 import {agreement,decodeEnsemble} from '../src/api/ensemble';
 import {canonicalZone,clock,setZone,zoneOffset,date,temp,speed,percent} from '../src/format';
 import {castMode,castVisible,decode,waterTotal,fromToday,isHourNow,todayIndex,wetCell,nowcastClaim,outlook,precipOver,slotCode,upgradeCodes,upgradeEndStamped,upgradeLegacy,upgradeLegacyCountry,usableRaw,type Forecast,type Hour,type NowcastStep,type RawForecast} from '../src/api/forecast';
-import {activeWarnings,areaLabel,normalizeWarningSet,validWarning,validWarningSet} from '../src/api/warnings';
+import {activeWarnings,areaLabel,normalizeWarningSet,validWarning,validWarningSet,warningsForPlace,type Warning} from '../src/api/warnings';
+import {BestTime} from '../src/components/BestTime';
+import {decisionText} from '../src/components/WeatherMap';
 import {roadsLatest,roadsSpan,usableRoads} from '../src/api/roads';
 import {summarizePrecip} from '../src/api/mapSummary';
 import {setLang} from '../src/i18n';
@@ -349,5 +351,46 @@ ok(castMode(true,nowcastClaim(castSteps(now-300,9),now))==='saved'&&castMode(fal
   const wetB=wetA.map(h=>h.time===day0+12*3600?{...h,rain:30,unknown:true as const}:h);
   const bars=(f:Forecast)=>[...renderToStaticMarkup(createElement(HourlyStrip,{forecast:f,settings:S2,now})).matchAll(/height:([\d.]+)px/g)].map(x=>x[1]).join();
   ok(bars(mk(wetA))===bars(mk(wetB))&&bars(mk(wetA))!=='','hourly: an unknown hour cannot set the bar scale ('+bars(mk(wetB))+')');
+}
+
+{
+  // Release N: official warnings cap the planner's hours, Best time names them, the map card's answer follows.
+  const S3={temperature:'C' as const,wind:'km/h' as const,clock:'24' as const,theme:'auto' as const};
+  const ww=(level:2|3|4,from:number,to:number,o:Partial<Warning>={}):Warning=>({id:'w'+level+from,level,type:1,sent:now-3600,onset:from,expires:to,areas:['LT010'],en:{event:'strong wind'},lt:{event:'stiprus vėjas'},...o});
+  const f=mk(all);
+  const orange=ww(3,day0+10*3600,day0+14*3600);
+  const pw=plan(f,now,'walk',36,[orange]);
+  ok(!pw.fromNow,'planner: no "good from now" while an orange warning is in force');
+  ok(!!pw.best&&pw.best.from>=day0+14*3600,'planner: best window starts after the orange warning ends ('+(pw.best&&clock(pw.best.from,'24'))+')');
+  ok(pw.hours.filter(h=>h.time<day0+14*3600).every(h=>h.score<45&&h.main==='warning'&&h.warning===3),'planner: hours under orange are poor, because of the warning');
+  ok(pw.hours.filter(h=>h.time>=day0+14*3600).every(h=>h.warning===undefined),'planner: hours after the warning are not marked');
+  const py=plan(f,now,'walk',36,[ww(2,day0,day0+3*86400)]);
+  ok(!!py.best&&py.best.score<=69&&py.best.score>=45,'planner: a yellow warning over every hour caps the best window at fair ('+py.best?.score+')');
+  const pr=plan(f,now,'walk',36,[ww(4,day0,day0+3*86400)]);
+  ok(!pr.best&&pr.noGood?.why==='warning','planner: red over every hour → no good window, mostly because of the warning');
+  const pl=plan(f,now,'walk',36,[ww(4,day0+3*86400,day0+4*86400)]);
+  ok(JSON.stringify(pl)===JSON.stringify(plan(f,now,'walk')),'planner: a warning after the horizon changes nothing');
+  const d=decision(f,now,[orange]);
+  ok(!d?.fromNow&&d?.warning?.level===3&&d.warning.expires===day0+14*3600,'decision: orange in force drops "go now" and is reported');
+  ok(decisionText(f,now,S3,[orange])?.endsWith('orange warning in force until 14:00')===true,'map card: names the warning in force ('+decisionText(f,now,S3,[orange])+')');
+  const later=ww(2,day0+20*3600,day0+23*3600);
+  ok(decisionText(f,now,S3,[later])?.includes('good to go now')===true&&decisionText(f,now,S3,[later])?.endsWith('yellow warning from 20:00')===true,'map card: a later warning keeps "go now" and says when it starts');
+  ok(decisionText(f,now,S3,[])?.includes('warning')===false,'map card: no warning text without warnings');
+  const bt=(o:Record<string,unknown>)=>renderToStaticMarkup(createElement(BestTime,{forecast:f,now,settings:S3,...o} as Parameters<typeof BestTime>[0]));
+  const b=bt({warnings:[orange]});
+  ok(b.includes('Orange warning · Wind</strong> · In force until 14:00')&&b.includes('Hours under an official warning'),'Best time: names the warning with its validity');
+  ok(!b.includes('Good from now'),'Best time: no "Good from now" under orange');
+  ok(!bt({warnings:[]}).includes('bt-warning')&&bt({warnings:[]}).includes('Good from now'),'Best time: no warning note without warnings');
+  ok(!bt({warnings:[ww(3,day0+4*86400,day0+5*86400)]}).includes('bt-warning'),'Best time: a warning beyond the 36 hours is not named');
+  setLang('lt');
+  ok(decisionText(f,now,S3,[orange])?.endsWith('galioja oranžinis įspėjimas iki 14:00')===true,'map card (LT): galioja oranžinis įspėjimas iki 14:00');
+  ok(bt({warnings:[orange]}).includes('Oranžinis įspėjimas · Vėjas'),'Best time (LT): warning named in Lithuanian');
+  setLang('en');
+  // A coastal place gets its county's and the sea's warnings, once each, most severe first.
+  const sea=ww(3,now,now+3600,{id:'sea',areas:['LT801']}),both=ww(2,now,now+3600,{id:'both',areas:['LT003','LT801']});
+  const set={fetched:now,warnings:[both,sea]};
+  const kl=warningsForPlace(set,'LT003',now);
+  ok(kl.length===2&&kl[0].id==='sea','place warnings: Klaipėda county adds sea warnings, deduplicated, severe first');
+  ok(warningsForPlace(set,'LT010',now).length===0,'place warnings: inland county gets no sea warnings');
 }
 console.log(fails?fails+' FAILED':'ALL PASSED');process.exit(fails?1:0);
