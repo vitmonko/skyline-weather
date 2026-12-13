@@ -19,7 +19,7 @@ import {Seasons} from './components/Seasons';
 import {AirportPopup} from './components/AirportPopup';
 import {fetchMetars,type Airport} from './api/airports';
 import {Today} from './components/Today';
-import {countyAt,fetchWarnings,normalizeWarningSet,SEA_AREA,warningsFor} from './api/warnings';
+import {countyAt,fetchWarnings,normalizeWarningSet,warningsForPlace} from './api/warnings';
 import {fetchRadar} from './api/radar';
 import {fetchRoads,roadsAround,usableRoads} from './api/roads';
 import {AdvicePopup} from './components/AdvicePopup';
@@ -121,11 +121,7 @@ function App(){
   const ensemble=demo?(forecast?sampleEnsemble(forecast):undefined):ensembleState.cache?.data;
   const county=useMemo(()=>covered?countyAt(selected.lat,selected.lon):undefined,[selected,covered]);
   // Coastal (Klaipėda county) places also show the Baltic Sea and Curonian Lagoon warnings.
-  const placeWarnings=useMemo(()=>{
-    const at=nowSeconds||Math.floor(minutes/1000), set=warningState.cache?.data;
-    const list=[...warningsFor(set,county,at),...(county==='LT003'?warningsFor(set,SEA_AREA,at):[])];
-    return list.filter((w,i)=>list.findIndex(x=>x.id===w.id)===i);
-  },[warningState.cache,county,nowSeconds,minutes]);
+  const placeWarnings=useMemo(()=>warningsForPlace(warningState.cache?.data,county,nowSeconds||Math.floor(minutes/1000)),[warningState.cache,county,nowSeconds,minutes]);
   const modelAgreement=ensemble?agreement(ensemble,nowSeconds,24):null;
   const modelBand=ensemble?agreement(ensemble,nowSeconds,48)?.band:undefined;
   const observations=sampleObs??observationState.cache?.data;
@@ -222,7 +218,7 @@ function App(){
         <Boundary label="Today" reset={refresh+'|'+selected.id+'|'+warningState.cache?.updated}><Today place={selected} forecast={forecast} nowcast={demo?sampleNowcast(nowSeconds,demo):nowcastState.cache?.data} nowcastFailed={!demo&&nowcastState.phase==='error'} nowcastAt={demo?undefined:nowcastState.cache?.updated} onRetry={retry} warnings={placeWarnings} county={county} covered={covered} warningsReady={Boolean(warningState.cache)} warningsAt={warningState.cache?.data.fetched} warningsFallback={warningState.cache?.data.fallback} settings={settings} now={nowSeconds||Math.floor(minutes/1000)} onAdvice={()=>setAdviceOpen(true)} saved={savedSelected} toggleSave={toggleSave} stale={stale} observations={observations}/></Boundary>
         <section className="page-section" id="plan" aria-labelledby="plan-heading">
           <h3 className="section-label" id="plan-heading">{t('Plan')}</h3>
-          <BestTime forecast={forecast} pending={!demo&&(isMapped?countryState.phase:local.phase)==='loading'} now={nowSeconds||Math.floor(minutes/1000)} settings={settings}/>
+          <BestTime forecast={forecast} warnings={placeWarnings} pending={!demo&&(isMapped?countryState.phase:local.phase)==='loading'} now={nowSeconds||Math.floor(minutes/1000)} settings={settings}/>
         </section>
         <section className="page-section" id="now" aria-labelledby="now-heading">
           <h3 className="section-label" id="now-heading">{t('Right now')}</h3>

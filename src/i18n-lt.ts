@@ -374,4 +374,7 @@ export const lt:Record<string,string>={
   'may be out of date':'gali būti pasenę',
   'Two-hour rain and snow forecast unavailable.':'Dviejų valandų lietaus ir sniego prognozė nepasiekiama.','See the hourly forecast':'Žiūrėkite valandinę prognozę',
   'estimates from {time}':'įverčiai gauti {time}',
+  'an official warning':'oficialus įspėjimas',
+  '{level} warning in force until {time}':'galioja {level} įspėjimas iki {time}','{level} warning from {time}':'{level} įspėjimas nuo {time}',
+  'Hours under an official warning score fair at best (yellow) or poor (orange, red).':'Valandos, kai galioja oficialus įspėjimas, vertinamos ne geriau nei „Vidutiniškai“ (geltonas) arba „Prastai“ (oranžinis, raudonas).',
 };

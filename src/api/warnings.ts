@@ -115,6 +115,11 @@ export function warningsFor(set:WarningSet|undefined,area:string|undefined,now:n
   if(!set||!area)return [];
   return set.warnings.filter(w=>w.areas.includes(area)&&w.expires>now&&w.onset<now+ahead).sort((a,b)=>b.level-a.level||a.onset-b.onset);
 }
+/** A place's warnings: its county's, plus the Baltic Sea and Curonian Lagoon ones for Klaipėda county, each once. */
+export function warningsForPlace(set:WarningSet|undefined,county:string|undefined,now:number){
+  const list=[...warningsFor(set,county,now),...(county==='LT003'?warningsFor(set,SEA_AREA,now):[])];
+  return list.filter((w,i)=>list.findIndex(x=>x.id===w.id)===i).sort((a,b)=>b.level-a.level||a.onset-b.onset);
+}
 /** Highest active level per county, for the map tint. */
 export function countyLevels(set:WarningSet|undefined,now:number,ahead=24*3600){
   const levels:Record<string,number>={};

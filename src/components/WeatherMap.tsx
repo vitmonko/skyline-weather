@@ -22,13 +22,13 @@ import {Icon} from './Icon';
 import {airports,type Airport} from '../api/airports';
 import {counties} from '../api/counties';
 import {mainRoads,roadLabels} from '../api/mainroads';
-import {activeWarnings as nationalWarnings,areaLabel,countyLevels,levelName,SEA_AREA,warningKinds,type Warning,type WarningSet} from '../api/warnings';
+import {activeWarnings as nationalWarnings,areaLabel,atDay,countyAt,countyLevels,levelName,SEA_AREA,warningKinds,warningsForPlace,type Warning,type WarningSet} from '../api/warnings';
 import {summarizePrecip} from '../api/mapSummary';
 import {gripLabel,hazardous,nearestRoad,roadCategories,roadColor,roadLabel,roadsLatest,roadsSpan,type RoadSet} from '../api/roads';
 import {loadMosaic,mosaicX,mosaicY,RADAR_BOUNDS,type RadarSet} from '../api/radar';
 import {PlaneIcon} from './AirportPopup';
 import {decision} from '../api/plan';
-import {capital,count,genitive,lang,t,windFrom} from '../i18n';
+import {capital,count,genitive,lang,locale,t,windFrom} from '../i18n';
 import {FieldRenderer,rainStops,tempColor,tempStops,windStops,type FieldLayer,type FieldSample} from './fieldRenderer';
 
 /** `live` is the observed (LHMT stations) layer; the others are forecast layers. */
@@ -298,18 +298,21 @@ function Timeline({cells,index,onIndex,playing,setPlaying,settings,mode,days}:{c
 }
 
 /** The map card's one-line answer, e.g. "Rain likely from 18:00 · best time out 13:00–15:00". */
-function decisionText(forecast:Forecast,now:number,settings:Settings){
-  const d=decision(forecast,now);if(!d)return null;
+export function decisionText(forecast:Forecast,now:number,settings:Settings,warnings:Warning[]=[]){
+  const d=decision(forecast,now,warnings);if(!d)return null;
   const at=(u:number)=>clock(u,settings.clock);
   const day=(u:number)=>date(u,{day:'numeric'})===date(now,{day:'numeric'})?'':t('tomorrow')+' ';
   const sky=t(d.sky.key,d.sky.vars?.time!==undefined?{time:at(d.sky.vars.time as number)}:undefined);
-  if(d.fromNow)return sky+' · '+t('good to go now, until {time}',{time:at(d.fromNow.to)});
-  return d.best?sky+' · '+t('best time out {when}',{when:day(d.best.from)+at(d.best.from)+'–'+at(d.best.to)}):sky+' · '+t('no good two-hour window');
+  // An official warning over the next 24 hours caps the answer (as in Recommendations) and is named after it.
+  const w=d.warning,level=w&&t(levelName[w.level]).toLocaleLowerCase(locale());
+  const official=w?' · '+(w.onset<=now?t('{level} warning in force until {time}',{level:level!,time:atDay(w.expires,now,settings.clock)}):t('{level} warning from {time}',{level:level!,time:atDay(w.onset,now,settings.clock)})):'';
+  if(d.fromNow)return sky+' · '+t('good to go now, until {time}',{time:at(d.fromNow.to)})+official;
+  return (d.best?sky+' · '+t('best time out {when}',{when:day(d.best.from)+at(d.best.from)+'–'+at(d.best.to)}):sky+' · '+t('no good two-hour window'))+official;
 }
 
 /* ---------- Compact place card (Windy-style) ---------- */
-function PlaceCard({place,forecast,layer,time,live,road,settings,saved,toggleSave,onAdvice,now,covered,overview,onOpen}:{covered:boolean;overview?:boolean;onOpen:()=>void;place:Place;forecast?:Forecast;layer:Layer;time?:number;live?:{station:Station;obs:Observation;distance:number};road?:ReturnType<typeof nearestRoad>;settings:Settings;saved:boolean;toggleSave:()=>void;onAdvice:()=>void;now:number}){
-  const line=forecast?decisionText(forecast,now,settings):null;
+function PlaceCard({place,forecast,layer,time,live,road,settings,saved,toggleSave,onAdvice,now,covered,overview,onOpen,warnings}:{warnings:Warning[];covered:boolean;overview?:boolean;onOpen:()=>void;place:Place;forecast?:Forecast;layer:Layer;time?:number;live?:{station:Station;obs:Observation;distance:number};road?:ReturnType<typeof nearestRoad>;settings:Settings;saved:boolean;toggleSave:()=>void;onAdvice:()=>void;now:number}){
+  const line=forecast?decisionText(forecast,now,settings,warnings):null;
   const hour=forecast&&time?forecast.hours.find(h=>h.time===time):undefined;
   const day=forecast&&time?forecast.days.find(d=>date(d.time,{day:'numeric',month:'numeric'})===date(time,{day:'numeric',month:'numeric'})):undefined;
   const condition=hour?weather(hour.code):undefined;
@@ -429,6 +432,8 @@ export function WeatherMap({country,observations,sea,forecast,settings,selected,
   const tint=useMemo(()=>countyLevels(warnings,nowSec),[warnings,nowSec]);
   const seaWarning=tint[SEA_AREA]??0;
   const activeWarnings=useMemo(()=>nationalWarnings(warnings,nowSec),[warnings,nowSec]);
+  // The card's place is always in Lithuania (abroad it is the Vilnius overview), so its county's warnings apply.
+  const placeWarnings=useMemo(()=>warningsForPlace(warnings,countyAt(selected.lat,selected.lon),nowSec),[warnings,selected,nowSec]);
   // The badge counts warnings across Lithuania, so it opens that same list (not the selected place's Today card).
   const [warnOpen,setWarnOpen]=useState(false);
   const warnBadge=useRef<HTMLButtonElement>(null);
@@ -579,7 +584,7 @@ export function WeatherMap({country,observations,sea,forecast,settings,selected,
       {seaNow&&!overview&&<a className="sea-badge" href="#sea" aria-label={t('Baltic Sea off Klaipėda: water {w}, waves {h}. Open the Baltic coast section',{w:seaNow.water,h:seaNow.wave})}>
         <Icon name="wave" size={14}/><span><strong>{seaNow.water}</strong> {t('water')}</span><span><strong>{seaNow.wave}</strong> {t('waves')}</span>
       </a>}
-      <PlaceCard covered={covered} overview={overview} onOpen={()=>onSelect(selected)} now={nowSec} place={selected} forecast={forecast} layer={layer} time={current} live={liveForSelected} road={roadForSelected} settings={settings} saved={saved} toggleSave={toggleSave} onAdvice={onAdvice}/>
+      <PlaceCard warnings={placeWarnings} covered={covered} overview={overview} onOpen={()=>onSelect(selected)} now={nowSec} place={selected} forecast={forecast} layer={layer} time={current} live={liveForSelected} road={roadForSelected} settings={settings} saved={saved} toggleSave={toggleSave} onAdvice={onAdvice}/>
       {isPhone?<details className="legend-chip" open={legendOpen} onToggle={event=>setLegendOpen((event.currentTarget as HTMLDetailsElement).open)}>
         <summary>{t('Legend')}</summary>{legend}
       </details>:legend}

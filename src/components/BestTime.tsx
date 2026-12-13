@@ -1,7 +1,8 @@
 import {useMemo} from 'react';
 import {waterTotal,type Forecast} from '../api/forecast';
 import {feelsLike} from '../api/advice';
-import {activities,factorText,level,plan,type Activity} from '../api/plan';
+import {activities,factorText,level,plan,warningsOver,type Activity} from '../api/plan';
+import {levelName,validity,warningKinds,type Warning} from '../api/warnings';
 import {amount,clock,date,speed,temp} from '../format';
 import type {Settings} from '../hooks/useSettings';
 import {useStored} from '../hooks/useSettings';
@@ -14,9 +15,11 @@ const glyph:Record<Activity,string>={walk:'walk',run:'run',bike:'bike',drive:'ca
 const levelText={good:'Good|advice',fair:'Fair|advice',poor:'Poor|advice'} as const;
 
 /** Best two-hour window in the next 36 hours for a chosen activity, with the reasons behind it. */
-export function BestTime({forecast,now,settings,pending}:{forecast?:Forecast;now:number;settings:Settings;pending?:boolean}){
+export function BestTime({forecast,now,settings,pending,warnings=[]}:{forecast?:Forecast;now:number;settings:Settings;pending?:boolean;
+  /** The place's official warnings: hours under one are capped like Recommendations (yellow → fair, orange/red → poor). */
+  warnings?:Warning[]}){
   const [activity,setActivity]=useStored<Activity>('plan-activity','walk');
-  const result=useMemo(()=>forecast?plan(forecast,now,activity):null,[forecast,now,activity]);
+  const result=useMemo(()=>forecast?plan(forecast,now,activity,36,warnings):null,[forecast,now,activity,warnings]);
   const when=(u:number)=>(date(u,{day:'numeric'})===date(now,{day:'numeric'})?t('today'):date(u,{day:'numeric'})===date(now+86400,{day:'numeric'})?t('tomorrow'):capital(date(u,{weekday:'long'})))+' '+clock(u,settings.clock);
   const best=result?.best,fromNow=result?.fromNow;
   // When the best window starts inside the good stretch already under way, one answer says it: go now.
@@ -35,6 +38,8 @@ export function BestTime({forecast,now,settings,pending}:{forecast?:Forecast;now
   const lvl=best?level(best.score):'poor';
   // Say how far ahead the answer really reaches when the forecast is shorter than 36 hours.
   const reach=result?.until?Math.floor((result.until-now)/3600):36;
+  // The warnings that shaped these hours, named with their validity, so a capped grade is never unexplained.
+  const named=result&&result.hours.length?warningsOver(warnings,now,result.until??now):[];
   const horizon=reach<35?t('Next {n} hours',{n:Math.max(0,reach)}):t('Next 36 hours');
   return <section className="panel forecast-panel best-time" aria-labelledby="best-title">
     <div className="section-title"><Icon name="clock" size={19}/><h3 id="best-title">{t('Best time to go out')}</h3>{result&&!result.hours.length?null:<span>{horizon}</span>}</div>
@@ -50,6 +55,9 @@ export function BestTime({forecast,now,settings,pending}:{forecast?:Forecast;now
         {best?<><span className={'adv-chip '+lvl}><i aria-hidden="true"/>{t(levelText[lvl])}</span><strong>{capital(when(best.from))}–{clock(best.to,settings.clock)}</strong><p>{capital(reasons.join(' · '))}</p></>
           :result.noData?<><strong>{t('Not enough forecast hours for a two-hour window')}</strong><p>{t('The forecast ends at {time}. Refresh later for more hours.',{time:when(result.until??now)})}</p></>
           :<><span className="adv-chip poor"><i aria-hidden="true"/>{t('Poor|advice')}</span><strong>{reach<35?t('No good two-hour window before {time}',{time:when(result.until??now)}):t('No good two-hour window in the next 36 hours')}</strong>{result.noGood?.why&&<p>{t('Mostly because of {factor}.',{factor:t(factorText[result.noGood.why])})}</p>}</>}</>}
+        {named.length>0&&<div className={'bt-warning level-'+named[0].level}><Icon name={warningKinds[named[0].type]?.icon??'spark'} size={15}/><div>
+          <ul>{named.map(w=><li key={w.id}><strong>{t('{level} warning',{level:t(levelName[w.level])})} · {t(warningKinds[w.type]?.label??'Warning')}</strong> · {validity(w,now,settings.clock)}</li>)}</ul>
+          <p>{t('Hours under an official warning score fair at best (yellow) or poor (orange, red).')}</p></div></div>}
         {result.avoid&&<p className="bt-avoid">{t('Avoid {from}–{to}: rain or snow',{from:when(result.avoid.from),to:clock(result.avoid.to,settings.clock)})}</p>}
       </div>
       <div className="bt-bars" aria-hidden="true">

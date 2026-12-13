@@ -8,13 +8,14 @@ import type {ObservationSet} from './observations';
 import {latest,nearestStation} from './observations';
 import type {Place} from './places';
 import {date} from '../format';
+import {warningsInWindow,type WarningWindow} from './advice';
 const dayKey=(u:number)=>date(u,{year:'numeric',month:'numeric',day:'numeric'});
 
 export type Activity='walk'|'run'|'bike'|'drive';
 export const activities:Activity[]=['walk','run','bike','drive'];
 export type Level='good'|'fair'|'poor';
 export const level=(score:number):Level=>score>=70?'good':score>=45?'fair':'poor';
-export const factorText:Record<Factor,string>={wet:'rain or snow',cold:'cold',heat:'heat',wind:'wind',ice:'ice risk',dark:'darkness',storm:'thunderstorms',fog:'fog',snow:'snow on the road'};
+export const factorText:Record<Factor,string>={warning:'an official warning',wet:'rain or snow',cold:'cold',heat:'heat',wind:'wind',ice:'ice risk',dark:'darkness',storm:'thunderstorms',fog:'fog',snow:'snow on the road'};
 
 const isSnow=(h:Hour)=>snowWater(h.snow)>=h.rain&&h.snow>=0.02;
 const freezing=(h:Hour)=>[56,57,66,67].includes(h.code);
@@ -26,7 +27,7 @@ function dark(forecast:Forecast,time:number){
   return day?time+1800<day.sunrise||time+1800>day.sunset:false;
 }
 
-export type Factor='wet'|'cold'|'heat'|'wind'|'ice'|'dark'|'storm'|'fog'|'snow';
+export type Factor='warning'|'wet'|'cold'|'heat'|'wind'|'ice'|'dark'|'storm'|'fog'|'snow';
 /** 0–100 for one hour, plus the factor that cost the most points (for "why not"). */
 export function hourScore(h:Hour,activity:Activity,isDark:boolean,iceRisk:boolean):{score:number;main?:Factor}{
   const wet=waterTotal(h),f=feelsLike(h.temp,h.wind),wind=h.wind??0,gust=h.gust??wind;
@@ -57,7 +58,17 @@ export function hourScore(h:Hour,activity:Activity,isDark:boolean,iceRisk:boolea
   return {score:Math.max(0,Math.min(100,100-total)),main};
 }
 
-export interface PlanHour { time:number; score:number; dark:boolean; main?:Factor; hour:Hour; }
+export interface PlanHour { time:number; score:number; dark:boolean; main?:Factor; hour:Hour;
+  /** Level of the most severe official warning overlapping this hour (2 yellow, 3 orange, 4 red). */
+  warning?:number; }
+/** An official warning caps an hour the same way it caps Recommendations: yellow → at best fair, orange/red → poor.
+ *  The forecast alone cannot see what the warning is for, so the hour is never scored above that cap. */
+export function capByWarning(score:number,level:number|undefined){
+  if(!level)return score;
+  return Math.min(score,level>=3?44:69);
+}
+/** Official warnings that overlap [from, to), most severe first: what the planner and the map card name. */
+export const warningsOver=<W extends WarningWindow>(list:W[],from:number,to:number)=>warningsInWindow(list,from,to).during;
 export interface Plan {
   hours:PlanHour[];
   /** Best full two-hour window: two consecutive hourly samples, the first not yet begun. */
@@ -72,7 +83,7 @@ export interface Plan {
   until?:number;
   avoid?:{from:number;to:number};
 }
-export function plan(forecast:Forecast,now:number,activity:Activity,span=36):Plan{
+export function plan(forecast:Forecast,now:number,activity:Activity,span=36,warnings:WarningWindow[]=[]):Plan{
   // Only the unbroken run of hourly samples with known precipitation counts: a gap, a missing value or a short feed must not stretch the answer.
   const raw=known(nextHours(forecast,span+1,now));
   const hours:PlanHour[]=raw.map((h,i)=>{
@@ -80,7 +91,9 @@ export function plan(forecast:Forecast,now:number,activity:Activity,span=36):Pla
     const ice=h.temp<=1&&(recentWet||(h.snowDepth??0)>=0.01);
     const d=dark(forecast,h.time);
     const r=hourScore(h,activity,d,ice);
-    return {time:h.time,score:r.score,main:r.main,dark:d,hour:h};
+    const level=warningsOver(warnings,h.time,h.time+3600)[0]?.level;
+    const score=capByWarning(r.score,level);
+    return {time:h.time,score,main:score<r.score?'warning':r.main,dark:d,hour:h,...(level?{warning:level}:{})};
   });
   // The sample under way (its start has passed) can only offer "from now"; full windows start at a sample still ahead.
   const cur=hours[0]&&hours[0].time<now&&now<hours[0].time+3600?hours[0]:undefined;
@@ -109,7 +122,7 @@ export function plan(forecast:Forecast,now:number,activity:Activity,span=36):Pla
 }
 
 /** The one-line answer for the map card: what the sky does next, and the best time to go out. */
-export function decision(forecast:Forecast,now:number){
+export function decision(forecast:Forecast,now:number,warnings:WarningWindow[]=[]){
   // 25 samples: at 10:40 the 24 hours ahead end inside the 25th. Missing precipitation ends the claim like a gap does.
   const hours=known(nextHours(forecast,25,now));
   if(hours.length<3)return null;
@@ -124,8 +137,10 @@ export function decision(forecast:Forecast,now:number){
     // "24 hours" only when the forecast really covers them; otherwise say where the data ends.
     sky=start<0?(until-now>=24*3600?{key:'Dry for the next 24 hours'}:{key:'Dry until {time} · later hours unavailable',vars:{time:until}}):{key:isSnow(hours[start])?'Snow likely from {time}':'Rain likely from {time}',vars:{time:hours[start].time}};
   }
-  const p=plan(forecast,now,'walk',24);
-  return {sky,best:p.best,fromNow:p.fromNow};
+  const p=plan(forecast,now,'walk',24,warnings);
+  // The most severe official warning over the same 24 hours, named after the answer it shaped.
+  const warning=warningsOver(warnings,now,until)[0];
+  return {sky,best:p.best,fromNow:p.fromNow,...(warning?{warning:{level:warning.level,onset:warning.onset,expires:warning.expires}}:{})};
 }
 
 /** Up to three short notes on what is changing: against this time yesterday, then the days ahead. */
