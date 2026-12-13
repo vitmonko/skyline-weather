@@ -761,6 +761,8 @@ footer { flex-wrap:wrap; align-items:baseline; }
 .warn-badge strong { color:#fff; }
 .warn-more { padding:1px 6px; border-radius:999px; background:color-mix(in srgb,var(--lvl) 65%,#fff); color:#1c1405; font-weight:750; font-size:10.5px; }
 .warn-badge:focus-visible { outline:2px solid #fff; outline-offset:2px; }
+/* An old or unrefreshed copy is said on the badge in words, not only in the list behind it. */
+.warn-age { padding:1px 7px; border-radius:999px; border:1px solid #f3b469; color:#f3b469; font-size:10.5px; font-weight:650; white-space:nowrap; }
 
 /* Warnings inside the recommendations popup */
 .adv-warnings { list-style:none; margin:14px 24px 0; padding:0; display:flex; flex-direction:column; gap:6px; }
@@ -1091,3 +1093,4 @@ p.pc-decision { margin:8px 0 0; }
 .warn-list-source { margin:10px 0 0; color:#c3d2da; font-size:12px; }
 .warn-list-source a { color:#9ee3d6; }
 .warn-list .feed-stale { color:#f3b469; }
+.warn-list-empty { margin:0; color:#e6f0f2; } .warn-list-empty:not(:empty) { margin-top:10px; }
