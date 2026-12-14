@@ -60,7 +60,9 @@ export function hourScore(h:Hour,activity:Activity,isDark:boolean,iceRisk:boolea
 
 export interface PlanHour { time:number; score:number; dark:boolean; main?:Factor; hour:Hour;
   /** Level of the most severe official warning overlapping this hour (2 yellow, 3 orange, 4 red). */
-  warning?:number; }
+  warning?:number;
+  /** The weather-only score, when a warning capped it: the part of the hour before a warning's onset is judged by this. */
+  base?:number; }
 /** An official warning caps an hour the same way it caps Recommendations: yellow → at best fair, orange/red → poor.
  *  The forecast alone cannot see what the warning is for, so the hour is never scored above that cap. */
 export function capByWarning(score:number,level:number|undefined){
@@ -83,10 +85,17 @@ export interface Plan {
   /** End of the unbroken run with known precipitation (unix seconds); later hours are not judged. */
   until?:number;
   avoid?:{from:number;to:number};
+  /** The forecast goes on inside the horizon, but its hours stop having precipitation (or skip an hour) at this time:
+   *  the answer is cut short by missing estimates, not by the end of the forecast (12 Dec 01:41 review). */
+  incomplete?:number;
+  /** With every full window blocked by an orange or red warning and no "from now": the stretch from now (or the next hour)
+   *  to the warning's onset, when it is fair or better. Under two hours by definition, so it is offered as a short slot, never as a plan. */
+  beforeWarning?:{from:number;to:number;score:number;level:number};
 }
 export function plan(forecast:Forecast,now:number,activity:Activity,span=36,warnings:WarningWindow[]=[]):Plan{
   // Only the unbroken run of hourly samples with known precipitation counts: a gap, a missing value or a short feed must not stretch the answer.
-  const raw=known(nextHours(forecast,span+1,now));
+  const ahead=nextHours(forecast,span+1,now);
+  const raw=known(ahead);
   const hours:PlanHour[]=raw.map((h,i)=>{
     const recentWet=raw.slice(Math.max(0,i-3),i+1).some(x=>waterTotal(x)>=0.1);
     const ice=h.temp<=1&&(recentWet||(h.snowDepth??0)>=0.01);
@@ -94,7 +103,7 @@ export function plan(forecast:Forecast,now:number,activity:Activity,span=36,warn
     const r=hourScore(h,activity,d,ice);
     const level=warningsOver(warnings,h.time,h.time+3600)[0]?.level;
     const score=capByWarning(r.score,level);
-    return {time:h.time,score,main:score<r.score?'warning':r.main,dark:d,hour:h,...(level?{warning:level}:{})};
+    return {time:h.time,score,main:score<r.score?'warning':r.main,dark:d,hour:h,...(level?{warning:level}:{}),...(score<r.score?{base:r.score}:{})};
   });
   // One horizon for everything the planner says: the hours drawn, the windows offered and the warnings looked up all end
   // at the earlier of the last drawn hour and now + span. The place's warnings are fetched for exactly that span, so a
@@ -126,10 +135,35 @@ export function plan(forecast:Forecast,now:number,activity:Activity,span=36,warn
     hours.filter(h=>h.time>=now&&h.time+3600<=end&&h.score<45&&h.main).forEach(h=>counts.set(h.main!,(counts.get(h.main!)??0)+1));
     noGood={why:[...counts.entries()].sort((a,b)=>b[1]-a[1])[0]?.[0]};
   }
+  // A short slot before an orange or red warning: from the hour under way (or the next) up to the first hour it touches.
+  let beforeWarning:Plan['beforeWarning'];
+  // When the hour under way and the next are both good, "from now" already says it (and runs to the same onset).
+  if(noGood?.blocked&&!fromNow){
+    const first=hours.findIndex(h=>h.time+3600>now);
+    let j=first;
+    while(j>=0&&j<hours.length&&(hours[j].warning??0)<3&&hours[j].time+3600<=end)j++;
+    const from=first>=0?Math.max(now,hours[first].time):now;
+    const hit=first>=0&&j<hours.length&&(hours[j].warning??0)>=3?hours[j]:undefined;
+    // The slot ends at the warning's onset, which can fall inside the hour it touches (orange from 11:30 leaves 11:00–11:30).
+    const onset=hit?Math.min(...warningsOver(warnings,hit.time,hit.time+3600).filter(w=>w.level>=3).map(w=>w.onset)):0;
+    const to=hit?Math.max(hit.time,Math.min(onset,hit.time+3600)):0;
+    const part=hit?[...hours.slice(first,j).map(h=>h.score),...(to>hit.time?[hit.base??hit.score]:[])]:[];
+    if(hit&&part.length&&to-from>=1800){
+      const score=Math.min(...part);
+      if(score>=45)beforeWarning={from,to,score,level:hit.warning!};
+    }
+  }
   let avoid:Plan['avoid'],run:number[]=[];
   const flush=()=>{if(run.length>=2&&(!avoid||run.length>(avoid.to-avoid.from)/3600))avoid={from:hours[run[0]].time,to:hours[run[run.length-1]].time+3600};run=[];};
   hours.forEach((h,i)=>{if(h.time>=now&&h.time+3600<=end&&h.score<45&&!h.dark&&waterTotal(h.hour)>=0.1)run.push(i);else flush();});flush();
-  return {hours:shown,best:noGood||noData?undefined:best,fromNow,noGood,noData:noData||undefined,until:shown.length?shown[shown.length-1].time+3600:undefined,avoid};
+  const until=shown.length?shown[shown.length-1].time+3600:undefined;
+  // Missing estimates, not the end of the feed: samples after `until` still fall inside the horizon. A feed's very last
+  // sample has no following bucket and is unknown by construction, so one trailing unknown sample alone is just the end.
+  const knownEnd=raw.length?raw[raw.length-1].time+3600:undefined;
+  const later=knownEnd===undefined||knownEnd>=now+span*3600?[]:ahead.filter(h=>h.time>=knownEnd&&h.time<now+span*3600);
+  const incomplete=knownEnd!==undefined&&(later.length>=2||later.some(h=>!h.unknown))?knownEnd:undefined;
+  return {hours:shown,best:noGood||noData?undefined:best,fromNow,noGood,noData:noData||undefined,until,avoid,
+    ...(incomplete!==undefined?{incomplete}:{}),...(beforeWarning?{beforeWarning}:{})};
 }
 
 /** The one-line answer for the map card: what the sky does next, and the best time to go out. */

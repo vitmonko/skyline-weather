@@ -1096,3 +1096,6 @@ p.pc-decision { margin:8px 0 0; }
 .warn-list-source a { color:#9ee3d6; }
 .warn-list .feed-stale { color:#f3b469; }
 .warn-list-empty { margin:0; color:#e6f0f2; } .warn-list-empty:not(:empty) { margin-top:10px; }
+.bt-answer .bt-short { display:flex; gap:8px; align-items:flex-start; flex-wrap:wrap; margin-top:8px; color:var(--ink); font-weight:600; }
+.bt-answer .bt-short .adv-chip { flex:none; }
+.bt-answer .bt-short > span:last-child { flex:1 1 200px; }

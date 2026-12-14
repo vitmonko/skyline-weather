@@ -350,6 +350,12 @@ export const lt:Record<string,string>={
   'Next {n} hours':'Artimiausios {n} val.','Next {n} h':'Artimiausios {n} val.','Next {n} hours by forecast model':'Artimiausios {n} val. pagal prognozės modelį',
   'Not enough forecast hours for a two-hour window':'Per mažai prognozės valandų dviejų valandų laikui įvertinti',
   'The forecast ends at {time}. Refresh later for more hours.':'Prognozės pabaiga: {time}. Vėliau atnaujinkite – atsiras daugiau valandų.',
+  // Release T: incomplete precipitation estimates and the short slot before a warning
+  'Precipitation estimates are incomplete from {time}. Try again later for more hours.':'Kritulių įverčiai neišsamūs nuo {time}. Vėliau bandykite dar kartą – atsiras daugiau valandų.',
+  'Precipitation estimates are incomplete from {time}, so later hours are not judged.':'Kritulių įverčiai neišsamūs nuo {time}, tad vėlesnės valandos nevertinamos.',
+  'Short slot: now until {time}, before the {warning} starts.':'Trumpas tarpas: dabar iki {time}, kol prasidės {warning}.',
+  'Short slot: {from}–{to}, before the {warning} starts.':'Trumpas tarpas: {from}–{to}, kol prasidės {warning}.',
+  'Under two hours, so only for a short trip.':'Trumpiau nei dvi valandos – tik trumpam išėjimui.',
   'No good two-hour window before {time}':'Tinkamo dviejų valandų laiko nėra (prognozė iki: {time})',
   'Open forecast: {name}':'Atidaryti prognozę: {name}','Weather warnings in Lithuania:':'Orų įspėjimai Lietuvoje:',
   // Release H: incomplete and broken feeds
