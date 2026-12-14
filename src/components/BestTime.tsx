@@ -81,6 +81,7 @@ export function BestTime({forecast,now,settings,pending,failed=false,offline=fal
   const length=(m:number)=>t('{h} h {m} min',{h:Math.floor(m/60),m:String(m%60).padStart(2,'0')});
   // "the orange warning" / "oranžinis įspėjimas": the warning's own name, lower-cased to sit inside a sentence.
   const warningName=(l:number)=>t('{level} warning',{level:t(levelName[l])}).toLowerCase();
+  const dayStart=(i:number)=>!!result&&i>0&&i<result.hours.length&&date(result.hours[i].time,{day:'numeric'})!==date(result.hours[i-1].time,{day:'numeric'});
   const horizon=reach<35?t('Next {n} hours',{n:Math.max(0,reach)}):t('Next 36 hours');
   return <section className="panel forecast-panel best-time" aria-labelledby="best-title">
     <div className="section-title"><Icon name="clock" size={19}/><h3 id="best-title" ref={heading} tabIndex={-1}>{t('Best time to go out')}</h3>{(result&&!result.hours.length)||(!forecast&&first!=='loading')?null:<span>{horizon}</span>}</div>
@@ -118,9 +119,14 @@ export function BestTime({forecast,now,settings,pending,failed=false,offline=fal
         {result.avoid&&<p className="bt-avoid">{t('Avoid {from}–{to}: rain or snow',{from:when(result.avoid.from),to:clock(result.avoid.to,settings.clock)})}</p>}
       </div>
       <div className="bt-bars" aria-hidden="true">
-        {result.hours.map((h,i)=>{const on=merged?h.time<fromNow!.to:best&&h.time>=best.from&&h.time<best.to;const newDay=i>0&&date(h.time,{day:'numeric'})!==date(result.hours[i-1].time,{day:'numeric'});
+        {result.hours.map((h,i)=>{
+          // The bars outline what the answer offers: the window, "from now", or else the time before the warning.
+          const on=merged?h.time<fromNow!.to:best?h.time>=best.from&&h.time<best.to:slot?h.time<slot.to&&h.time+3600>slot.from:false;
+          const newDay=dayStart(i);
+          // A regular tick within two bars of a day label would overlap it at phone width ("22:0Tue"): the day label wins.
+          const tick=i%6===0&&![i-2,i-1,i+1,i+2].some(dayStart);
           return <span key={h.time} className={'bt-bar '+level(h.score)+(on?' on':'')+(h.dark?' dark':'')+(newDay?' day-start':'')} title={clock(h.time,settings.clock)+' · '+Math.round(h.score)}>
-            <i style={{height:Math.max(6,h.score*0.44)+'px'}}/>{(i%6===0||newDay)&&<b>{newDay?capital(date(h.time,{weekday:'short'})):clock(h.time,settings.clock)}</b>}
+            <i style={{height:Math.max(6,h.score*0.44)+'px'}}/>{(tick||newDay)&&<b>{newDay?capital(date(h.time,{weekday:'short'})):clock(h.time,settings.clock)}</b>}
           </span>;})}
       </div>
       <p className="bt-note">{t('Scores weigh rain and snow, feels-like temperature, wind, ice risk and darkness for the chosen activity. Shaded hours are dark.')}</p>

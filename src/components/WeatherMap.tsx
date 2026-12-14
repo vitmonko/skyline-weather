@@ -309,6 +309,18 @@ export function decisionText(forecast:Forecast,now:number,settings:Settings,warn
   const w=d.warning,level=w&&t(levelName[w.level]).toLocaleLowerCase(locale());
   const official=w?' · '+(w.onset<=now?t('{level} warning in force until {time}',{level:level!,time:atDay(w.expires,now,settings.clock)}):t('{level} warning from {time}',{level:level!,time:atDay(w.onset,now,settings.clock)})):'';
   if(d.fromNow)return sky+' · '+t('good to go now, until {time}',{time:at(d.fromNow.to)})+official;
+  // Every window is blocked, but Plan offers the time before the warning: preview the same slot, named after the warning
+  // that ends it. A later, more severe warning is still named after it; the one that ends the slot is not repeated.
+  const slot=d.blocked?d.beforeWarning:undefined;
+  if(slot){
+    const name=t('{level} warning',{level:t(levelName[slot.level])}).toLocaleLowerCase(locale());
+    const span=slot.from<=now?t('now until {time}',{time:at(slot.to)}):day(slot.from)+at(slot.from)+'–'+at(slot.to);
+    const text=slot.minutes>=120
+      ?t('time out {when} ({duration}), before the {warning} starts',{when:span,duration:t('{h} h {m} min',{h:Math.floor(slot.minutes/60),m:String(slot.minutes%60).padStart(2,'0')}),warning:name})
+      :t('short slot {when}, before the {warning} starts',{when:span,warning:name});
+    const same=w&&w.onset===slot.to&&w.level===slot.level;
+    return sky+' · '+text+(same?'':official);
+  }
   return (d.best?sky+' · '+t('best time out {when}',{when:day(d.best.from)+at(d.best.from)+'–'+at(d.best.to)}):sky+' · '+t(d.blocked?'no two-hour window outside the warning':'no good two-hour window'))+official;
 }
 

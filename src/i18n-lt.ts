@@ -400,4 +400,7 @@ export const lt:Record<string,string>={
   'Every two-hour window overlaps an orange or red warning at least in part.':'Kiekvieną dviejų valandų laikotarpį bent iš dalies dengia oranžinis ar raudonas įspėjimas.',
   'A window under a yellow warning is fair at best; one that touches an orange or red warning is not suggested.':'Laikas, kai galioja geltonas įspėjimas, vertinamas ne geriau nei „Vidutiniškai“; laikas, kurį paliečia oranžinis ar raudonas įspėjimas, nesiūlomas.',
   'no two-hour window outside the warning':'dviejų valandų laiko be įspėjimo nėra',
+  'now until {time}':'dabar iki {time}',
+  'time out {when} ({duration}), before the {warning} starts':'laikas išeiti {when} ({duration}), kol prasidės {warning}',
+  'short slot {when}, before the {warning} starts':'trumpas tarpas {when}, kol prasidės {warning}',
 };
