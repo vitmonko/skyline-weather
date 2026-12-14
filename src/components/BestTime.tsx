@@ -1,7 +1,7 @@
 import {useEffect,useMemo,useRef,useState} from 'react';
 import {waterTotal,type Forecast} from '../api/forecast';
 import {feelsLike} from '../api/advice';
-import {activities,factorText,level,plan,warningsOver,type Activity} from '../api/plan';
+import {activities,factorText,fullSlot,level,plan,warningsOver,type Activity} from '../api/plan';
 import {levelName,validity,warningFeedNote,warningKinds,type Warning,type WarningFeedState} from '../api/warnings';
 import {amount,clock,date,speed,temp} from '../format';
 import type {Settings} from '../hooks/useSettings';
@@ -77,7 +77,7 @@ export function BestTime({forecast,now,settings,pending,failed=false,offline=fal
   const blocked=Boolean(result?.noGood?.blocked);
   const slot=result?.beforeWarning;
   // "Short slot … under two hours" only when it is; two hours or more is presented as the answer, with its length.
-  const longSlot=Boolean(blocked&&slot&&slot.minutes>=120);
+  const longSlot=Boolean(blocked&&slot&&fullSlot(slot));
   const length=(m:number)=>t('{h} h {m} min',{h:Math.floor(m/60),m:String(m%60).padStart(2,'0')});
   // "the orange warning" / "oranžinis įspėjimas": the warning's own name, lower-cased to sit inside a sentence.
   const warningName=(l:number)=>t('{level} warning',{level:t(levelName[l])}).toLowerCase();

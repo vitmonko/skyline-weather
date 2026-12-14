@@ -1,4 +1,4 @@
-import {decision,plan} from '../src/api/plan';
+import {decision,fullSlot,plan} from '../src/api/plan';
 import {agreement,decodeEnsemble} from '../src/api/ensemble';
 import {canonicalZone,clock,setZone,zoneOffset,date,temp,speed,percent} from '../src/format';
 import {castMode,castVisible,decode,waterTotal,fromToday,isHourNow,todayIndex,wetCell,nowcastClaim,outlook,precipOver,slotCode,upgradeCodes,upgradeEndStamped,upgradeLegacy,upgradeLegacyCountry,usableRaw,type Forecast,type Hour,type NowcastStep,type RawForecast} from '../src/api/forecast';
@@ -686,23 +686,54 @@ ok(castMode(true,nowcastClaim(castSteps(now-300,9),now))==='saved'&&castMode(fal
   const p36=plan(f,at10,'walk',36,[orange]);
   ok(!plan(f,at10,'walk',24,[orange]).best&&p36.best?.from===H(33),'horizon: blocked for 24 h, Plan\'s 36 h hold a window from 09:00 tomorrow ('+(p36.best&&clock(p36.best.from,'24'))+')');
   const card=decisionText(f,at10,S11,[orange])??'';
-  ok(card.includes('first window outside the warning Fri 09:00–11:00')&&!card.includes('no two-hour window'),'map card: names Plan\'s first window after the warning instead of "no window" ('+card+')');
+  ok(card.includes('best window outside the warning Fri 09:00–11:00')&&!card.includes('no two-hour window'),'map card: names Plan\'s best window after the warning instead of "no window" ('+card+')');
   ok(card.endsWith(' · orange warning in force until Fri 09:00'),'map card: still names the warning in force, dated like the window ('+card+')');
   const bh=renderToStaticMarkup(createElement(BestTime,{forecast:f,now:at10,settings:S11,warnings:[orange]} as Parameters<typeof BestTime>[0]));
   ok(bh.includes('09:00–11:00'),'Best time: offers the same window the map card names');
   // Late evening: 36 hours reach the day after tomorrow, named by its weekday.
   const at22=H(22)+600,late=ww(3,at22-1800,H(50));
   const lateCard=decisionText(f,at22,S11,[late])??'';
-  ok(lateCard.includes('first window outside the warning Sat ')&&!lateCard.includes('tomorrow'),'map card: a window two calendar days ahead carries its weekday ('+lateCard+')');
+  ok(lateCard.includes('best window outside the warning Sat ')&&!lateCard.includes('tomorrow'),'map card: a window two calendar days ahead carries its weekday ('+lateCard+')');
   // Nothing in 36 hours either: the card keeps saying there is no window.
   ok(decisionText(f,at10,S11,[ww(3,at10-1800,H(60))])?.includes('no two-hour window outside the warning')===true,'map card: still "no window" when Plan has none either');
   // A slot before the warning wins over a window after it, as in Plan.
   const slot=decisionText(f,H(10)+600,S11,[ww(3,H(11)+1800,H(33))])??'';
-  ok(slot.includes('short slot now until 11:30')&&!slot.includes('first window'),'map card: the slot before the warning still comes first ('+slot+')');
+  ok(slot.includes('short slot now until 11:30')&&!slot.includes('window outside the warning'),'map card: the slot before the warning still comes first ('+slot+')');
   setLang('lt');
   const lt=decisionText(f,at10,S11,[orange])??'';
-  ok(lt.includes('pirmas laikas be įspėjimo Pn 09:00–11:00'),'map card (LT): first window after the warning ('+lt+')');
+  ok(lt.includes('geriausias laikas be įspėjimo Pn 09:00–11:00'),'map card (LT): best window after the warning ('+lt+')');
   setLang('en');
+}
+{
+  // Release X (14 Dec 19:41 review). P2: the map card named Plan's best-scoring window after a warning "the first" window,
+  // although an earlier, calmer-than-poor pair already qualified. P3: a slot of 119 min 40 s rounded to 120 minutes and was
+  // presented as the full two-hour answer. Klaipėda at 10:10, orange in force until 12:00 tomorrow.
+  const S12={temperature:'C' as const,wind:'km/h' as const,clock:'24' as const,theme:'auto' as const};
+  const H=(h:number)=>day0+h*3600,t0=H(10)+600;
+  const ww=(level:2|3|4,from:number,to:number):Warning=>({id:'x'+level+from+to,level,type:1,sent:t0-3600,onset:from,expires:to,areas:['LT023'],en:{event:'strong wind'}});
+  // Tomorrow 12:00–14:00 is windy but fair; 14:00–16:00 is calm and scores higher.
+  const f=mk(all.map(h=>h.time===H(36)||h.time===H(37)?{...h,wind:30,gust:45}:h));
+  const orange=ww(3,t0-1800,H(36));
+  const p36=plan(f,t0,'walk',36,[orange]);
+  ok(p36.best?.from===H(38),'fixture: Plan\'s best window after the warning is 14:00–16:00, not the first eligible 12:00–14:00 ('+(p36.best&&clock(p36.best.from,'24'))+')');
+  const card=decisionText(f,t0,S12,[orange])??'';
+  ok(card.includes('best window outside the warning Fri 14:00–16:00')&&!/first window/.test(card),'map card: Plan\'s best window is called the best, never the first ('+card+')');
+  setLang('lt');
+  const lt=decisionText(f,t0,S12,[orange])??'';
+  ok(lt.includes('geriausias laikas be įspėjimo Pn 14:00–16:00')&&!lt.includes('pirmas'),'map card (LT): best window, not "pirmas" ('+lt+')');
+  setLang('en');
+  // Full length is judged on exact seconds: 7,180 s is short in Plan and on the map; 7,200 s and 7,201 s are full.
+  // A yellow until 11:00 keeps "good from now" out of the way, as in the Release U fixture.
+  const g=mk(all),at=(s:number)=>[ww(2,H(9),H(11)),ww(3,t0+s,H(60))];
+  const bt=(s:number)=>renderToStaticMarkup(createElement(BestTime,{forecast:g,now:t0,settings:S12,warnings:at(s)} as Parameters<typeof BestTime>[0]));
+  const s7180=plan(g,t0,'walk',36,at(7180)).beforeWarning;
+  ok(!!s7180&&s7180.minutes===120&&!fullSlot(s7180),'slot: 119 min 40 s rounds to 120 for display but is not full length');
+  ok(bt(7180).includes('Short slot: now until 12:09')&&bt(7180).includes('Under two hours')&&!bt(7180).includes('2 h 00 min'),'Best time: 7,180 s is a short slot, not "2 h 00 min"');
+  ok((decisionText(g,t0,S12,at(7180))??'').includes('short slot now until 12:09'),'map card: 7,180 s is a short slot');
+  for(const s of [7200,7201]){
+    ok(bt(s).includes('Now until 12:10 (2 h 00 min)')&&!bt(s).includes('Under two hours'),'Best time: '+s+' s is the full-length answer');
+    ok((decisionText(g,t0,S12,at(s))??'').includes('time out now until 12:10 (2 h 00 min)'),'map card: '+s+' s is the full-length answer');
+  }
 }
 async function deadlineTests(){
   const hang=(signal:AbortSignal)=>new Promise<string>((_,reject)=>signal.addEventListener('abort',()=>reject(new Error('aborted'))));
