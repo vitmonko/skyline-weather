@@ -614,6 +614,35 @@ ok(castMode(true,nowcastClaim(castSteps(now-300,9),now))==='saved'&&castMode(fal
   ok(bt(holes).includes('Kritulių įverčiai neišsamūs nuo šiandien 15:00, tad vėlesnės valandos nevertinamos.'),'Best time (LT): incomplete estimates');
   setLang('en');
 }
+{
+  // Release U (14 Dec 07:42 review): the short slot's cutoff and its warning name come from one record, and its length is
+  // checked before it is called "under two hours". Klaipėda at 10:10, yellow until 11:00, orange from 12:30, red from 12:45.
+  const S9={temperature:'C' as const,wind:'km/h' as const,clock:'24' as const,theme:'auto' as const};
+  const H=(h:number)=>day0+h*3600,t0=day0+10*3600+600;
+  const ww=(level:2|3|4,from:number,to:number):Warning=>({id:'u'+level+from,level,type:1,sent:t0-3600,onset:from,expires:to,areas:['LT023'],en:{event:'strong wind'}});
+  const f=mk(all);
+  const bt=(o:Record<string,unknown>,at=t0)=>renderToStaticMarkup(createElement(BestTime,{forecast:f,now:at,settings:S9,...o} as Parameters<typeof BestTime>[0]));
+  const yellow=ww(2,H(9),H(11)),orange=ww(3,H(12)+1800,H(60)),red=ww(4,H(12)+2700,H(60));
+  const ps=plan(f,t0,'walk',36,[yellow,orange,red]);
+  ok(!ps.best&&!ps.fromNow&&ps.beforeWarning?.to===H(12)+1800&&ps.beforeWarning.level===3&&ps.beforeWarning.minutes===140,'slot: ends at the earliest severe onset and names that warning (orange, 140 min), not the red one later in the hour');
+  const tie=plan(f,t0,'walk',36,[yellow,ww(3,H(12)+1800,H(60)),ww(4,H(12)+1800,H(60))]).beforeWarning;
+  ok(tie?.level===4&&tie.to===H(12)+1800,'slot: two warnings starting together name the more severe');
+  const long=bt({warnings:[yellow,orange,red]});
+  ok(long.includes('Now until 12:30 (2 h 20 min)')&&long.includes('Then the orange warning starts.')&&!long.includes('Under two hours')&&!long.includes('red warning starts')&&!long.includes('Short slot'),'Best time: a 140-minute slot is the answer with its length, never "under two hours"');
+  const at=(m:number)=>bt({warnings:[yellow,ww(3,t0+m*60,H(60))]});
+  ok(plan(f,t0,'walk',36,[yellow,ww(3,t0+119*60,H(60))]).beforeWarning?.minutes===119&&at(119).includes('Short slot: now until 12:09')&&at(119).includes('Under two hours'),'Best time: 119 minutes is a short slot');
+  ok(at(120).includes('Now until 12:10 (2 h 00 min)')&&!at(120).includes('Under two hours'),'Best time: 120 minutes is not called under two hours');
+  // A fresh reply whose next hour has no precipitation estimate is not called saved.
+  const lead=mk(all.map(h=>h.time<=H(12)?{...h,unknown:true as const}:h));
+  const fresh=renderToStaticMarkup(createElement(BestTime,{forecast:lead,now:t0,settings:S9,onRetry(){}} as Parameters<typeof BestTime>[0]));
+  const kept=renderToStaticMarkup(createElement(BestTime,{forecast:lead,now:t0,settings:S9,saved:true,onRetry(){}} as Parameters<typeof BestTime>[0]));
+  ok(fresh.includes('the next hour has no precipitation estimate')&&!fresh.includes('Saved')&&fresh.includes('>Retry</button>'),'Best time: a fresh forecast missing the next hour is not called saved, and keeps Retry');
+  ok(kept.includes('Saved temperatures are available. Try again'),'Best time: a saved copy whose refresh failed is still called saved');
+  setLang('lt');
+  ok(bt({warnings:[yellow,orange,red]}).includes('Dabar iki 12:30 (2 val. 20 min.)')&&bt({warnings:[yellow,orange,red]}).includes('Tada prasidės oranžinis įspėjimas.'),'Best time (LT): long slot with its length');
+  ok(renderToStaticMarkup(createElement(BestTime,{forecast:lead,now:t0,settings:S9} as Parameters<typeof BestTime>[0])).includes('artimiausiai valandai nėra kritulių įverčio'),'Best time (LT): fresh forecast missing the next hour');
+  setLang('en');
+}
 async function deadlineTests(){
   const hang=(signal:AbortSignal)=>new Promise<string>((_,reject)=>signal.addEventListener('abort',()=>reject(new Error('aborted'))));
   let innerAborted=false;

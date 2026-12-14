@@ -89,8 +89,10 @@ export interface Plan {
    *  the answer is cut short by missing estimates, not by the end of the forecast (12 Dec 01:41 review). */
   incomplete?:number;
   /** With every full window blocked by an orange or red warning and no "from now": the stretch from now (or the next hour)
-   *  to the warning's onset, when it is fair or better. Under two hours by definition, so it is offered as a short slot, never as a plan. */
-  beforeWarning?:{from:number;to:number;score:number;level:number};
+   *  to the warning's onset, when it is fair or better. `level` is the warning whose onset ends it; `minutes` its length.
+   *  It can reach two hours or more (now 10:10, orange from 12:30: the hour-aligned windows all touch the warning), so
+   *  the view calls it a short slot only when it is under two hours. */
+  beforeWarning?:{from:number;to:number;score:number;level:number;minutes:number};
 }
 export function plan(forecast:Forecast,now:number,activity:Activity,span=36,warnings:WarningWindow[]=[]):Plan{
   // Only the unbroken run of hourly samples with known precipitation counts: a gap, a missing value or a short feed must not stretch the answer.
@@ -145,12 +147,14 @@ export function plan(forecast:Forecast,now:number,activity:Activity,span=36,warn
     const from=first>=0?Math.max(now,hours[first].time):now;
     const hit=first>=0&&j<hours.length&&(hours[j].warning??0)>=3?hours[j]:undefined;
     // The slot ends at the warning's onset, which can fall inside the hour it touches (orange from 11:30 leaves 11:00–11:30).
-    const onset=hit?Math.min(...warningsOver(warnings,hit.time,hit.time+3600).filter(w=>w.level>=3).map(w=>w.onset)):0;
-    const to=hit?Math.max(hit.time,Math.min(onset,hit.time+3600)):0;
+    // One record sets both the cutoff and the name: the earliest orange or red onset, ties to the more severe. With orange
+    // from 12:30 and red from 12:45 in the same hour, the slot ends at 12:30 and names the orange warning (14 Dec 07:42 review).
+    const cutoff=hit?warningsOver(warnings,hit.time,hit.time+3600).filter(w=>w.level>=3).sort((a,b)=>a.onset-b.onset||b.level-a.level)[0]:undefined;
+    const to=hit?Math.max(hit.time,Math.min(cutoff?.onset??hit.time,hit.time+3600)):0;
     const part=hit?[...hours.slice(first,j).map(h=>h.score),...(to>hit.time?[hit.base??hit.score]:[])]:[];
     if(hit&&part.length&&to-from>=1800){
       const score=Math.min(...part);
-      if(score>=45)beforeWarning={from,to,score,level:hit.warning!};
+      if(score>=45)beforeWarning={from,to,score,level:cutoff?.level??hit.warning!,minutes:Math.round((to-from)/60)};
     }
   }
   let avoid:Plan['avoid'],run:number[]=[];

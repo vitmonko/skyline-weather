@@ -356,6 +356,10 @@ export const lt:Record<string,string>={
   'Short slot: now until {time}, before the {warning} starts.':'Trumpas tarpas: dabar iki {time}, kol prasidės {warning}.',
   'Short slot: {from}–{to}, before the {warning} starts.':'Trumpas tarpas: {from}–{to}, kol prasidės {warning}.',
   'Under two hours, so only for a short trip.':'Trumpiau nei dvi valandos – tik trumpam išėjimui.',
+  'Now until {time} ({duration})':'Dabar iki {time} ({duration})',
+  'Then the {warning} starts. Every later two-hour window overlaps an orange or red warning at least in part.':'Tada prasidės {warning}. Kiekvieną vėlesnį dviejų valandų laikotarpį bent iš dalies dengia oranžinis ar raudonas įspėjimas.',
+  'Temperatures are available, but the next hour has no precipitation estimate. Reconnect to check again.':'Temperatūros rodomos, bet artimiausiai valandai nėra kritulių įverčio. Prisijunkite prie interneto ir patikrinkite dar kartą.',
+  'Temperatures are available, but the next hour has no precipitation estimate, so there is no time to recommend yet. Try again later.':'Temperatūros rodomos, bet artimiausiai valandai nėra kritulių įverčio, tad laiko išeiti dar nesiūlome. Bandykite vėliau.',
   'No good two-hour window before {time}':'Tinkamo dviejų valandų laiko nėra (prognozė iki: {time})',
   'Open forecast: {name}':'Atidaryti prognozę: {name}','Weather warnings in Lithuania:':'Orų įspėjimai Lietuvoje:',
   // Release H: incomplete and broken feeds
