@@ -26,11 +26,13 @@ export function firstLoad(o:{pending?:boolean;failed?:boolean;offline?:boolean;s
 export const SLOW_FIRST_LOAD=8000;
 
 /** Best two-hour window in the next 36 hours for a chosen activity, with the reasons behind it. */
-export function BestTime({forecast,now,settings,pending,failed=false,offline=false,onRetry,warnings=[],warningState='ok',warningsAt,slowAfter=SLOW_FIRST_LOAD}:{forecast?:Forecast;now:number;settings:Settings;pending?:boolean;
+export function BestTime({forecast,now,settings,pending,failed=false,offline=false,saved=false,onRetry,warnings=[],warningState='ok',warningsAt,slowAfter=SLOW_FIRST_LOAD}:{forecast?:Forecast;now:number;settings:Settings;pending?:boolean;
   /** Milliseconds of loading with nothing to show before "taking longer than usual" and Retry appear. */
   slowAfter?:number;
   /** The forecast request has ended in failure (not loading): with nothing saved, say so with Retry instead of a skeleton. */
   failed?:boolean;offline?:boolean;onRetry?:()=>void;
+  /** The forecast shown is a copy saved earlier whose refresh failed, not this session's reply: only then is it called saved. */
+  saved?:boolean;
   /** The place's official warnings: hours under one are capped like Recommendations (yellow → fair, orange/red → poor). */
   warnings?:Warning[];
   /** Whether those warnings are current (Lithuanian places only; 'ok' elsewhere), and when they were checked. */
@@ -74,6 +76,9 @@ export function BestTime({forecast,now,settings,pending,failed=false,offline=fal
   const feedNote=warningFeedNote(warningState,warningsAt,now,settings.clock);
   const blocked=Boolean(result?.noGood?.blocked);
   const slot=result?.beforeWarning;
+  // "Short slot … under two hours" only when it is; two hours or more is presented as the answer, with its length.
+  const longSlot=Boolean(blocked&&slot&&slot.minutes>=120);
+  const length=(m:number)=>t('{h} h {m} min',{h:Math.floor(m/60),m:String(m%60).padStart(2,'0')});
   // "the orange warning" / "oranžinis įspėjimas": the warning's own name, lower-cased to sit inside a sentence.
   const warningName=(l:number)=>t('{level} warning',{level:t(levelName[l])}).toLowerCase();
   const horizon=reach<35?t('Next {n} hours',{n:Math.max(0,reach)}):t('Next 36 hours');
@@ -90,12 +95,17 @@ export function BestTime({forecast,now,settings,pending,failed=false,offline=fal
       :pending||!forecast?<div className="skeleton skeleton-chart"/>
       // A forecast is here but no hour ahead has known precipitation (a saved copy awaiting refresh, or a broken feed): say so.
       // "Reconnect" only when offline; online, the fix is to try again.
-      :<div className="bt-answer bt-unavailable" role="status"><strong>{t('Precipitation data unavailable')}</strong><p>{offline?t('Saved temperatures are available. Reconnect to check precipitation and find a time to go out.'):t('Saved temperatures are available. Try again to check precipitation and find a time to go out.')}</p>{retry&&<button type="button" className="cast-retry" onClick={retry}>{t('Retry')}</button>}</div>):<>
+      // "Saved" only when this copy is known to be one (the refresh failed); a fresh reply missing the next hour says so plainly.
+      :<div className="bt-answer bt-unavailable" role="status"><strong>{t('Precipitation data unavailable')}</strong><p>{saved?(offline?t('Saved temperatures are available. Reconnect to check precipitation and find a time to go out.'):t('Saved temperatures are available. Try again to check precipitation and find a time to go out.'))
+        :offline?t('Temperatures are available, but the next hour has no precipitation estimate. Reconnect to check again.'):t('Temperatures are available, but the next hour has no precipitation estimate, so there is no time to recommend yet. Try again later.')}</p>{retry&&<button type="button" className="cast-retry" onClick={retry}>{t('Retry')}</button>}</div>):<>
       <div className="bt-answer" aria-live="polite">
         {merged?<><span className="adv-chip good"><i aria-hidden="true"/>{t('Now|go')}</span><strong>{t('Good from now until {time} ({n} min left)',{time:clock(fromNow!.to,settings.clock),n:fromNow!.minutes})}</strong><p>{capital(reasons.join(' · '))}</p></>
           :<>{fromNow&&<p className="bt-now"><span className="adv-chip good"><i aria-hidden="true"/>{t('Now|go')}</span> {t('Good from now until {time} ({n} min left)',{time:clock(fromNow.to,settings.clock),n:fromNow.minutes})}</p>}
         {best?<><span className={'adv-chip '+lvl}><i aria-hidden="true"/>{t(levelText[lvl])}</span><strong>{capital(when(best.from))}–{clock(best.to,settings.clock)}</strong><p>{capital(reasons.join(' · '))}</p></>
           :result.noData?<><strong>{t('Not enough forecast hours for a two-hour window')}</strong><p>{result.incomplete!==undefined?t('Precipitation estimates are incomplete from {time}. Try again later for more hours.',{time:when(result.incomplete)}):t('The forecast ends at {time}. Refresh later for more hours.',{time:when(result.until??now)})}</p>{result.incomplete!==undefined&&retry&&<button type="button" className="cast-retry" onClick={retry}>{t('Retry')}</button>}</>
+          // Two hours or more before the warning (now 10:10, orange from 12:30): that time is the answer, with its length.
+          :longSlot&&slot?<><span className={'adv-chip '+level(slot.score)}><i aria-hidden="true"/>{t(levelText[level(slot.score)])}</span><strong>{slot.from<=now?t('Now until {time} ({duration})',{time:clock(slot.to,settings.clock),duration:length(slot.minutes)}):capital(when(slot.from))+'–'+clock(slot.to,settings.clock)+' ('+length(slot.minutes)+')'}</strong>
+            <p>{t('Then the {warning} starts. Every later two-hour window overlaps an orange or red warning at least in part.',{warning:warningName(slot.level)})}</p></>
           :<><span className="adv-chip poor"><i aria-hidden="true"/>{t('Poor|advice')}</span><strong>{blocked?(reach<35?t('No two-hour window outside the official warning before {time}',{time:when(result.until??now)}):t('No two-hour window outside the official warning in the next 36 hours'))
             :reach<35?t('No good two-hour window before {time}',{time:when(result.until??now)}):t('No good two-hour window in the next 36 hours')}</strong>
             {blocked?<p>{t('Every two-hour window overlaps an orange or red warning at least in part.')}</p>:result.noGood?.why&&<p>{t('Mostly because of {factor}.',{factor:t(factorText[result.noGood.why])})}</p>}
