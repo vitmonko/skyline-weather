@@ -403,4 +403,5 @@ export const lt:Record<string,string>={
   'now until {time}':'dabar iki {time}',
   'time out {when} ({duration}), before the {warning} starts':'laikas išeiti {when} ({duration}), kol prasidės {warning}',
   'short slot {when}, before the {warning} starts':'trumpas tarpas {when}, kol prasidės {warning}',
+  'first window outside the warning {when}':'pirmas laikas be įspėjimo {when}',
 };

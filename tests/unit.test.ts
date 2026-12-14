@@ -676,6 +676,34 @@ ok(castMode(true,nowcastClaim(castSteps(now-300,9),now))==='saved'&&castMode(fal
   ok((decisionText(f,t0,S10,[orange])??'').endsWith('trumpas tarpas dabar iki 11:30, kol prasidės oranžinis įspėjimas'),'map card (LT): short slot');
   setLang('en');
 }
+{
+  // Release W (roadmap, 14 Dec mocked run): the map card judged 24 hours and said "no two-hour window outside the warning"
+  // while Plan, judging 36, offered "Tomorrow 09:00–11:00" after the warning ends. The card now names that first window.
+  const S11={temperature:'C' as const,wind:'km/h' as const,clock:'24' as const,theme:'auto' as const};
+  const H=(h:number)=>day0+h*3600,at10=H(10),f=mk(all);
+  const ww=(level:2|3|4,from:number,to:number):Warning=>({id:'w'+level+from+to,level,type:1,sent:at10-3600,onset:from,expires:to,areas:['LT023'],en:{event:'strong wind'}});
+  const orange=ww(3,at10-1800,H(33));
+  const p36=plan(f,at10,'walk',36,[orange]);
+  ok(!plan(f,at10,'walk',24,[orange]).best&&p36.best?.from===H(33),'horizon: blocked for 24 h, Plan\'s 36 h hold a window from 09:00 tomorrow ('+(p36.best&&clock(p36.best.from,'24'))+')');
+  const card=decisionText(f,at10,S11,[orange])??'';
+  ok(card.includes('first window outside the warning Fri 09:00–11:00')&&!card.includes('no two-hour window'),'map card: names Plan\'s first window after the warning instead of "no window" ('+card+')');
+  ok(card.endsWith(' · orange warning in force until Fri 09:00'),'map card: still names the warning in force, dated like the window ('+card+')');
+  const bh=renderToStaticMarkup(createElement(BestTime,{forecast:f,now:at10,settings:S11,warnings:[orange]} as Parameters<typeof BestTime>[0]));
+  ok(bh.includes('09:00–11:00'),'Best time: offers the same window the map card names');
+  // Late evening: 36 hours reach the day after tomorrow, named by its weekday.
+  const at22=H(22)+600,late=ww(3,at22-1800,H(50));
+  const lateCard=decisionText(f,at22,S11,[late])??'';
+  ok(lateCard.includes('first window outside the warning Sat ')&&!lateCard.includes('tomorrow'),'map card: a window two calendar days ahead carries its weekday ('+lateCard+')');
+  // Nothing in 36 hours either: the card keeps saying there is no window.
+  ok(decisionText(f,at10,S11,[ww(3,at10-1800,H(60))])?.includes('no two-hour window outside the warning')===true,'map card: still "no window" when Plan has none either');
+  // A slot before the warning wins over a window after it, as in Plan.
+  const slot=decisionText(f,H(10)+600,S11,[ww(3,H(11)+1800,H(33))])??'';
+  ok(slot.includes('short slot now until 11:30')&&!slot.includes('first window'),'map card: the slot before the warning still comes first ('+slot+')');
+  setLang('lt');
+  const lt=decisionText(f,at10,S11,[orange])??'';
+  ok(lt.includes('pirmas laikas be įspėjimo Pn 09:00–11:00'),'map card (LT): first window after the warning ('+lt+')');
+  setLang('en');
+}
 async function deadlineTests(){
   const hang=(signal:AbortSignal)=>new Promise<string>((_,reject)=>signal.addEventListener('abort',()=>reject(new Error('aborted'))));
   let innerAborted=false;
