@@ -321,6 +321,9 @@ export function decisionText(forecast:Forecast,now:number,settings:Settings,warn
     const same=w&&w.onset===slot.to&&w.level===slot.level;
     return sky+' · '+text+(same?'':official);
   }
+  // Blocked for 24 hours, but Plan's 36 hours hold a window after the warning: name it, dated the same way as the warning
+  // named after it ("Fri 09:00–11:00 · orange warning in force until Fri 09:00"), so the two times read together.
+  if(d.after)return sky+' · '+t('first window outside the warning {when}',{when:stamp(d.after.from,now,settings.clock)+'–'+at(d.after.to)})+official;
   return (d.best?sky+' · '+t('best time out {when}',{when:day(d.best.from)+at(d.best.from)+'–'+at(d.best.to)}):sky+' · '+t(d.blocked?'no two-hour window outside the warning':'no good two-hour window'))+official;
 }
 

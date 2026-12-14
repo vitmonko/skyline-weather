@@ -198,7 +198,11 @@ export function decision(forecast:Forecast,now:number,warnings:WarningWindow[]=[
   // The most severe official warning over the same 24 hours, named after the answer it shaped.
   const warning=warningsOver(warnings,now,until)[0];
   // The time before an orange or red warning that Plan offers is previewed here too, so the map and Plan agree (14 Dec 13:35 review).
-  return {sky,best:p.best,fromNow:p.fromNow,...(p.noGood?.blocked?{blocked:p.noGood.blocked}:{}),...(p.beforeWarning?{beforeWarning:p.beforeWarning}:{}),...(warning?{warning:{level:warning.level,onset:warning.onset,expires:warning.expires}}:{})};
+  // When the warning blocks every window in these 24 hours and leaves no slot before it, Plan still looks 36 hours ahead and
+  // can offer a window after the warning ends (tomorrow 16:00–18:00). Name that first window instead of "no window", so the
+  // card never contradicts Plan one tap away. The place's warnings are looked up for the same 36 hours.
+  const after=p.noGood?.blocked&&!p.beforeWarning&&!p.fromNow?plan(forecast,now,'walk',36,warnings).best:undefined;
+  return {sky,best:p.best,fromNow:p.fromNow,...(p.noGood?.blocked?{blocked:p.noGood.blocked}:{}),...(p.beforeWarning?{beforeWarning:p.beforeWarning}:{}),...(after?{after}:{}),...(warning?{warning:{level:warning.level,onset:warning.onset,expires:warning.expires}}:{})};
 }
 
 /** Up to three short notes on what is changing: against this time yesterday, then the days ahead. */
