@@ -138,6 +138,15 @@ export function warningFeed(set:Pick<WarningSet,'fetched'|'fallback'>|undefined,
   if(set.fallback||now-set.fetched>STALE_FEED)return 'stale';
   return failed?'unrefreshed':'ok';
 }
+/** What an empty warning list for a place may claim, by the feed's state: the one wording for Today and Recommendations.
+ *  null when the feed is current, so the caller's own all-clear stands. A copy that is old, a service-worker fallback or
+ *  stands in for a failed refresh only says what it listed when checked, never that there are no warnings now. */
+export function emptyWarningsText(state:WarningFeedState,at:number|undefined,now:number,setting:Settings['clock']):{text:string;tone:'pending'|'muted'|'stale'}|null{
+  if(state==='unknown')return {text:t('Checking official warnings…'),tone:'pending'};
+  if(state==='unavailable'||at===undefined)return {text:t('Weather warnings unavailable'),tone:'muted'};
+  if(state==='stale'||state==='unrefreshed')return {text:t('No warnings were listed for this place when checked at {time}. New or updated warnings may be missing.',{time:atDay(at,now,setting)}),tone:'stale'};
+  return null;
+}
 /** The one status line shared by Best time and the map card, or null when the warnings are current. */
 export function warningFeedNote(state:WarningFeedState,at:number|undefined,now:number,setting:Settings['clock']){
   if(state==='unknown')return t('Checking official warnings…');

@@ -6,7 +6,7 @@ import {amount,clock,speed,STALE_FEED,temp} from '../format';
 import type {Settings} from '../hooks/useSettings';
 import {capital,lang,t} from '../i18n';
 import {Icon} from './Icon';
-import {atDay,levelName,validity,warningKinds,type Warning} from '../api/warnings';
+import {atDay,emptyWarningsText,levelName,validity,warningFeed,warningKinds,type Warning,type WarningFeedState} from '../api/warnings';
 import {hazardous,roadLabel,type RoadStation} from '../api/roads';
 
 /** 24×24 line icons for the recommendations (stroke, round caps). */
@@ -53,7 +53,9 @@ export function Glyph({name,size=18}:{name:string;size?:number}){
 const levelText:Record<Level,string>={good:'Good|advice',fair:'Fair|advice',poor:'Poor|advice'};
 function Chip({level}:{level:Level}){return <span className={'adv-chip '+level}><i aria-hidden="true"/>{t(levelText[level])}</span>;}
 
-export function AdvicePopup({place,forecast,now,settings,sea,warnings=[],warningsAt,warningsFallback,covered=false,roads=[],close}:{place:Place;forecast?:Forecast;now:number;settings:Settings;sea?:{water:number};warnings?:Warning[];
+export function AdvicePopup({place,forecast,now,settings,sea,warnings=[],warningsAt,warningsFallback,warningState,covered=false,roads=[],close}:{place:Place;forecast?:Forecast;now:number;settings:Settings;sea?:{water:number};warnings?:Warning[];
+  /** The shared warning-feed state; derived from `warningsAt` and `warningsFallback` when left out. */
+  warningState?:WarningFeedState;
   /** When the warnings snapshot was fetched (unix s) and whether it is a fallback copy; `covered`: the place is in Lithuania. */
   warningsAt?:number;warningsFallback?:boolean;covered?:boolean;roads?:{station:RoadStation;distance:number}[];close:()=>void}){
   const dialog=useRef<HTMLDialogElement>(null);
@@ -90,6 +92,9 @@ export function AdvicePopup({place,forecast,now,settings,sea,warnings=[],warning
   </section>;
   const condition=forecast?weather(forecast.current.code):undefined;
   const warningsStale=warningsAt!==undefined&&now-warningsAt>STALE_FEED;
+  // The same feed state and empty wording as Today, so the two never disagree about one snapshot.
+  const feed=warningState??warningFeed(warningsAt!==undefined?{fetched:warningsAt,fallback:warningsFallback}:undefined,false,now);
+  const empty=emptyWarningsText(feed,warningsAt,now,settings.clock);
   // Each warning keeps its recorded validity, so an upcoming one never reads as "in force".
   const warningItem=(w:Warning)=><li key={w.id} className={'warning level-'+w.level}>
     <Icon name={warningKinds[w.type]?.icon??'spark'} size={16}/><span><strong>{t('{level} warning',{level:t(levelName[w.level])})}</strong> · {capital((lang()==='lt'&&w.lt?w.lt:w.en).event)}<small>{validity(w,now,settings.clock)}</small></span>
@@ -107,10 +112,10 @@ export function AdvicePopup({place,forecast,now,settings,sea,warnings=[],warning
       </header>
       {during.length>0&&<ul className="adv-warnings">{during.map(warningItem)}</ul>}
       {later.length>0&&<><p className="adv-later">{t('Later warnings')}</p><ul className="adv-warnings later">{later.map(warningItem)}</ul></>}
-      {covered&&warningsAt!==undefined&&<p className="adv-warn-source">
-        {!warnings.length&&<>{warningsStale?t('No warnings in the last data, from {time}. It may be out of date.',{time:atDay(warningsAt,now,settings.clock)}):t('No official warnings for this place.')} </>}
-        {t('Warnings: LHMT via')} <a href="https://meteoalarm.org/en/live/region/LT" target="_blank" rel="noreferrer">MeteoAlarm</a> · <span className={warningsStale?'feed-stale':''}>{t('checked {time}',{time:atDay(warningsAt,now,settings.clock)})}</span>
-        {warningsFallback&&<span className="feed-stale"> · {t('Couldn’t refresh')}</span>}{warningsStale&&warnings.length>0&&<span className="feed-stale"> · {t('may be out of date')}</span>}
+      {covered&&(warningsAt!==undefined||empty)&&<p className="adv-warn-source">
+        {!warnings.length&&<>{empty?<span className={empty.tone==='stale'?'feed-stale':undefined}>{empty.text}</span>:t('No official warnings for this place.')} </>}
+        {t('Warnings: LHMT via')} <a href="https://meteoalarm.org/en/live/region/LT" target="_blank" rel="noreferrer">MeteoAlarm</a>{warningsAt!==undefined&&<> · <span className={warningsStale?'feed-stale':''}>{t('checked {time}',{time:atDay(warningsAt,now,settings.clock)})}</span></>}
+        {(warningsFallback||feed==='unrefreshed')&&<span className="feed-stale"> · {t('Couldn’t refresh')}</span>}{warningsStale&&warnings.length>0&&<span className="feed-stale"> · {t('may be out of date')}</span>}
       </p>}
       {advice?<div className="adv-grid" tabIndex={0} role="region" aria-label={t('Recommendations')}>
         {card('wear','shirt','What to wear',advice.wear)}

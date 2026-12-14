@@ -2,8 +2,9 @@ import {decision,plan} from '../src/api/plan';
 import {agreement,decodeEnsemble} from '../src/api/ensemble';
 import {canonicalZone,clock,setZone,zoneOffset,date,temp,speed,percent} from '../src/format';
 import {castMode,castVisible,decode,waterTotal,fromToday,isHourNow,todayIndex,wetCell,nowcastClaim,outlook,precipOver,slotCode,upgradeCodes,upgradeEndStamped,upgradeLegacy,upgradeLegacyCountry,usableRaw,type Forecast,type Hour,type NowcastStep,type RawForecast} from '../src/api/forecast';
-import {activeWarnings,areaLabel,normalizeWarningSet,validWarning,validWarningSet,warningFeed,warningFeedNote,warningsForPlace,type Warning} from '../src/api/warnings';
-import {BestTime} from '../src/components/BestTime';
+import {emptyWarningsText,activeWarnings,areaLabel,normalizeWarningSet,validWarning,validWarningSet,warningFeed,warningFeedNote,warningsForPlace,type Warning} from '../src/api/warnings';
+import {BestTime,firstLoad} from '../src/components/BestTime';
+import {withDeadline} from '../src/hooks/useForecast';
 import {decisionText,WarningList,warningAge,warningBadgeLabel} from '../src/components/WeatherMap';
 import {roadsLatest,roadsSpan,usableRoads} from '../src/api/roads';
 import {summarizePrecip} from '../src/api/mapSummary';
@@ -533,4 +534,63 @@ ok(castMode(true,nowcastClaim(castSteps(now-300,9),now))==='saved'&&castMode(fal
   ok(bt({failed:true,onRetry(){}}).includes('Prognozė nepasiekiama')&&bt({failed:true,onRetry(){}}).includes('Bandyti dar kartą'),'Best time (LT): failed first request');
   setLang('en');
 }
-console.log(fails?fails+' FAILED':'ALL PASSED');process.exit(fails?1:0);
+
+// Release S: Today and Recommendations take their empty-warnings wording from the shared feed state (14 Dec 01:35 review, P1),
+// and Best time never leaves a first load as a bare skeleton (P2).
+{
+  const S7={temperature:'C' as const,wind:'km/h' as const,clock:'24' as const,theme:'auto' as const};
+  ok(emptyWarningsText('ok',now-600,now,'24')===null,'empty warnings: a current feed leaves the all-clear to the view');
+  ok(emptyWarningsText('unknown',undefined,now,'24')?.text==='Checking official warnings…','empty warnings: first check under way says so');
+  ok(emptyWarningsText('unavailable',undefined,now,'24')?.text==='Weather warnings unavailable','empty warnings: failed with nothing saved');
+  ok(emptyWarningsText('unrefreshed',now-3600,now,'24')?.text==='No warnings were listed for this place when checked at 09:40. New or updated warnings may be missing.','empty warnings: unrefreshed copy names its check time, same day without a weekday');
+  ok((emptyWarningsText('stale',now-20*3600,now,'24')?.text??'').includes('checked at Wed 14:40'),'empty warnings: an older copy names its day');
+  const today=(o:Record<string,unknown>)=>renderToStaticMarkup(createElement(Today,{place:cities[0],forecast:mk(all),warnings:[],warningsReady:true,settings:S7,now,onAdvice(){},saved:false,toggleSave(){},...o} as Parameters<typeof Today>[0]));
+  const fb=today({warningsAt:now-3600,warningsFallback:true});
+  ok(!fb.includes('No weather warnings for')&&fb.includes('when checked at 09:40')&&fb.includes('may be missing'),'Today: a recent fallback copy is not an all-clear (it said "No weather warnings for this place")');
+  const ur=today({warningsAt:now-1800,warningState:'unrefreshed'});
+  ok(!ur.includes('No weather warnings for')&&ur.includes('when checked at 10:10')&&ur.includes('Couldn’t refresh'),'Today: a failed refresh with a recent copy is qualified in the main line and the source line');
+  ok(today({warningsAt:now-600,warningState:'ok'}).includes('No weather warnings for this place'),'Today: a current empty feed keeps the plain all-clear');
+  const pend=today({warningsReady:false,warningState:'unknown'});
+  ok(pend.includes('Checking official warnings…')&&!pend.includes('unavailable'),'Today: the first warning check under way says "Checking", not "unavailable"');
+  ok(today({warningsReady:false,warningState:'unavailable'}).includes('Weather warnings unavailable'),'Today: a failed check with nothing saved says unavailable');
+  const advice=(o:Record<string,unknown>)=>renderToStaticMarkup(createElement(AdvicePopup,{place:cities[0],forecast:mk(all),now,settings:S7,covered:true,close(){},warnings:[],...o} as Parameters<typeof AdvicePopup>[0]));
+  const afb=advice({warningsAt:now-3600,warningsFallback:true});
+  ok(!afb.includes('No official warnings for this place.')&&afb.includes('when checked at 09:40')&&afb.includes('Couldn’t refresh'),'Recommendations: a recent fallback copy is not an all-clear');
+  const aur=advice({warningsAt:now-1800,warningState:'unrefreshed'});
+  ok(!aur.includes('No official warnings for this place.')&&aur.includes('Couldn’t refresh'),'Recommendations: a failed refresh is said');
+  ok(advice({warningState:'unavailable'}).includes('Weather warnings unavailable')&&advice({warningState:'unavailable'}).includes('meteoalarm.org'),'Recommendations: warnings unavailable is said, with the source link');
+  ok(advice({warningsAt:now-600,warningState:'ok'}).includes('No official warnings for this place.'),'Recommendations: current empty feed keeps the all-clear');
+  setLang('lt');
+  const ltT=today({warningsAt:now-3600,warningsFallback:true}),ltA=advice({warningsAt:now-3600,warningsFallback:true});
+  ok(ltT.includes('Duomenyse, tikrintuose 09:40, šiai vietai įspėjimų nebuvo.')&&!ltT.includes('orų įspėjimų nėra'),'Today (LT): qualified empty status');
+  ok(ltA.includes('Naujų ar atnaujintų įspėjimų gali trūkti.')&&!ltA.includes('oficialių įspėjimų nėra'),'Recommendations (LT): qualified empty status');
+  setLang('en');
+  ok(firstLoad({pending:true,offline:true})==='offline','first load: offline with a request still open shows reconnect at once');
+  ok(firstLoad({pending:true})==='loading'&&firstLoad({pending:true,slow:true})==='slow','first load: a slow request turns into "taking longer"');
+  ok(firstLoad({failed:true})==='failed'&&firstLoad({failed:true,pending:true})==='loading','first load: failure after the request, loading on retry');
+  const bt7=(o:Record<string,unknown>)=>renderToStaticMarkup(createElement(BestTime,{now,settings:S7,...o} as Parameters<typeof BestTime>[0]));
+  const slowBt=bt7({pending:true,slowAfter:0,onRetry(){}});
+  ok(slowBt.includes('Still loading the forecast')&&slowBt.includes('>Retry</button>')&&!slowBt.includes('skeleton')&&!slowBt.includes('Next 36 hours'),'Best time: a long first load offers Retry instead of only a skeleton');
+  const offBt=bt7({pending:true,offline:true,onRetry(){}});
+  ok(offBt.includes('Reconnect')&&!offBt.includes('skeleton'),'Best time: offline with a request still pending says reconnect at once');
+  setLang('lt');
+  ok(bt7({pending:true,slowAfter:0,onRetry(){}}).includes('Prognozė vis dar įkeliama'),'Best time (LT): slow first load');
+  setLang('en');
+}
+async function deadlineTests(){
+  const hang=(signal:AbortSignal)=>new Promise<string>((_,reject)=>signal.addEventListener('abort',()=>reject(new Error('aborted'))));
+  let innerAborted=false;
+  const watched=(signal:AbortSignal)=>{signal.addEventListener('abort',()=>{innerAborted=true;});return hang(signal);};
+  const outer=new AbortController();
+  const err=await withDeadline(watched,30)(outer.signal).then(()=>null,(e:Error)=>e);
+  ok(err?.name==='TimeoutError'&&innerAborted&&!outer.signal.aborted,'deadline: a stalled request ends as a TimeoutError and is aborted (the hook records a failure)');
+  const quick=await withDeadline(async()=>'ok',1000)(new AbortController().signal);
+  ok(quick==='ok','deadline: a quick answer passes through');
+  innerAborted=false;
+  const c=new AbortController();
+  const pending=withDeadline(watched,1000)(c.signal).then(()=>null,(e:Error)=>e);
+  c.abort();
+  const cancelled=await pending;
+  ok(innerAborted&&c.signal.aborted&&cancelled?.name!=='TimeoutError','deadline: a caller abort (retry, new place) cancels without a timeout error');
+}
+void deadlineTests().then(()=>{console.log(fails?fails+' FAILED':'ALL PASSED');process.exit(fails?1:0);});
