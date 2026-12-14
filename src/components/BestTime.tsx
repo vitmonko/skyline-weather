@@ -73,6 +73,9 @@ export function BestTime({forecast,now,settings,pending,failed=false,offline=fal
   const named=result&&result.hours.length?warningsOver(warnings,now,result.until??now):[];
   const feedNote=warningFeedNote(warningState,warningsAt,now,settings.clock);
   const blocked=Boolean(result?.noGood?.blocked);
+  const slot=result?.beforeWarning;
+  // "the orange warning" / "oranžinis įspėjimas": the warning's own name, lower-cased to sit inside a sentence.
+  const warningName=(l:number)=>t('{level} warning',{level:t(levelName[l])}).toLowerCase();
   const horizon=reach<35?t('Next {n} hours',{n:Math.max(0,reach)}):t('Next 36 hours');
   return <section className="panel forecast-panel best-time" aria-labelledby="best-title">
     <div className="section-title"><Icon name="clock" size={19}/><h3 id="best-title" ref={heading} tabIndex={-1}>{t('Best time to go out')}</h3>{(result&&!result.hours.length)||(!forecast&&first!=='loading')?null:<span>{horizon}</span>}</div>
@@ -92,10 +95,12 @@ export function BestTime({forecast,now,settings,pending,failed=false,offline=fal
         {merged?<><span className="adv-chip good"><i aria-hidden="true"/>{t('Now|go')}</span><strong>{t('Good from now until {time} ({n} min left)',{time:clock(fromNow!.to,settings.clock),n:fromNow!.minutes})}</strong><p>{capital(reasons.join(' · '))}</p></>
           :<>{fromNow&&<p className="bt-now"><span className="adv-chip good"><i aria-hidden="true"/>{t('Now|go')}</span> {t('Good from now until {time} ({n} min left)',{time:clock(fromNow.to,settings.clock),n:fromNow.minutes})}</p>}
         {best?<><span className={'adv-chip '+lvl}><i aria-hidden="true"/>{t(levelText[lvl])}</span><strong>{capital(when(best.from))}–{clock(best.to,settings.clock)}</strong><p>{capital(reasons.join(' · '))}</p></>
-          :result.noData?<><strong>{t('Not enough forecast hours for a two-hour window')}</strong><p>{t('The forecast ends at {time}. Refresh later for more hours.',{time:when(result.until??now)})}</p></>
+          :result.noData?<><strong>{t('Not enough forecast hours for a two-hour window')}</strong><p>{result.incomplete!==undefined?t('Precipitation estimates are incomplete from {time}. Try again later for more hours.',{time:when(result.incomplete)}):t('The forecast ends at {time}. Refresh later for more hours.',{time:when(result.until??now)})}</p>{result.incomplete!==undefined&&retry&&<button type="button" className="cast-retry" onClick={retry}>{t('Retry')}</button>}</>
           :<><span className="adv-chip poor"><i aria-hidden="true"/>{t('Poor|advice')}</span><strong>{blocked?(reach<35?t('No two-hour window outside the official warning before {time}',{time:when(result.until??now)}):t('No two-hour window outside the official warning in the next 36 hours'))
             :reach<35?t('No good two-hour window before {time}',{time:when(result.until??now)}):t('No good two-hour window in the next 36 hours')}</strong>
-            {blocked?<p>{t('Every two-hour window overlaps an orange or red warning at least in part.')}</p>:result.noGood?.why&&<p>{t('Mostly because of {factor}.',{factor:t(factorText[result.noGood.why])})}</p>}</>}</>}
+            {blocked?<p>{t('Every two-hour window overlaps an orange or red warning at least in part.')}</p>:result.noGood?.why&&<p>{t('Mostly because of {factor}.',{factor:t(factorText[result.noGood.why])})}</p>}
+            {slot&&<p className="bt-short"><span className={'adv-chip '+level(slot.score)}><i aria-hidden="true"/>{t(levelText[level(slot.score)])}</span> <span>{slot.from<=now?t('Short slot: now until {time}, before the {warning} starts.',{time:clock(slot.to,settings.clock),warning:warningName(slot.level)}):t('Short slot: {from}–{to}, before the {warning} starts.',{from:when(slot.from),to:clock(slot.to,settings.clock),warning:warningName(slot.level)})} {t('Under two hours, so only for a short trip.')}</span></p>}</>}</>}
+        {result.incomplete!==undefined&&!result.noData&&<p className="bt-feed feed-stale"><Icon name="clock" size={15}/>{t('Precipitation estimates are incomplete from {time}, so later hours are not judged.',{time:when(result.incomplete)})}</p>}
         {feedNote&&<p className={'bt-feed'+(warningState==='unknown'?'':' feed-stale')}><Icon name="clock" size={15}/>{feedNote}</p>}
         {named.length>0&&<div className={'bt-warning level-'+named[0].level}><Icon name={warningKinds[named[0].type]?.icon??'spark'} size={15}/><div>
           <ul>{named.map(w=><li key={w.id}><strong>{t('{level} warning',{level:t(levelName[w.level])})} · {t(warningKinds[w.type]?.label??'Warning')}</strong> · {validity(w,now,settings.clock)}</li>)}</ul>

@@ -577,6 +577,43 @@ ok(castMode(true,nowcastClaim(castSteps(now-300,9),now))==='saved'&&castMode(fal
   ok(bt7({pending:true,slowAfter:0,onRetry(){}}).includes('Prognozė vis dar įkeliama'),'Best time (LT): slow first load');
   setLang('en');
 }
+{
+  // Release T: Best time says when missing precipitation estimates, not the end of the forecast, cut its answer short
+  // (12 Dec 01:41 review), and offers the short slot before an orange warning without calling it a plan (13 Dec 07:42 review).
+  const S8={temperature:'C' as const,wind:'km/h' as const,clock:'24' as const,theme:'auto' as const};
+  const H=(h:number)=>day0+h*3600;
+  const ww=(level:2|3|4,from:number,to:number):Warning=>({id:'t'+level+from,level,type:1,sent:now-3600,onset:from,expires:to,areas:['LT010'],en:{event:'strong wind'}});
+  const bt=(f:Forecast,o:Record<string,unknown>={})=>renderToStaticMarkup(createElement(BestTime,{forecast:f,now,settings:S8,...o} as Parameters<typeof BestTime>[0]));
+  const holes=mk(all.map(h=>h.time>=H(15)?{...h,unknown:true as const}:h));
+  const ph=plan(holes,now,'walk');
+  ok(ph.incomplete===H(15)&&!!ph.best,'incomplete: unknown precipitation from 15:00 inside the horizon is flagged ('+(ph.incomplete&&clock(ph.incomplete,'24'))+')');
+  ok(bt(holes).includes('Precipitation estimates are incomplete from today 15:00, so later hours are not judged.'),'Best time: says the estimates end, beside the answer');
+  const gapped=mk(all.filter(h=>h.time!==H(14)));
+  ok(plan(gapped,now,'walk').incomplete===H(14),'incomplete: a missing 14:00 sample is a data gap, not the end of the forecast');
+  const ends=mk(all.filter(h=>h.time<=H(20)).map(h=>h.time===H(20)?{...h,unknown:true as const}:h));
+  ok(plan(ends,now,'walk').incomplete===undefined&&!bt(ends).includes('incomplete'),'incomplete: a feed that simply ends (last bucket unknown) is not flagged');
+  ok(plan(mk(all),now,'walk').incomplete===undefined,'incomplete: a full forecast is not flagged');
+  const early=mk(all.map(h=>h.time>=H(12)?{...h,unknown:true as const}:h));
+  const pe=plan(early,now,'walk'),be=bt(early,{onRetry(){}});
+  ok(!!pe.noData&&pe.incomplete===H(12)&&be.includes('Precipitation estimates are incomplete from today 12:00. Try again later')&&!be.includes('The forecast ends at')&&be.includes('>Retry</button>'),'Best time: too few judged hours from missing estimates no longer says "the forecast ends", and offers Retry');
+  const f=mk(all);
+  // Orange from 11:30: the 11:00 hour touches it, so no "from now" and no full window; before, nothing said 10:40–11:30 was fine.
+  const pb=plan(f,now,'walk',36,[ww(3,H(11)+1800,H(60))]);
+  ok(!pb.best&&!pb.fromNow&&pb.beforeWarning?.from===now&&pb.beforeWarning.to===H(11)+1800&&pb.beforeWarning.level===3,'short slot: good now until the orange warning at 11:30');
+  const bb=bt(f,{warnings:[ww(3,H(11)+1800,H(60))]});
+  ok(bb.includes('No two-hour window outside the official warning')&&bb.includes('Short slot: now until 11:30, before the orange warning starts.')&&bb.includes('only for a short trip'),'Best time: short slot before the warning, beside the "no two-hour window" answer');
+  const dup=plan(f,now,'walk',36,[ww(3,H(12),H(60))]);
+  ok(!!dup.fromNow&&dup.beforeWarning===undefined,'short slot: not repeated when "good from now" already runs to the onset');
+  ok(plan(f,now,'walk',36,[ww(3,H(10),H(60))]).beforeWarning===undefined,'short slot: none while the warning is already in force');
+  ok(plan(f,now,'walk',36,[ww(3,H(11),H(60))]).beforeWarning===undefined,'short slot: none when under 30 minutes remain before onset');
+  const wetNow=mk(all.map(h=>h.time<H(12)?{...h,rain:4,pop:95,code:63}:h));
+  ok(plan(wetNow,now,'walk',36,[ww(3,H(12),H(60))]).beforeWarning===undefined,'short slot: not offered when the time before the warning is poor');
+  ok(plan(f,now,'walk',36,[ww(3,H(12),H(14))]).beforeWarning===undefined,'short slot: not offered when a full window exists after the warning');
+  setLang('lt');
+  ok(bt(f,{warnings:[ww(3,H(11)+1800,H(60))]}).includes('Trumpas tarpas: dabar iki 11:30, kol prasidės oranžinis įspėjimas.'),'Best time (LT): short slot');
+  ok(bt(holes).includes('Kritulių įverčiai neišsamūs nuo šiandien 15:00, tad vėlesnės valandos nevertinamos.'),'Best time (LT): incomplete estimates');
+  setLang('en');
+}
 async function deadlineTests(){
   const hang=(signal:AbortSignal)=>new Promise<string>((_,reject)=>signal.addEventListener('abort',()=>reject(new Error('aborted'))));
   let innerAborted=false;
