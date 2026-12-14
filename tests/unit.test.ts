@@ -643,6 +643,39 @@ ok(castMode(true,nowcastClaim(castSteps(now-300,9),now))==='saved'&&castMode(fal
   ok(renderToStaticMarkup(createElement(BestTime,{forecast:lead,now:t0,settings:S9} as Parameters<typeof BestTime>[0])).includes('artimiausiai valandai nėra kritulių įverčio'),'Best time (LT): fresh forecast missing the next hour');
   setLang('en');
 }
+{
+  // Release V (14 Dec 13:35 review): the slot before a warning is graded on exactly the time it covers, and the map card
+  // previews the same slot Plan offers instead of saying there is no time. Klaipėda at 10:10.
+  const S10={temperature:'C' as const,wind:'km/h' as const,clock:'24' as const,theme:'auto' as const};
+  const H=(h:number)=>day0+h*3600,t0=day0+10*3600+600;
+  const ww=(level:2|3|4,from:number,to:number):Warning=>({id:'v'+level+from+to,level,type:1,sent:t0-3600,onset:from,expires:to,areas:['LT023'],en:{event:'strong wind'}});
+  const f=mk(all);
+  const slotOf=(ws:Warning[])=>plan(f,t0,'walk',36,ws).beforeWarning;
+  const orange=ww(3,H(11)+1800,H(60));
+  const tail=slotOf([ww(2,H(11),H(11)+1500),orange]);
+  ok(!!tail&&tail.to===H(11)+1800&&tail.score<70&&tail.score>=45,'slot: a yellow warning inside the last partial hour caps the slot at fair ('+tail?.score+')');
+  ok((slotOf([orange])?.score??0)>=70,'slot: an orange onset exactly at the end sets the cutoff but does not grade the slot');
+  ok((slotOf([ww(2,H(9),H(10)+300),orange])?.score??0)>=70,'slot: a yellow that ended before the slot began does not cap it');
+  ok((slotOf([ww(2,H(9),H(10)+660),orange])?.score??100)<70,'slot: a yellow overlapping the slot by a minute caps it at fair');
+  const bt=(ws:Warning[])=>renderToStaticMarkup(createElement(BestTime,{forecast:f,now:t0,settings:S10,warnings:ws} as Parameters<typeof BestTime>[0]));
+  const tailHtml=bt([ww(2,H(11),H(11)+1500),orange]);
+  ok(tailHtml.includes('adv-chip fair')&&tailHtml.includes('Short slot: now until 11:30')&&!/bt-short"><span class="adv-chip good/.test(tailHtml),'Best time: the partial-hour yellow shows the slot as Fair, not Good');
+  // The bars outline the slot, and the 22:00 tick no longer collides with the next day's label two bars later.
+  ok((tailHtml.match(/bt-bar [a-z]+ on/g)??[]).length===2,'Best time: the bars outline the slot before the warning (10:00 and 11:00)');
+  ok(!tailHtml.includes('<b>22:00</b>')&&tailHtml.includes('<b>16:00</b>'),'Best time: a tick next to a day label is skipped, others stay');
+  // The map card and Plan agree (yellow until 11:00, orange from 12:30, red from 12:45).
+  const morning=[ww(2,H(9),H(11)),ww(3,H(12)+1800,H(60)),ww(4,H(12)+2700,H(60))];
+  const card=decisionText(f,t0,S10,morning)??'';
+  ok(card.includes('time out now until 12:30 (2 h 20 min), before the orange warning starts')&&card.endsWith(' · red warning from 12:45')&&!card.includes('no two-hour window'),'map card: previews Plan\'s 2 h 20 min before the orange warning, and still names the later red one ('+card+')');
+  const short=decisionText(f,t0,S10,[orange])??'';
+  ok(short.endsWith('short slot now until 11:30, before the orange warning starts'),'map card: a short slot is previewed and the warning ending it is not named twice ('+short+')');
+  ok(decisionText(f,t0,S10,[ww(3,H(10),H(60))])?.includes('no two-hour window outside the warning')===true,'map card: no slot while the warning is in force');
+  setLang('lt');
+  const lt=decisionText(f,t0,S10,morning)??'';
+  ok(lt.includes('laikas išeiti dabar iki 12:30 (2 val. 20 min.), kol prasidės oranžinis įspėjimas')&&lt.endsWith('raudonas įspėjimas nuo 12:45'),'map card (LT): slot before the warning ('+lt+')');
+  ok((decisionText(f,t0,S10,[orange])??'').endsWith('trumpas tarpas dabar iki 11:30, kol prasidės oranžinis įspėjimas'),'map card (LT): short slot');
+  setLang('en');
+}
 async function deadlineTests(){
   const hang=(signal:AbortSignal)=>new Promise<string>((_,reject)=>signal.addEventListener('abort',()=>reject(new Error('aborted'))));
   let innerAborted=false;

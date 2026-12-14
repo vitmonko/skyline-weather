@@ -151,7 +151,15 @@ export function plan(forecast:Forecast,now:number,activity:Activity,span=36,warn
     // from 12:30 and red from 12:45 in the same hour, the slot ends at 12:30 and names the orange warning (14 Dec 07:42 review).
     const cutoff=hit?warningsOver(warnings,hit.time,hit.time+3600).filter(w=>w.level>=3).sort((a,b)=>a.onset-b.onset||b.level-a.level)[0]:undefined;
     const to=hit?Math.max(hit.time,Math.min(cutoff?.onset??hit.time,hit.time+3600)):0;
-    const part=hit?[...hours.slice(first,j).map(h=>h.score),...(to>hit.time?[hit.base??hit.score]:[])]:[];
+    // Each hour is graded on the part the slot actually covers: its weather-only score, capped by the most severe warning
+    // overlapping that part. A yellow 11:00–11:25 inside the slot's last partial hour (orange from 11:30) caps the slot at
+    // fair; the orange onset at the very end sets the cutoff but overlaps nothing; a yellow that ended before the slot
+    // began no longer counts against it (14 Dec 13:35 review).
+    const exact=(h:PlanHour)=>{
+      const a=Math.max(from,h.time),b=Math.min(to,h.time+3600);
+      return capByWarning(h.base??h.score,warningsOver(warnings,a,b)[0]?.level);
+    };
+    const part=hit?[...hours.slice(first,j),...(to>hit.time?[hit]:[])].map(exact):[];
     if(hit&&part.length&&to-from>=1800){
       const score=Math.min(...part);
       if(score>=45)beforeWarning={from,to,score,level:cutoff?.level??hit.warning!,minutes:Math.round((to-from)/60)};
@@ -189,7 +197,8 @@ export function decision(forecast:Forecast,now:number,warnings:WarningWindow[]=[
   const p=plan(forecast,now,'walk',24,warnings);
   // The most severe official warning over the same 24 hours, named after the answer it shaped.
   const warning=warningsOver(warnings,now,until)[0];
-  return {sky,best:p.best,fromNow:p.fromNow,...(p.noGood?.blocked?{blocked:p.noGood.blocked}:{}),...(warning?{warning:{level:warning.level,onset:warning.onset,expires:warning.expires}}:{})};
+  // The time before an orange or red warning that Plan offers is previewed here too, so the map and Plan agree (14 Dec 13:35 review).
+  return {sky,best:p.best,fromNow:p.fromNow,...(p.noGood?.blocked?{blocked:p.noGood.blocked}:{}),...(p.beforeWarning?{beforeWarning:p.beforeWarning}:{}),...(warning?{warning:{level:warning.level,onset:warning.onset,expires:warning.expires}}:{})};
 }
 
 /** Up to three short notes on what is changing: against this time yesterday, then the days ahead. */
