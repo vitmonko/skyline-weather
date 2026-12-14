@@ -91,9 +91,13 @@ export interface Plan {
   /** With every full window blocked by an orange or red warning and no "from now": the stretch from now (or the next hour)
    *  to the warning's onset, when it is fair or better. `level` is the warning whose onset ends it; `minutes` its length.
    *  It can reach two hours or more (now 10:10, orange from 12:30: the hour-aligned windows all touch the warning), so
-   *  the view calls it a short slot only when it is under two hours. */
+   *  the view calls it a short slot only when it is under two hours (see fullSlot). `minutes` is rounded for display only. */
   beforeWarning?:{from:number;to:number;score:number;level:number;minutes:number};
 }
+/** Whether a slot before a warning is a full two-hour option, judged on the exact seconds it covers. The rounded `minutes`
+ *  would call 119 min 40 s "2 h 00 min" and present it as a full-length answer (14 Dec 19:41 review); Best time and the
+ *  map card both decide with this one rule. */
+export const fullSlot=(slot:{from:number;to:number})=>slot.to-slot.from>=7200;
 export function plan(forecast:Forecast,now:number,activity:Activity,span=36,warnings:WarningWindow[]=[]):Plan{
   // Only the unbroken run of hourly samples with known precipitation counts: a gap, a missing value or a short feed must not stretch the answer.
   const ahead=nextHours(forecast,span+1,now);
@@ -199,8 +203,9 @@ export function decision(forecast:Forecast,now:number,warnings:WarningWindow[]=[
   const warning=warningsOver(warnings,now,until)[0];
   // The time before an orange or red warning that Plan offers is previewed here too, so the map and Plan agree (14 Dec 13:35 review).
   // When the warning blocks every window in these 24 hours and leaves no slot before it, Plan still looks 36 hours ahead and
-  // can offer a window after the warning ends (tomorrow 16:00–18:00). Name that first window instead of "no window", so the
-  // card never contradicts Plan one tap away. The place's warnings are looked up for the same 36 hours.
+  // can offer a window after the warning ends (tomorrow 16:00–18:00). Name Plan's best window there instead of "no window",
+  // so the card never contradicts Plan one tap away. It is the best-scoring window, not necessarily the earliest one, and
+  // the card's wording says so (14 Dec 19:41 review). The place's warnings are looked up for the same 36 hours.
   const after=p.noGood?.blocked&&!p.beforeWarning&&!p.fromNow?plan(forecast,now,'walk',36,warnings).best:undefined;
   return {sky,best:p.best,fromNow:p.fromNow,...(p.noGood?.blocked?{blocked:p.noGood.blocked}:{}),...(p.beforeWarning?{beforeWarning:p.beforeWarning}:{}),...(after?{after}:{}),...(warning?{warning:{level:warning.level,onset:warning.onset,expires:warning.expires}}:{})};
 }

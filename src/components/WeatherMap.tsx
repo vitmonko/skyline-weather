@@ -27,7 +27,7 @@ import {summarizePrecip} from '../api/mapSummary';
 import {gripLabel,hazardous,nearestRoad,roadCategories,roadColor,roadLabel,roadsLatest,roadsSpan,type RoadSet} from '../api/roads';
 import {loadMosaic,mosaicX,mosaicY,RADAR_BOUNDS,type RadarSet} from '../api/radar';
 import {PlaneIcon} from './AirportPopup';
-import {decision} from '../api/plan';
+import {decision,fullSlot} from '../api/plan';
 import {capital,count,genitive,lang,locale,t,windFrom} from '../i18n';
 import {FieldRenderer,rainStops,tempColor,tempStops,windStops,type FieldLayer,type FieldSample} from './fieldRenderer';
 
@@ -315,15 +315,16 @@ export function decisionText(forecast:Forecast,now:number,settings:Settings,warn
   if(slot){
     const name=t('{level} warning',{level:t(levelName[slot.level])}).toLocaleLowerCase(locale());
     const span=slot.from<=now?t('now until {time}',{time:at(slot.to)}):day(slot.from)+at(slot.from)+'–'+at(slot.to);
-    const text=slot.minutes>=120
+    const text=fullSlot(slot)
       ?t('time out {when} ({duration}), before the {warning} starts',{when:span,duration:t('{h} h {m} min',{h:Math.floor(slot.minutes/60),m:String(slot.minutes%60).padStart(2,'0')}),warning:name})
       :t('short slot {when}, before the {warning} starts',{when:span,warning:name});
     const same=w&&w.onset===slot.to&&w.level===slot.level;
     return sky+' · '+text+(same?'':official);
   }
   // Blocked for 24 hours, but Plan's 36 hours hold a window after the warning: name it, dated the same way as the warning
-  // named after it ("Fri 09:00–11:00 · orange warning in force until Fri 09:00"), so the two times read together.
-  if(d.after)return sky+' · '+t('first window outside the warning {when}',{when:stamp(d.after.from,now,settings.clock)+'–'+at(d.after.to)})+official;
+  // named after it ("Fri 09:00–11:00 · orange warning in force until Fri 09:00"), so the two times read together. It is
+  // Plan's best window, which can start later than the first one allowed, so it is called the best, never the first.
+  if(d.after)return sky+' · '+t('best window outside the warning {when}',{when:stamp(d.after.from,now,settings.clock)+'–'+at(d.after.to)})+official;
   return (d.best?sky+' · '+t('best time out {when}',{when:day(d.best.from)+at(d.best.from)+'–'+at(d.best.to)}):sky+' · '+t(d.blocked?'no two-hour window outside the warning':'no good two-hour window'))+official;
 }
 
