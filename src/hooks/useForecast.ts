@@ -14,6 +14,21 @@ function read<T>(key:string,legacy?:Legacy<T>|Legacy<T>[]):Cache<T>|null{
   }
   return null;
 }
+/** How long a forecast request may run before it counts as failed. Browsers can leave a stalled request open for
+ *  minutes; past this, the page says the forecast is unavailable and offers Retry, and any saved copy stays. */
+export const FORECAST_DEADLINE=30_000;
+/** A request that gives up after `ms`: the inner request is aborted and the promise rejects with a TimeoutError, so the
+ *  hook records a failure. An abort from the caller (a retry, a new place, unmount) still only cancels: it is passed on
+ *  to the inner request and never turns into an error that could overwrite a newer answer. */
+export function withDeadline<T>(request:(signal:AbortSignal)=>Promise<T>,ms:number){
+  return (signal:AbortSignal)=>new Promise<T>((resolve,reject)=>{
+    const inner=new AbortController();
+    const cancel=()=>inner.abort();
+    if(signal.aborted)inner.abort();else signal.addEventListener('abort',cancel,{once:true});
+    const timer=setTimeout(()=>{const error=new Error('The request timed out');error.name='TimeoutError';reject(error);inner.abort();},ms);
+    request(inner.signal).then(resolve,reject).finally(()=>{clearTimeout(timer);signal.removeEventListener('abort',cancel);});
+  });
+}
 export function useForecast<T>(key:string, request:((signal:AbortSignal)=>Promise<T>)|null, refresh:number, legacy?:Legacy<T>|Legacy<T>[]){
   const [state,setState]=useState<{key:string;cache:Cache<T>|null;phase:Phase}>(()=>({key,cache:read(key,legacy),phase:'loading'}));
   useEffect(()=>{

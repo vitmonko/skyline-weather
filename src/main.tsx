@@ -29,7 +29,7 @@ import {Icon} from './components/Icon';
 import {SearchSheet,SettingsSheet} from './components/SearchSheet';
 import {WeatherMap,defaultMapOptions,type Layer,type MapOptions} from './components/WeatherMap';
 import {ago,canonicalZone,HOME_ZONE,setZone,staleAfterMinutes,zone} from './format';
-import {useForecast} from './hooks/useForecast';
+import {FORECAST_DEADLINE,useForecast,withDeadline} from './hooks/useForecast';
 import {useSettings,useStored} from './hooks/useSettings';
 import {atmospheres,getAtmosphere,isDark} from './theme/atmospheres';
 import './style.css';
@@ -53,6 +53,8 @@ const urlPlace=placeFromUrl(initialParams);
 const layerParam=initialParams.get('layer');
 const urlLayer:Layer|null=(['precipitation','temperature','wind','live','radar','roads'] as const).find(l=>l===layerParam)??null;
 
+// The forecast requests give up after a deadline, so a stalled provider ends in "unavailable" with Retry, not a skeleton.
+const countryRequest=withDeadline(fetchCountry,FORECAST_DEADLINE);
 const urlLang=initialParams.get('lang');
 const atParam=Number(initialParams.get('at'));
 const urlTime=Number.isFinite(atParam)&&atParam>1e9?Math.floor(atParam/600)*600:null;
@@ -96,8 +98,8 @@ function App(){
   // v5/v6: precipitation sits on the hour it covers. v4/v5 saves (end-stamped) are shifted; pre-E saves keep
   // temperatures but lose their dry claims.
   // v6: rain, snow and storm codes sit on the hour they cover (Release H); older saves are moved on read.
-  const countryState=useForecast('country-v6',demo?null:fetchCountry,refresh,[{key:'country-v5',upgrade:upgradeCodesCountry},{key:'country-v4',upgrade:c=>upgradeCodesCountry(upgradeEndStampedCountry(c))},{key:'country-v3',upgrade:c=>upgradeCodesCountry(upgradeLegacyCountry(c))}]);
-  const placeRequest=useCallback((signal:AbortSignal)=>fetchPlace(selected,signal),[selected]);
+  const countryState=useForecast('country-v6',demo?null:countryRequest,refresh,[{key:'country-v5',upgrade:upgradeCodesCountry},{key:'country-v4',upgrade:c=>upgradeCodesCountry(upgradeEndStampedCountry(c))},{key:'country-v3',upgrade:c=>upgradeCodesCountry(upgradeLegacyCountry(c))}]);
+  const placeRequest=useMemo(()=>withDeadline((signal:AbortSignal)=>fetchPlace(selected,signal),FORECAST_DEADLINE),[selected]);
   const local=useForecast('place-v7-'+selected.id+'@'+placeZone(selected),demo||isMapped?null:placeRequest,refresh,[{key:'place-v6-'+selected.id+'@'+placeZone(selected),upgrade:upgradeCodes},{key:'place-v5-'+selected.id+'@'+placeZone(selected),upgrade:f=>upgradeCodes(upgradeEndStamped(f))},{key:'place-v4-'+selected.id+'@'+placeZone(selected),upgrade:f=>upgradeCodes(upgradeLegacy(f))}]);
   const country=sample??countryState.cache?.data;
   const ensembleRequest=useCallback((signal:AbortSignal)=>fetchEnsemble(selected,signal),[selected]);
@@ -122,6 +124,8 @@ function App(){
   const county=useMemo(()=>covered?countyAt(selected.lat,selected.lon):undefined,[selected,covered]);
   // Coastal (Klaipėda county) places also show the Baltic Sea and Curonian Lagoon warnings.
   const placeWarnings=useMemo(()=>warningsForPlace(warningState.cache?.data,county,nowSeconds||Math.floor(minutes/1000)),[warningState.cache,county,nowSeconds,minutes]);
+  // One warning-feed state for Today, Best time and Recommendations (Lithuanian places only).
+  const warningsFeed=covered?warningFeed(warningState.cache?.data,warningState.phase==='error',nowSeconds||Math.floor(minutes/1000)):'ok';
   const modelAgreement=ensemble?agreement(ensemble,nowSeconds,24):null;
   const modelBand=ensemble?agreement(ensemble,nowSeconds,48)?.band:undefined;
   const observations=sampleObs??observationState.cache?.data;
@@ -215,10 +219,10 @@ function App(){
         </div>
         {!covered&&cityNotice}
         <SectionNav hide={[...(selected.lat<0?['seasons']:[]),...(covered?[]:['sea'])]}/>
-        <Boundary label="Today" reset={refresh+'|'+selected.id+'|'+warningState.cache?.updated}><Today place={selected} forecast={forecast} nowcast={demo?sampleNowcast(nowSeconds,demo):nowcastState.cache?.data} nowcastFailed={!demo&&nowcastState.phase==='error'} nowcastAt={demo?undefined:nowcastState.cache?.updated} onRetry={retry} warnings={placeWarnings} county={county} covered={covered} warningsReady={Boolean(warningState.cache)} warningsAt={warningState.cache?.data.fetched} warningsFallback={warningState.cache?.data.fallback} settings={settings} now={nowSeconds||Math.floor(minutes/1000)} onAdvice={()=>setAdviceOpen(true)} saved={savedSelected} toggleSave={toggleSave} stale={stale} observations={observations}/></Boundary>
+        <Boundary label="Today" reset={refresh+'|'+selected.id+'|'+warningState.cache?.updated}><Today place={selected} forecast={forecast} nowcast={demo?sampleNowcast(nowSeconds,demo):nowcastState.cache?.data} nowcastFailed={!demo&&nowcastState.phase==='error'} nowcastAt={demo?undefined:nowcastState.cache?.updated} onRetry={retry} warnings={placeWarnings} county={county} covered={covered} warningsReady={Boolean(warningState.cache)} warningState={warningsFeed} warningsAt={warningState.cache?.data.fetched} warningsFallback={warningState.cache?.data.fallback} settings={settings} now={nowSeconds||Math.floor(minutes/1000)} onAdvice={()=>setAdviceOpen(true)} saved={savedSelected} toggleSave={toggleSave} stale={stale} observations={observations}/></Boundary>
         <section className="page-section" id="plan" aria-labelledby="plan-heading">
           <h3 className="section-label" id="plan-heading">{t('Plan')}</h3>
-          <BestTime forecast={forecast} warnings={placeWarnings} warningState={covered?warningFeed(warningState.cache?.data,warningState.phase==='error',nowSeconds||Math.floor(minutes/1000)):'ok'} warningsAt={warningState.cache?.data.fetched} pending={!demo&&(isMapped?countryState.phase:local.phase)==='loading'} failed={!demo&&(isMapped?countryState.phase:local.phase)==='error'} offline={!demo&&!online} onRetry={demo?undefined:retry} now={nowSeconds||Math.floor(minutes/1000)} settings={settings}/>
+          <BestTime forecast={forecast} warnings={placeWarnings} warningState={warningsFeed} warningsAt={warningState.cache?.data.fetched} pending={!demo&&(isMapped?countryState.phase:local.phase)==='loading'} failed={!demo&&(isMapped?countryState.phase:local.phase)==='error'} offline={!demo&&!online} onRetry={demo?undefined:retry} now={nowSeconds||Math.floor(minutes/1000)} settings={settings}/>
         </section>
         <section className="page-section" id="now" aria-labelledby="now-heading">
           <h3 className="section-label" id="now-heading">{t('Right now')}</h3>
@@ -275,7 +279,7 @@ function App(){
           </footer>
       </div>
       {airport&&<AirportPopup airport={airport} settings={settings} metars={metarState.cache?.data} now={Math.floor(minutes/1000)} close={()=>setAirport(null)}/>}
-      {adviceOpen&&<AdvicePopup warnings={placeWarnings} warningsAt={warningState.cache?.data.fetched} warningsFallback={warningState.cache?.data.fallback} covered={covered} roads={roadsAround(roadState.cache?.data,selected)} place={selected} forecast={forecast} now={nowSeconds||Math.floor(minutes/1000)} settings={settings} sea={seaWater} close={()=>setAdviceOpen(false)}/>}
+      {adviceOpen&&<AdvicePopup warnings={placeWarnings} warningState={warningsFeed} warningsAt={warningState.cache?.data.fetched} warningsFallback={warningState.cache?.data.fallback} covered={covered} roads={roadsAround(roadState.cache?.data,selected)} place={selected} forecast={forecast} now={nowSeconds||Math.floor(minutes/1000)} settings={settings} sea={seaWater} close={()=>setAdviceOpen(false)}/>}
       {sheet==='search'&&<SearchSheet saved={saved} setSaved={setSaved} onSelect={choose} close={()=>setSheet(null)}/>}
       {sheet==='settings'&&<SettingsSheet settings={settings} setSettings={setSettings} close={()=>setSheet(null)}/>}
     </div>

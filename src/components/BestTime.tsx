@@ -1,4 +1,4 @@
-import {useMemo} from 'react';
+import {useEffect,useMemo,useRef,useState} from 'react';
 import {waterTotal,type Forecast} from '../api/forecast';
 import {feelsLike} from '../api/advice';
 import {activities,factorText,level,plan,warningsOver,type Activity} from '../api/plan';
@@ -14,8 +14,21 @@ const names:Record<Activity,string>={walk:'Walk',run:'Run',bike:'Bike',drive:'Dr
 const glyph:Record<Activity,string>={walk:'walk',run:'run',bike:'bike',drive:'car'};
 const levelText={good:'Good|advice',fair:'Fair|advice',poor:'Poor|advice'} as const;
 
+/** What Best time shows while it has no forecast at all. Offline needs no wait: reconnecting is the way forward even with
+ *  a request still open. A request still running past `slowAfter` offers Retry beside it; a finished failure says so. */
+export type FirstLoad='loading'|'slow'|'failed'|'offline';
+export function firstLoad(o:{pending?:boolean;failed?:boolean;offline?:boolean;slow?:boolean}):FirstLoad{
+  if(o.offline)return 'offline';
+  if(o.pending)return o.slow?'slow':'loading';
+  return o.failed?'failed':'loading';
+}
+/** How long the first load may show a skeleton before Retry appears beside it (the request keeps running). */
+export const SLOW_FIRST_LOAD=8000;
+
 /** Best two-hour window in the next 36 hours for a chosen activity, with the reasons behind it. */
-export function BestTime({forecast,now,settings,pending,failed=false,offline=false,onRetry,warnings=[],warningState='ok',warningsAt}:{forecast?:Forecast;now:number;settings:Settings;pending?:boolean;
+export function BestTime({forecast,now,settings,pending,failed=false,offline=false,onRetry,warnings=[],warningState='ok',warningsAt,slowAfter=SLOW_FIRST_LOAD}:{forecast?:Forecast;now:number;settings:Settings;pending?:boolean;
+  /** Milliseconds of loading with nothing to show before "taking longer than usual" and Retry appear. */
+  slowAfter?:number;
   /** The forecast request has ended in failure (not loading): with nothing saved, say so with Retry instead of a skeleton. */
   failed?:boolean;offline?:boolean;onRetry?:()=>void;
   /** The place's official warnings: hours under one are capped like Recommendations (yellow → fair, orange/red → poor). */
@@ -23,6 +36,20 @@ export function BestTime({forecast,now,settings,pending,failed=false,offline=fal
   /** Whether those warnings are current (Lithuanian places only; 'ok' elsewhere), and when they were checked. */
   warningState?:WarningFeedState;warningsAt?:number}){
   const [activity,setActivity]=useStored<Activity>('plan-activity','walk');
+  // A first load with nothing to show starts a clock; past slowAfter the skeleton gives way to Retry. Retrying restarts it.
+  const waiting=!forecast&&Boolean(pending)&&!offline;
+  const [slow,setSlow]=useState(()=>waiting&&slowAfter<=0);
+  const [attempt,setAttempt]=useState(0);
+  useEffect(()=>{
+    setSlow(waiting&&slowAfter<=0);
+    if(!waiting||slowAfter<=0)return;
+    const timer=window.setTimeout(()=>setSlow(true),slowAfter);
+    return ()=>clearTimeout(timer);
+  },[waiting,attempt,slowAfter]);
+  const heading=useRef<HTMLHeadingElement>(null);
+  // With no forecast, Retry is replaced by the loading skeleton: keep keyboard focus in the section, on its heading.
+  const retry=onRetry&&(()=>{if(!forecast)heading.current?.focus();setAttempt(n=>n+1);onRetry();});
+  const first=firstLoad({pending,failed,offline,slow});
   const result=useMemo(()=>forecast?plan(forecast,now,activity,36,warnings):null,[forecast,now,activity,warnings]);
   const when=(u:number)=>(date(u,{day:'numeric'})===date(now,{day:'numeric'})?t('today'):date(u,{day:'numeric'})===date(now+86400,{day:'numeric'})?t('tomorrow'):capital(date(u,{weekday:'long'})))+' '+clock(u,settings.clock);
   const best=result?.best,fromNow=result?.fromNow;
@@ -48,17 +75,19 @@ export function BestTime({forecast,now,settings,pending,failed=false,offline=fal
   const blocked=Boolean(result?.noGood?.blocked);
   const horizon=reach<35?t('Next {n} hours',{n:Math.max(0,reach)}):t('Next 36 hours');
   return <section className="panel forecast-panel best-time" aria-labelledby="best-title">
-    <div className="section-title"><Icon name="clock" size={19}/><h3 id="best-title">{t('Best time to go out')}</h3>{(result&&!result.hours.length)||(!forecast&&(failed||offline)&&!pending)?null:<span>{horizon}</span>}</div>
+    <div className="section-title"><Icon name="clock" size={19}/><h3 id="best-title" ref={heading} tabIndex={-1}>{t('Best time to go out')}</h3>{(result&&!result.hours.length)||(!forecast&&first!=='loading')?null:<span>{horizon}</span>}</div>
     <div className="bt-activities" role="group" aria-label={t('Activity')}>
       {activities.map(a=><button key={a} aria-pressed={activity===a} onClick={()=>setActivity(a)}><Glyph name={glyph[a]} size={17}/>{t(names[a])}</button>)}
     </div>
-    {!result||!result.hours.length?(!forecast&&(failed||offline)&&!pending
-      // The first request is over and nothing is saved: a skeleton would promise a load that is not coming.
-      ?<div className="bt-answer bt-unavailable" role="status"><strong>{t('Forecast unavailable')}</strong><p>{offline?t('You’re offline. Reconnect to find a time to go out.'):t('Couldn’t load the forecast to find a time to go out.')}</p>{onRetry&&<button type="button" className="cast-retry" onClick={onRetry}>{t('Retry')}</button>}</div>
+    {!result||!result.hours.length?(!forecast&&(first==='failed'||first==='offline')
+      // The first request is over (or the device is offline) and nothing is saved: a skeleton would promise a load that is not coming.
+      ?<div className="bt-answer bt-unavailable" role="status"><strong>{t('Forecast unavailable')}</strong><p>{first==='offline'?t('You’re offline. Reconnect to find a time to go out.'):t('Couldn’t load the forecast to find a time to go out.')}</p>{retry&&<button type="button" className="cast-retry" onClick={retry}>{t('Retry')}</button>}</div>
+      // Still loading after a while: say so and offer Retry, while the request keeps going until its deadline.
+      :!forecast&&first==='slow'?<div className="bt-answer bt-unavailable bt-slow" role="status"><strong>{t('Still loading the forecast')}</strong><p>{t('The forecast is taking longer than usual.')}</p>{retry&&<button type="button" className="cast-retry" onClick={retry}>{t('Retry')}</button>}</div>
       :pending||!forecast?<div className="skeleton skeleton-chart"/>
       // A forecast is here but no hour ahead has known precipitation (a saved copy awaiting refresh, or a broken feed): say so.
       // "Reconnect" only when offline; online, the fix is to try again.
-      :<div className="bt-answer bt-unavailable" role="status"><strong>{t('Precipitation data unavailable')}</strong><p>{offline?t('Saved temperatures are available. Reconnect to check precipitation and find a time to go out.'):t('Saved temperatures are available. Try again to check precipitation and find a time to go out.')}</p>{onRetry&&<button type="button" className="cast-retry" onClick={onRetry}>{t('Retry')}</button>}</div>):<>
+      :<div className="bt-answer bt-unavailable" role="status"><strong>{t('Precipitation data unavailable')}</strong><p>{offline?t('Saved temperatures are available. Reconnect to check precipitation and find a time to go out.'):t('Saved temperatures are available. Try again to check precipitation and find a time to go out.')}</p>{retry&&<button type="button" className="cast-retry" onClick={retry}>{t('Retry')}</button>}</div>):<>
       <div className="bt-answer" aria-live="polite">
         {merged?<><span className="adv-chip good"><i aria-hidden="true"/>{t('Now|go')}</span><strong>{t('Good from now until {time} ({n} min left)',{time:clock(fromNow!.to,settings.clock),n:fromNow!.minutes})}</strong><p>{capital(reasons.join(' · '))}</p></>
           :<>{fromNow&&<p className="bt-now"><span className="adv-chip good"><i aria-hidden="true"/>{t('Now|go')}</span> {t('Good from now until {time} ({n} min left)',{time:clock(fromNow.to,settings.clock),n:fromNow.minutes})}</p>}

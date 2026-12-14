@@ -1,6 +1,6 @@
 import {castMode,castVisible,castWet as wetStep,nextHours,nowcastClaim,outlook,weather,type Forecast,type NowcastStep} from '../api/forecast';
 import type {Place} from '../api/places';
-import {atDay,countyName,levelName,validity,warningKinds,type Warning} from '../api/warnings';
+import {atDay,countyName,emptyWarningsText,levelName,validity,warningFeed,warningKinds,type Warning,type WarningFeedState} from '../api/warnings';
 import {amount,clock,date,temp} from '../format';
 import type {Settings} from '../hooks/useSettings';
 import {capital,genitive,lang,t} from '../i18n';
@@ -28,7 +28,9 @@ function nowcastText(steps:NowcastStep[],now:number,setting:Settings['clock']){
   return {text,ahead:c.steps,run:c.run};
 }
 
-export function Today({place,forecast,nowcast,nowcastFailed=false,nowcastAt,onRetry,warnings,county,warningsReady,settings,now,onAdvice,saved,toggleSave,stale,observations,warningsAt,warningsFallback,covered=true}:{
+export function Today({place,forecast,nowcast,nowcastFailed=false,nowcastAt,onRetry,warnings,county,warningsReady,warningState,settings,now,onAdvice,saved,toggleSave,stale,observations,warningsAt,warningsFallback,covered=true}:{
+  /** The shared warning-feed state (as Best time gets it); derived from the other warning props when left out. */
+  warningState?:WarningFeedState;
   place:Place;forecast?:Forecast;nowcast?:NowcastStep[];
   /** The latest 2-hour request failed; `nowcastAt` (ms) is when the saved estimates, if any, were fetched. */
   nowcastFailed?:boolean;nowcastAt?:number;onRetry?:()=>void;warnings:Warning[];county?:string;warningsReady:boolean;settings:Settings;now:number;onAdvice:()=>void;
@@ -57,6 +59,10 @@ export function Today({place,forecast,nowcast,nowcastFailed=false,nowcastAt,onRe
   const area=county?countyName(county):undefined;
   // A warnings snapshot that is hours old cannot vouch for "no warnings".
   const warningsStale=warningsAt!==undefined&&now-warningsAt>STALE_FEED;
+  // One feed state for every view (the app passes the shared one): an unrefreshed, fallback or old copy never reads as an
+  // all-clear, and a first check still under way says so instead of "unavailable".
+  const feed=warningState??warningFeed(warningsAt!==undefined?{fetched:warningsAt,fallback:warningsFallback}:undefined,!warningsReady,now);
+  const empty=emptyWarningsText(feed,warningsAt,now,settings.clock);
   const trend=forecast?changes(forecast,observations,place):[];
   const trendText=trend.map(n=>t(n.key,{...n.vars,...(n.vars?.day!==undefined?{day:capital(date(n.vars.day as number,{weekday:'long'}))}:{}),...(n.vars?.temp!==undefined?{temp:temp(n.vars.temp as number,settings.temperature)}:{})}));
   // Outside Lithuania the map card shows Vilnius, so the city's one-line answer leads here instead.
@@ -123,10 +129,9 @@ export function Today({place,forecast,nowcast,nowcastFailed=false,nowcastAt,onRe
           {tx.instruction&&<p className="warning-do">{tx.instruction}</p>}
         </details>
       </li>;})}</ul>
-      :warningsReady&&warningsStale?<p className="no-warnings stale"><Icon name="clock" size={16}/>{t('No warnings in the last data, from {time}. It may be out of date.',{time:capital(date(warningsAt!,{weekday:'short'}))+' '+clock(warningsAt!,settings.clock)})}</p>
-      :warningsReady?<p className="no-warnings"><Glyph name="check" size={16}/>{area?t('No weather warnings for {county} county',{county:genitive(area)}):t('No weather warnings for this place')}</p>
-      :<p className="no-warnings muted">{t('Weather warnings unavailable')}</p>}
-      {covered&&<p className="warning-source">{t('Warnings: LHMT via')} <a href="https://meteoalarm.org/en/live/region/LT" target="_blank" rel="noreferrer">MeteoAlarm</a>{warningsAt!==undefined&&<> · <span className={warningsStale?'feed-stale':''}>{t('checked {time}',{time:(sameDay(warningsAt,now)?'':capital(date(warningsAt,{weekday:'short'}))+' ')+clock(warningsAt,settings.clock)})}</span>{warningsFallback&&<span className="feed-stale"> · {t('Couldn’t refresh')}</span>}{warningsStale&&warnings.length>0&&<span className="feed-stale"> · {t('may be out of date')}</span>}</>}</p>}
+      :empty?<p className={'no-warnings '+(empty.tone==='stale'?'stale':'muted')}><Icon name="clock" size={16}/>{empty.text}</p>
+      :<p className="no-warnings"><Glyph name="check" size={16}/>{area?t('No weather warnings for {county} county',{county:genitive(area)}):t('No weather warnings for this place')}</p>}
+      {covered&&<p className="warning-source">{t('Warnings: LHMT via')} <a href="https://meteoalarm.org/en/live/region/LT" target="_blank" rel="noreferrer">MeteoAlarm</a>{warningsAt!==undefined&&<> · <span className={warningsStale?'feed-stale':''}>{t('checked {time}',{time:(sameDay(warningsAt,now)?'':capital(date(warningsAt,{weekday:'short'}))+' ')+clock(warningsAt,settings.clock)})}</span>{(warningsFallback||feed==='unrefreshed')&&<span className="feed-stale"> · {t('Couldn’t refresh')}</span>}{warningsStale&&warnings.length>0&&<span className="feed-stale"> · {t('may be out of date')}</span>}</>}</p>}
     </div>
     {covered&&<StationStrip set={observations} place={place} settings={settings} now={now}/>}
   </section>;
