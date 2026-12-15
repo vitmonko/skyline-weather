@@ -206,7 +206,9 @@ export function decision(forecast:Forecast,now:number,warnings:WarningWindow[]=[
   // so the card never contradicts Plan one tap away. It is the best-scoring window, not necessarily the earliest one, and
   // the card's wording says so (14 Dec 19:41 review). The place's warnings are looked up for the same 36 hours.
   const after=p.noGood?.blocked&&!p.beforeWarning&&!p.fromNow?plan(forecast,now,activity,36,warnings).best:undefined;
-  return {sky,activity,best:p.best,fromNow:p.fromNow,...(p.noGood?.blocked?{blocked:p.noGood.blocked}:{}),...(p.beforeWarning?{beforeWarning:p.beforeWarning}:{}),...(after?{after}:{}),...(warning?{warning:{level:warning.level,onset:warning.onset,expires:warning.expires}}:{})};
+  // The card answers for the next 24 hours, Plan for 36: the horizon travels with the answer so the card can say how far it
+  // looked, and a card window can never pass as Plan's when the two differ (15 Dec 13:37 review).
+  return {sky,activity,horizon:24,best:p.best,fromNow:p.fromNow,...(p.noGood?.blocked?{blocked:p.noGood.blocked}:{}),...(p.beforeWarning?{beforeWarning:p.beforeWarning}:{}),...(after?{after}:{}),...(warning?{warning:{level:warning.level,onset:warning.onset,expires:warning.expires}}:{})};
 }
 
 /** Up to three short notes on what is changing: against this time yesterday, then the days ahead. */
