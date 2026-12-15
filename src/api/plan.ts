@@ -2,14 +2,12 @@
  * "When should I go out?" Simple, explainable scores per hour and activity, the best window in the
  * next 36 hours, and the one-line decision shown on the map's place card.
  */
-import {known,nextHours,snowWater,waterTotal,type Forecast,type Hour} from './forecast';
+import {known,nextHours,snowWater,todayIndex,waterTotal,type Forecast,type Hour} from './forecast';
 import {feelsLike} from './advice';
 import type {ObservationSet} from './observations';
 import {latest,nearestStation} from './observations';
 import type {Place} from './places';
-import {date} from '../format';
 import {warningsInWindow,type WarningWindow} from './advice';
-const dayKey=(u:number)=>date(u,{year:'numeric',month:'numeric',day:'numeric'});
 
 export type Activity='walk'|'run'|'bike'|'drive';
 export const activities:Activity[]=['walk','run','bike','drive'];
@@ -21,9 +19,9 @@ const isSnow=(h:Hour)=>snowWater(h.snow)>=h.rain&&h.snow>=0.02;
 const freezing=(h:Hour)=>[56,57,66,67].includes(h.code);
 const foggy=(h:Hour)=>h.code===45||h.code===48;
 function dark(forecast:Forecast,time:number){
-  // Calendar days in the display zone, which is the place's own.
-  const key=dayKey(time);
-  const day=forecast.days.find(d=>dayKey(d.time)===key);
+  // The daily row whose interval (its midnight to the next row's) contains the hour, by timestamps alone: the
+  // forecast's own calendar, never the display zone, so the Vilnius overview scores the same with Paris selected.
+  const day=forecast.days[todayIndex(forecast,time)];
   return day?time+1800<day.sunrise||time+1800>day.sunset:false;
 }
 

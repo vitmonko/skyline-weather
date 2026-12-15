@@ -8,6 +8,8 @@ import {amount,compass,speed,STALE_FEED,temp,clock as clockIn,date as dateIn,HOM
 /** This file shows Lithuanian data (map, airports): its times are always Lithuanian time. */
 const clock=(unix:number,setting:'12'|'24')=>clockIn(unix,setting,HOME_ZONE);
 const date=(unix:number,options:Intl.DateTimeFormatOptions)=>dateIn(unix,options,HOME_ZONE);
+/** "UTC+2" / "UTC+3" for Lithuanian time at a moment: the overview names its clock beside its answer (15 Dec 07:39 review). */
+export const homeOffset=(unix:number)=>new Intl.DateTimeFormat('en-GB',{timeZone:HOME_ZONE,timeZoneName:'shortOffset'}).formatToParts(unix*1000).find(p=>p.type==='timeZoneName')?.value.replace('GMT','UTC')??'';
 /** A Lithuanian clock time, with the weekday when it is not the same calendar day as `now` (e.g. "Thu 23:40"). */
 const stamp=(unix:number,now:number,setting:'12'|'24')=>(date(unix,{weekday:'short',day:'numeric'})===date(now,{weekday:'short',day:'numeric'})?'':capital(date(unix,{weekday:'short'}))+' ')+clock(unix,setting);
 /** "10:00–12:15", or one time when every reading shares it; a day other than today is named once per day ("Wed 20:00–21:55"). */
@@ -361,7 +363,7 @@ function PlaceCard({activity,place,forecast,layer,time,live,road,settings,saved,
   }
   return <aside className="place-card" aria-label={t('Forecast: {name}',{name:place.name})}>
     <div className="pc-head">
-      <div><h2>{place.name}</h2><p>{place.tz?place.region??place.country:t(place.region??'Lithuania')} · {time?capital(date(time,{weekday:'short'}))+' '+clock(time,settings.clock):'—'}</p></div>
+      <div><h2>{place.name}</h2><p>{place.tz?place.region??place.country:t(place.region??'Lithuania')} · {time?capital(date(time,{weekday:'short'}))+' '+clock(time,settings.clock):'—'}{overview&&<> · {t('Lithuanian time')}{'\u00a0('+homeOffset(time??now)+')'}</>}</p></div>
       <button className="icon-button favorite" aria-label={saved?t('Remove saved location'):t('Save location')} aria-pressed={saved} onClick={toggleSave}><Icon name="star" size={17} filled={saved}/></button>
     </div>
     <div className="pc-main">
