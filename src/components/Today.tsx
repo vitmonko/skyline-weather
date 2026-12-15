@@ -69,8 +69,8 @@ export function Today({activity='walk',place,forecast,nowcast,nowcastFailed=fals
   const trend=forecast?changes(forecast,observations,place):[];
   const trendText=trend.map(n=>t(n.key,{...n.vars,...(n.vars?.day!==undefined?{day:capital(date(n.vars.day as number,{weekday:'long'}))}:{}),...(n.vars?.temp!==undefined?{temp:temp(n.vars.temp as number,settings.temperature)}:{})}));
   // Outside Lithuania the map card shows Vilnius, so the city's one-line answer leads here instead.
-  // The same wording as the map card, scored for the activity chosen in Plan and naming it. No official warnings abroad.
-  const decisionLine=!covered&&forecast?decisionText(forecast,now,settings,[],activity):null;
+  // The same wording as the map card, scored for the activity chosen in Plan and naming it, in the place's own clock. No official warnings abroad.
+  const decisionLine=!covered&&forecast?decisionText(forecast,now,settings,[],activity,zone):null;
   const [shared,setShared]=useState('');
   async function share(){
     // The address bar leaves out the default city, and a recipient's own saved place would then win: always name it.
