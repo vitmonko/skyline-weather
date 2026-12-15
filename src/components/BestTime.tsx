@@ -26,7 +26,7 @@ export function firstLoad(o:{pending?:boolean;failed?:boolean;offline?:boolean;s
 export const SLOW_FIRST_LOAD=8000;
 
 /** Best two-hour window in the next 36 hours for a chosen activity, with the reasons behind it. */
-export function BestTime({forecast,now,settings,pending,failed=false,offline=false,saved=false,onRetry,warnings=[],warningState='ok',warningsAt,slowAfter=SLOW_FIRST_LOAD}:{forecast?:Forecast;now:number;settings:Settings;pending?:boolean;
+export function BestTime({forecast,now,settings,pending,failed=false,offline=false,saved=false,onRetry,warnings=[],warningState='ok',warningsAt,slowAfter=SLOW_FIRST_LOAD,activity:shared,onActivity}:{forecast?:Forecast;now:number;settings:Settings;pending?:boolean;
   /** Milliseconds of loading with nothing to show before "taking longer than usual" and Retry appear. */
   slowAfter?:number;
   /** The forecast request has ended in failure (not loading): with nothing saved, say so with Retry instead of a skeleton. */
@@ -36,8 +36,11 @@ export function BestTime({forecast,now,settings,pending,failed=false,offline=fal
   /** The place's official warnings: hours under one are capped like Recommendations (yellow → fair, orange/red → poor). */
   warnings?:Warning[];
   /** Whether those warnings are current (Lithuanian places only; 'ok' elsewhere), and when they were checked. */
-  warningState?:WarningFeedState;warningsAt?:number}){
-  const [activity,setActivity]=useStored<Activity>('plan-activity','walk');
+  warningState?:WarningFeedState;warningsAt?:number;
+  /** The activity, when the app shares it with the map card's answer; Best time keeps its own saved choice otherwise. */
+  activity?:Activity;onActivity?:(activity:Activity)=>void}){
+  const [own,setOwn]=useStored<Activity>('plan-activity','walk');
+  const activity=shared??own,setActivity=onActivity??setOwn;
   // A first load with nothing to show starts a clock; past slowAfter the skeleton gives way to Retry. Retrying restarts it.
   const waiting=!forecast&&Boolean(pending)&&!offline;
   const [slow,setSlow]=useState(()=>waiting&&slowAfter<=0);

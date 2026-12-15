@@ -1,5 +1,6 @@
 import {SectionNav} from './components/SectionNav';
 import {BestTime} from './components/BestTime';
+import {activities,type Activity} from './api/plan';
 import {useCallback,useEffect,useMemo,useRef,useState,type CSSProperties} from 'react';
 import {createRoot} from 'react-dom/client';
 import {MotionConfig,motion} from 'framer-motion';
@@ -87,6 +88,10 @@ function App(){
   const [saved,setSaved]=useStored<Place[]>(demo?'demo-favorites':'favorites',[]);
   const [refresh,setRefresh]=useState(0);
   const [mapOptions,setMapOptions]=useStored<MapOptions>('map-options',defaultMapOptions);
+  // Plan's activity, shared with the map card and Today's answer so every "best time" is scored for the same choice.
+  // A stored value from another version or a hand edit falls back to walking instead of breaking both answers.
+  const [storedActivity,setActivity]=useStored<Activity>('plan-activity','walk');
+  const activity:Activity=activities.includes(storedActivity)?storedActivity:'walk';
   const [minutes,setMinutes]=useState(Date.now());
   const [online,setOnline]=useState(navigator.onLine);
   const [sheet,setSheet]=useState<'search'|'settings'|null>(null);
@@ -205,7 +210,7 @@ function App(){
   const mapBlock=(
       <motion.div key="map" className="map-block" initial={{opacity:0}} animate={{opacity:1}} transition={{duration:.3}}>
         {!covered&&<h2 className="dashboard overview-heading">{t('Lithuania overview')}</h2>}
-        <Boundary label="The map" reset={refresh+'|'+layer+'|'+roadState.cache?.updated+'|'+warningState.cache?.updated+'|'+countryState.cache?.updated}><WeatherMap country={country} observations={observations} sea={sea} forecast={mapForecast} settings={settings} selected={mapPlace} onSelect={pickFromMap} onAdvice={()=>setAdviceOpen(true)} onAirport={setAirport} warnings={warningState.cache?.data} radar={radarState.cache?.data} roads={roadState.cache?.data} warningsFailed={warningState.phase==='error'} layer={layer} onLayer={setLayer} time={mapTime} onTime={setMapTime} now={now}
+        <Boundary label="The map" reset={refresh+'|'+layer+'|'+roadState.cache?.updated+'|'+warningState.cache?.updated+'|'+countryState.cache?.updated}><WeatherMap activity={activity} country={country} observations={observations} sea={sea} forecast={mapForecast} settings={settings} selected={mapPlace} onSelect={pickFromMap} onAdvice={()=>setAdviceOpen(true)} onAirport={setAirport} warnings={warningState.cache?.data} radar={radarState.cache?.data} roads={roadState.cache?.data} warningsFailed={warningState.phase==='error'} layer={layer} onLayer={setLayer} time={mapTime} onTime={setMapTime} now={now}
           options={mapOptions} setOptions={setMapOptions} saved={mapSaved} toggleSave={toggleMapSave} overview={!covered}
           status={<div className="status" role="status"><span className={'status-dot '+(!online||countryError||placeError||stale?'warning':'')}/><span className="status-text">{status}</span><button className="icon-button refresh map-icon-button" aria-label={t('Refresh forecast')} onClick={retry} disabled={Boolean(demo)}><Icon name="refresh" size={17}/></button></div>}
           notice={covered?cityNotice:mapNotice}/></Boundary>
@@ -219,10 +224,10 @@ function App(){
         </div>
         {!covered&&cityNotice}
         <SectionNav hide={[...(selected.lat<0?['seasons']:[]),...(covered?[]:['sea'])]}/>
-        <Boundary label="Today" reset={refresh+'|'+selected.id+'|'+warningState.cache?.updated}><Today place={selected} forecast={forecast} nowcast={demo?sampleNowcast(nowSeconds,demo):nowcastState.cache?.data} nowcastFailed={!demo&&nowcastState.phase==='error'} nowcastAt={demo?undefined:nowcastState.cache?.updated} onRetry={retry} warnings={placeWarnings} county={county} covered={covered} warningsReady={Boolean(warningState.cache)} warningState={warningsFeed} warningsAt={warningState.cache?.data.fetched} warningsFallback={warningState.cache?.data.fallback} settings={settings} now={nowSeconds||Math.floor(minutes/1000)} onAdvice={()=>setAdviceOpen(true)} saved={savedSelected} toggleSave={toggleSave} stale={stale} observations={observations}/></Boundary>
+        <Boundary label="Today" reset={refresh+'|'+selected.id+'|'+warningState.cache?.updated}><Today activity={activity} place={selected} forecast={forecast} nowcast={demo?sampleNowcast(nowSeconds,demo):nowcastState.cache?.data} nowcastFailed={!demo&&nowcastState.phase==='error'} nowcastAt={demo?undefined:nowcastState.cache?.updated} onRetry={retry} warnings={placeWarnings} county={county} covered={covered} warningsReady={Boolean(warningState.cache)} warningState={warningsFeed} warningsAt={warningState.cache?.data.fetched} warningsFallback={warningState.cache?.data.fallback} settings={settings} now={nowSeconds||Math.floor(minutes/1000)} onAdvice={()=>setAdviceOpen(true)} saved={savedSelected} toggleSave={toggleSave} stale={stale} observations={observations}/></Boundary>
         <section className="page-section" id="plan" aria-labelledby="plan-heading">
           <h3 className="section-label" id="plan-heading">{t('Plan')}</h3>
-          <BestTime forecast={forecast} warnings={placeWarnings} warningState={warningsFeed} warningsAt={warningState.cache?.data.fetched} pending={!demo&&(isMapped?countryState.phase:local.phase)==='loading'} failed={!demo&&(isMapped?countryState.phase:local.phase)==='error'} offline={!demo&&!online} saved={!demo&&(isMapped?countryState.phase:local.phase)==='error'} onRetry={demo?undefined:retry} now={nowSeconds||Math.floor(minutes/1000)} settings={settings}/>
+          <BestTime activity={activity} onActivity={setActivity} forecast={forecast} warnings={placeWarnings} warningState={warningsFeed} warningsAt={warningState.cache?.data.fetched} pending={!demo&&(isMapped?countryState.phase:local.phase)==='loading'} failed={!demo&&(isMapped?countryState.phase:local.phase)==='error'} offline={!demo&&!online} saved={!demo&&(isMapped?countryState.phase:local.phase)==='error'} onRetry={demo?undefined:retry} now={nowSeconds||Math.floor(minutes/1000)} settings={settings}/>
         </section>
         <section className="page-section" id="now" aria-labelledby="now-heading">
           <h3 className="section-label" id="now-heading">{t('Right now')}</h3>

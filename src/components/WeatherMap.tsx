@@ -27,7 +27,7 @@ import {summarizePrecip} from '../api/mapSummary';
 import {gripLabel,hazardous,nearestRoad,roadCategories,roadColor,roadLabel,roadsLatest,roadsSpan,type RoadSet} from '../api/roads';
 import {loadMosaic,mosaicX,mosaicY,RADAR_BOUNDS,type RadarSet} from '../api/radar';
 import {PlaneIcon} from './AirportPopup';
-import {decision,fullSlot} from '../api/plan';
+import {decision,fullSlot,type Activity} from '../api/plan';
 import {capital,count,genitive,lang,locale,t,windFrom} from '../i18n';
 import {FieldRenderer,rainStops,tempColor,tempStops,windStops,type FieldLayer,type FieldSample} from './fieldRenderer';
 
@@ -53,6 +53,8 @@ type Props={
   warningsFailed?:boolean;
   /** The map is a Lithuania overview below another place's forecast: links into that forecast would point at the wrong place. */
   overview?:boolean;
+  /** The activity chosen in Plan: the card's answer is scored for it and names it, so the two never disagree. */
+  activity?:Activity;
 };
 const layers:{id:Layer;label:string;full:string;short:string;icon:string;group:'Live'|'Forecast'}[]=[
   {id:'temperature',label:'Temperature',full:'Temperature',short:'Temp.',icon:'temp',group:'Forecast'},
@@ -299,16 +301,20 @@ function Timeline({cells,index,onIndex,playing,setPlaying,settings,mode,days}:{c
   </div>;
 }
 
-/** The map card's one-line answer, e.g. "Rain likely from 18:00 · best time out 13:00–15:00". */
-export function decisionText(forecast:Forecast,now:number,settings:Settings,warnings:Warning[]=[]){
-  const d=decision(forecast,now,warnings);if(!d)return null;
+/** Which activity the card's answer is scored for, named before it: "Walking: best time out 13:00–15:00". */
+export const activityLabel:Record<Activity,string>={walk:'Walking|plan',run:'Running|plan',bike:'Cycling|plan',drive:'Driving|plan'};
+
+/** The map card's one-line answer, e.g. "Rain likely from 18:00 · Walking: best time out 13:00–15:00". The time is scored
+ *  for the activity chosen in Plan and names it, so a saved Drive choice is never shown a walking time unlabelled. */
+export function decisionText(forecast:Forecast,now:number,settings:Settings,warnings:Warning[]=[],activity:Activity='walk'){
+  const d=decision(forecast,now,warnings,activity);if(!d)return null;
   const at=(u:number)=>clock(u,settings.clock);
   const day=(u:number)=>date(u,{day:'numeric'})===date(now,{day:'numeric'})?'':t('tomorrow')+' ';
-  const sky=t(d.sky.key,d.sky.vars?.time!==undefined?{time:at(d.sky.vars.time as number)}:undefined);
+  const lead=t(d.sky.key,d.sky.vars?.time!==undefined?{time:at(d.sky.vars.time as number)}:undefined)+' · '+t(activityLabel[activity])+': ';
   // An official warning over the next 24 hours caps the answer (as in Recommendations) and is named after it.
   const w=d.warning,level=w&&t(levelName[w.level]).toLocaleLowerCase(locale());
   const official=w?' · '+(w.onset<=now?t('{level} warning in force until {time}',{level:level!,time:atDay(w.expires,now,settings.clock)}):t('{level} warning from {time}',{level:level!,time:atDay(w.onset,now,settings.clock)})):'';
-  if(d.fromNow)return sky+' · '+t('good to go now, until {time}',{time:at(d.fromNow.to)})+official;
+  if(d.fromNow)return lead+t('good to go now, until {time}',{time:at(d.fromNow.to)})+official;
   // Every window is blocked, but Plan offers the time before the warning: preview the same slot, named after the warning
   // that ends it. A later, more severe warning is still named after it; the one that ends the slot is not repeated.
   const slot=d.blocked?d.beforeWarning:undefined;
@@ -319,18 +325,18 @@ export function decisionText(forecast:Forecast,now:number,settings:Settings,warn
       ?t('time out {when} ({duration}), before the {warning} starts',{when:span,duration:t('{h} h {m} min',{h:Math.floor(slot.minutes/60),m:String(slot.minutes%60).padStart(2,'0')}),warning:name})
       :t('short slot {when}, before the {warning} starts',{when:span,warning:name});
     const same=w&&w.onset===slot.to&&w.level===slot.level;
-    return sky+' · '+text+(same?'':official);
+    return lead+text+(same?'':official);
   }
   // Blocked for 24 hours, but Plan's 36 hours hold a window after the warning: name it, dated the same way as the warning
   // named after it ("Fri 09:00–11:00 · orange warning in force until Fri 09:00"), so the two times read together. It is
   // Plan's best window, which can start later than the first one allowed, so it is called the best, never the first.
-  if(d.after)return sky+' · '+t('best window outside the warning {when}',{when:stamp(d.after.from,now,settings.clock)+'–'+at(d.after.to)})+official;
-  return (d.best?sky+' · '+t('best time out {when}',{when:day(d.best.from)+at(d.best.from)+'–'+at(d.best.to)}):sky+' · '+t(d.blocked?'no two-hour window outside the warning':'no good two-hour window'))+official;
+  if(d.after)return lead+t('best window outside the warning {when}',{when:stamp(d.after.from,now,settings.clock)+'–'+at(d.after.to)})+official;
+  return (d.best?lead+t('best time out {when}',{when:day(d.best.from)+at(d.best.from)+'–'+at(d.best.to)}):lead+t(d.blocked?'no two-hour window outside the warning':'no good two-hour window'))+official;
 }
 
 /* ---------- Compact place card (Windy-style) ---------- */
-function PlaceCard({place,forecast,layer,time,live,road,settings,saved,toggleSave,onAdvice,now,covered,overview,onOpen,warnings,feedNote,feedPending}:{warnings:Warning[];feedNote?:string|null;feedPending?:boolean;covered:boolean;overview?:boolean;onOpen:()=>void;place:Place;forecast?:Forecast;layer:Layer;time?:number;live?:{station:Station;obs:Observation;distance:number};road?:ReturnType<typeof nearestRoad>;settings:Settings;saved:boolean;toggleSave:()=>void;onAdvice:()=>void;now:number}){
-  const line=forecast?decisionText(forecast,now,settings,warnings):null;
+function PlaceCard({activity,place,forecast,layer,time,live,road,settings,saved,toggleSave,onAdvice,now,covered,overview,onOpen,warnings,feedNote,feedPending}:{activity:Activity;warnings:Warning[];feedNote?:string|null;feedPending?:boolean;covered:boolean;overview?:boolean;onOpen:()=>void;place:Place;forecast?:Forecast;layer:Layer;time?:number;live?:{station:Station;obs:Observation;distance:number};road?:ReturnType<typeof nearestRoad>;settings:Settings;saved:boolean;toggleSave:()=>void;onAdvice:()=>void;now:number}){
+  const line=forecast?decisionText(forecast,now,settings,warnings,activity):null;
   const hour=forecast&&time?forecast.hours.find(h=>h.time===time):undefined;
   const day=forecast&&time?forecast.days.find(d=>date(d.time,{day:'numeric',month:'numeric'})===date(time,{day:'numeric',month:'numeric'})):undefined;
   const condition=hour?weather(hour.code):undefined;
@@ -450,7 +456,7 @@ export function WarningList({list,set,feed,settings,now,close,headingRef}:{list:
 }
 
 /* ---------- The map explorer ---------- */
-export function WeatherMap({country,observations,sea,forecast,settings,selected,onSelect,onAdvice,onAirport,warnings,warningsFailed=false,radar,roads,layer,onLayer,now,options,setOptions,saved,toggleSave,status,notice,time,onTime:setTime,overview}:Props){
+export function WeatherMap({country,observations,sea,forecast,settings,selected,onSelect,onAdvice,onAirport,warnings,warningsFailed=false,radar,roads,layer,onLayer,now,options,setOptions,saved,toggleSave,status,notice,time,onTime:setTime,overview,activity='walk'}:Props){
   const systemMotion=usePrefersMotion();
   const motion=systemMotion&&options.animate;
   const isPhone=usePhone();
@@ -621,7 +627,7 @@ export function WeatherMap({country,observations,sea,forecast,settings,selected,
       {seaNow&&!overview&&<a className="sea-badge" href="#sea" aria-label={t('Baltic Sea off Klaipėda: water {w}, waves {h}. Open the Baltic coast section',{w:seaNow.water,h:seaNow.wave})}>
         <Icon name="wave" size={14}/><span><strong>{seaNow.water}</strong> {t('water')}</span><span><strong>{seaNow.wave}</strong> {t('waves')}</span>
       </a>}
-      <PlaceCard warnings={placeWarnings} feedNote={feedNote} feedPending={feedState==='unknown'} covered={covered} overview={overview} onOpen={()=>onSelect(selected)} now={nowSec} place={selected} forecast={forecast} layer={layer} time={current} live={liveForSelected} road={roadForSelected} settings={settings} saved={saved} toggleSave={toggleSave} onAdvice={onAdvice}/>
+      <PlaceCard activity={activity} warnings={placeWarnings} feedNote={feedNote} feedPending={feedState==='unknown'} covered={covered} overview={overview} onOpen={()=>onSelect(selected)} now={nowSec} place={selected} forecast={forecast} layer={layer} time={current} live={liveForSelected} road={roadForSelected} settings={settings} saved={saved} toggleSave={toggleSave} onAdvice={onAdvice}/>
       {isPhone?<details className="legend-chip" open={legendOpen} onToggle={event=>setLegendOpen((event.currentTarget as HTMLDetailsElement).open)}>
         <summary>{t('Legend')}</summary>{legend}
       </details>:legend}
