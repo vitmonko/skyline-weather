@@ -421,7 +421,7 @@ ok(castMode(true,nowcastClaim(castSteps(now-300,9),now))==='saved'&&castMode(fal
   ok(!!py2.best&&py2.best.score<=69,'window rule: the only window touches yellow → fair at best ('+py2.best?.score+')');
   const blocked=plan(f,now,'walk',36,[ww(3,H(10),H(60))]);
   ok(!blocked.best&&blocked.noGood?.blocked===3&&blocked.noGood.why==='warning','window rule: orange over every window → blocked, with its level');
-  ok(decisionText(f,now,S4,[ww(3,H(11),H(13))])?.includes('best time out 13:00–15:00')===true,'map card: best window after the orange warning ('+decisionText(f,now,S4,[ww(3,H(11),H(13))])+')');
+  ok(decisionText(f,now,S4,[ww(3,H(11),H(13))])?.includes('best time out today 13:00–15:00 (next 24 h)')===true,'map card: best window after the orange warning ('+decisionText(f,now,S4,[ww(3,H(11),H(13))])+')');
   ok(decisionText(f,now,S4,[ww(3,H(10),H(60))])?.includes('no two-hour window outside the warning')===true,'map card: says no window outside the warning');
   const bt=(o:Record<string,unknown>)=>renderToStaticMarkup(createElement(BestTime,{forecast:f,now,settings:S4,...o} as Parameters<typeof BestTime>[0]));
   const bb=bt({warnings:[ww(3,H(10),H(60))]});
@@ -819,6 +819,31 @@ ok(castMode(true,nowcastClaim(castSteps(now-300,9),now))==='saved'&&castMode(fal
   const ph=plan(g,d0+1800,'walk').hours;
   const at=(u:number)=>ph.find(h=>h.time===u)?.dark;
   ok(at(d1-3600)===true&&at(d1+6*3600)===true&&at(d1+8*3600)===false,'DST day: 23:00 and 06:00 next day dark, 08:00 light (30 Mar row)');
+}
+// 15 Dec 13:37 review (P2): the card looks 24 hours ahead and Plan 36, so the same clock interval can fall on different days.
+// Windy (45 km/h) for the next 24 hours, calm from 07:00 tomorrow: the card picks today 07:00–09:00, Plan tomorrow 07:00–09:00.
+// Both must name their day, and the card must say how far it looked.
+{
+  const S16={temperature:'C' as const,wind:'km/h' as const,clock:'24' as const,theme:'auto' as const};
+  const m0=Date.UTC(2026,11,14,22)/1000; // Vilnius midnight 15 Dec
+  const t0=m0+7*3600; // 07:00
+  const hrs=Array.from({length:60},(_,i)=>mkHour(m0+i*3600,m0+i*3600>=t0+24*3600?{wind:6,gust:10}:{wind:45,gust:60}));
+  const f:Forecast={...mk(hrs),days:[0,1,2].map(i=>({time:m0+i*86400,min:2,max:9,pop:5,code:2,sunrise:m0+i*86400+6.5*3600,sunset:m0+i*86400+16*3600,uv:1}))};
+  const d=decision(f,t0,[],'walk'),p36=plan(f,t0,'walk',36,[]);
+  ok(d?.horizon===24&&!!d.best&&!!p36.best&&p36.best.from-d.best.from===86400,'horizons: card (24 h) and Plan (36 h) pick the same clock on successive days ('+(d?.best&&clock(d.best.from,'24'))+' / '+(p36.best&&clock(p36.best.from,'24'))+')');
+  const card=decisionText(f,t0,S16,[],'walk')??'';
+  ok(card.includes('best time out today '+clock(d!.best!.from,'24')+'–')&&card.includes('(next 24 h)'),'map card: names today and its 24-hour horizon ('+card+')');
+  const bt=renderToStaticMarkup(createElement(BestTime,{forecast:f,now:t0,settings:S16,warnings:[]} as Parameters<typeof BestTime>[0]));
+  ok(/tomorrow 0?7:00/i.test(bt)&&!/today 0?7:00/i.test(bt),'Plan: the same clock is named tomorrow');
+  // Tomorrow inside the card's own 24 hours is named too, and a weather-only "no window" says how far the card looked.
+  const late=decisionText(f,m0+22*3600,S16,[],'walk')??'';
+  ok(/best time out tomorrow \d\d:00–\d\d:00 \(next 24 h\)/.test(late),'map card: a window after midnight says tomorrow ('+late+')');
+  const wet=mk(Array.from({length:60},(_,i)=>mkHour(m0+i*3600,{rain:4,pop:95,code:63})));
+  ok((decisionText(wet,t0,S16,[],'walk')??'').includes('no good two-hour window in the next 24 h'),'map card: "no window" names its 24-hour horizon');
+  setLang('lt');
+  ok((decisionText(f,t0,S16,[],'walk')??'').includes('geriausia išeiti šiandien 07:00–09:00 (per artimiausias 24 val.)'),'map card (LT): šiandien and the horizon ('+decisionText(f,t0,S16,[],'walk')+')');
+  ok((decisionText(wet,t0,S16,[],'walk')??'').includes('per artimiausias 24 val. tinkamo dviejų valandų laiko nėra'),'map card (LT): no window within 24 val.');
+  setLang('en');
 }
 // The overview card names its clock beside its answer, whatever place sets the display zone (15 Dec 07:39 review, P2).
 setZone('Asia/Kathmandu');

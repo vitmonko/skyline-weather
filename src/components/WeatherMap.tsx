@@ -315,7 +315,9 @@ export function decisionText(forecast:Forecast,now:number,settings:Settings,warn
   const d=decision(forecast,now,warnings,activity);if(!d)return null;
   const at=(u:number)=>clockIn(u,settings.clock,tz);
   const dayOf=(u:number)=>dateIn(u,{weekday:'short',day:'numeric'},tz);
-  const day=(u:number)=>dateIn(u,{day:'numeric'},tz)===dateIn(now,{day:'numeric'},tz)?'':t('tomorrow')+' ';
+  // Every window names its day, "today" included, so the card's 07:00–09:00 today never reads as Plan's 07:00–09:00
+  // tomorrow (15 Dec 13:37 review). Within 24 hours the only other day is tomorrow.
+  const day=(u:number)=>(dateIn(u,{day:'numeric'},tz)===dateIn(now,{day:'numeric'},tz)?t('today'):t('tomorrow'))+' ';
   const stamp=(u:number)=>(dayOf(u)===dayOf(now)?'':capital(dateIn(u,{weekday:'short'},tz))+' ')+at(u);
   const lead=t(d.sky.key,d.sky.vars?.time!==undefined?{time:at(d.sky.vars.time as number)}:undefined)+' · '+t(activityLabel[activity])+': ';
   // An official warning over the next 24 hours caps the answer (as in Recommendations) and is named after it.
@@ -338,7 +340,8 @@ export function decisionText(forecast:Forecast,now:number,settings:Settings,warn
   // named after it ("Fri 09:00–11:00 · orange warning in force until Fri 09:00"), so the two times read together. It is
   // Plan's best window, which can start later than the first one allowed, so it is called the best, never the first.
   if(d.after)return lead+t('best window outside the warning {when}',{when:stamp(d.after.from)+'–'+at(d.after.to)})+official;
-  return (d.best?lead+t('best time out {when}',{when:day(d.best.from)+at(d.best.from)+'–'+at(d.best.to)}):lead+t(d.blocked?'no two-hour window outside the warning':'no good two-hour window'))+official;
+  // The card looks 24 hours ahead and Plan 36, so the card's own window and its "no window" say how far they looked.
+  return (d.best?lead+t('best time out {when} (next {n} h)',{when:day(d.best.from)+at(d.best.from)+'–'+at(d.best.to),n:d.horizon}):lead+(d.blocked?t('no two-hour window outside the warning'):t('no good two-hour window in the next {n} h',{n:d.horizon})))+official;
 }
 
 /* ---------- Compact place card (Windy-style) ---------- */
@@ -370,7 +373,7 @@ function PlaceCard({activity,place,forecast,layer,time,live,road,settings,saved,
       {layer==='temperature'&&condition?<Icon name={condition.kind==='clear'&&day&&time&&(time<day.sunrise||time>day.sunset)?'moon':condition.kind} size={34}/>:layer==='roads'&&road?<span className="pc-road" style={{background:roadColor(road.station.cat)}}><Icon name="road" size={22}/></span>:<Icon name={layer==='precipitation'?'drop':layer==='wind'?'wind':layer==='radar'?'radar':'pin'} size={30}/>}
       <div><strong>{big}</strong><span>{caption}</span>{layer==='roads'&&road&&<small className="pc-sub">{t('Road surface temperature')} · {now-road.station.t>STALE_FEED?<span className="key-stale">{t('observed {time}, out of date',{time:clock(road.station.t,settings.clock)})}</span>:clock(road.station.t,settings.clock)}</small>}</div>
     </div>
-    {line&&(overview?<p className="pc-decision">{line}{feedNote&&<small className={'pc-feed'+(feedPending?'':' key-stale')}>{feedNote}</small>}</p>:<a className="pc-decision" href="#plan">{line}<span aria-hidden="true"> →</span>{feedNote&&<small className={'pc-feed'+(feedPending?'':' key-stale')}>{feedNote}</small>}</a>)}
+    {line&&(overview?<p className="pc-decision">{line}{feedNote&&<small className={'pc-feed'+(feedPending?'':' key-stale')}>{feedNote}</small>}</p>:<a className="pc-decision" href="#plan">{line}{feedNote&&<small className={'pc-feed'+(feedPending?'':' key-stale')}>{feedNote}</small>}<small className="pc-go">{t('Open the 36-hour Plan')}<span aria-hidden="true"> →</span></small></a>)}
     {series.length>1&&<svg className="pc-spark" viewBox="0 0 220 52" role="img" aria-label={t('Next 24 hours: {a} to {b}',{a:temp(lo,settings.temperature),b:temp(hi,settings.temperature)})}>
       {series.map((h,i)=>{const w=waterTotal(h);if(w<0.05)return null;const ht=Math.min(12,2+w*4);return <rect key={h.time} x={pts[i][0]-2.5} y={52-ht} width="5" height={ht} rx="1.5" className={'pc-precip'+(snowWater(h.snow)>h.rain?' snow':'')}/>;})}
       <path d={'M'+pts.map(p=>p.join(',')).join(' L')} className="pc-line"/>
