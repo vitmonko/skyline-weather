@@ -183,7 +183,7 @@ export function plan(forecast:Forecast,now:number,activity:Activity,span=36,warn
 }
 
 /** The one-line answer for the map card: what the sky does next, and the best time to go out. */
-export function decision(forecast:Forecast,now:number,warnings:WarningWindow[]=[]){
+export function decision(forecast:Forecast,now:number,warnings:WarningWindow[]=[],activity:Activity='walk'){
   // 25 samples: at 10:40 the 24 hours ahead end inside the 25th. Missing precipitation ends the claim like a gap does.
   const hours=known(nextHours(forecast,25,now));
   if(hours.length<3)return null;
@@ -198,7 +198,8 @@ export function decision(forecast:Forecast,now:number,warnings:WarningWindow[]=[
     // "24 hours" only when the forecast really covers them; otherwise say where the data ends.
     sky=start<0?(until-now>=24*3600?{key:'Dry for the next 24 hours'}:{key:'Dry until {time} · later hours unavailable',vars:{time:until}}):{key:isSnow(hours[start])?'Snow likely from {time}':'Rain likely from {time}',vars:{time:hours[start].time}};
   }
-  const p=plan(forecast,now,'walk',24,warnings);
+  // Scored for the activity chosen in Plan, so the card and Plan one tap away give the same time (15 Dec 01:42 review).
+  const p=plan(forecast,now,activity,24,warnings);
   // The most severe official warning over the same 24 hours, named after the answer it shaped.
   const warning=warningsOver(warnings,now,until)[0];
   // The time before an orange or red warning that Plan offers is previewed here too, so the map and Plan agree (14 Dec 13:35 review).
@@ -206,8 +207,8 @@ export function decision(forecast:Forecast,now:number,warnings:WarningWindow[]=[
   // can offer a window after the warning ends (tomorrow 16:00–18:00). Name Plan's best window there instead of "no window",
   // so the card never contradicts Plan one tap away. It is the best-scoring window, not necessarily the earliest one, and
   // the card's wording says so (14 Dec 19:41 review). The place's warnings are looked up for the same 36 hours.
-  const after=p.noGood?.blocked&&!p.beforeWarning&&!p.fromNow?plan(forecast,now,'walk',36,warnings).best:undefined;
-  return {sky,best:p.best,fromNow:p.fromNow,...(p.noGood?.blocked?{blocked:p.noGood.blocked}:{}),...(p.beforeWarning?{beforeWarning:p.beforeWarning}:{}),...(after?{after}:{}),...(warning?{warning:{level:warning.level,onset:warning.onset,expires:warning.expires}}:{})};
+  const after=p.noGood?.blocked&&!p.beforeWarning&&!p.fromNow?plan(forecast,now,activity,36,warnings).best:undefined;
+  return {sky,activity,best:p.best,fromNow:p.fromNow,...(p.noGood?.blocked?{blocked:p.noGood.blocked}:{}),...(p.beforeWarning?{beforeWarning:p.beforeWarning}:{}),...(after?{after}:{}),...(warning?{warning:{level:warning.level,onset:warning.onset,expires:warning.expires}}:{})};
 }
 
 /** Up to three short notes on what is changing: against this time yesterday, then the days ahead. */

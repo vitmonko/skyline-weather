@@ -735,6 +735,33 @@ ok(castMode(true,nowcastClaim(castSteps(now-300,9),now))==='saved'&&castMode(fal
     ok((decisionText(g,t0,S12,at(s))??'').includes('time out now until 12:10 (2 h 00 min)'),'map card: '+s+' s is the full-length answer');
   }
 }
+{
+  // Release Y (15 Dec 01:42 review): the map card always scored walking, while Plan used the saved activity. With Drive
+  // saved, the card advertised 14:00–16:00 and Plan, one tap away, 12:00–14:00. The card and Today's line abroad now score
+  // the activity chosen in Plan and name it. Same fixture as Release X: windy 12:00–14:00 tomorrow, orange until 12:00.
+  const S13={temperature:'C' as const,wind:'km/h' as const,clock:'24' as const,theme:'auto' as const};
+  const H=(h:number)=>day0+h*3600,t0=H(10)+600;
+  const ww=(level:2|3|4,from:number,to:number):Warning=>({id:'y'+level+from+to,level,type:1,sent:t0-3600,onset:from,expires:to,areas:['LT023'],en:{event:'strong wind'}});
+  const f=mk(all.map(h=>h.time===H(36)||h.time===H(37)?{...h,wind:30,gust:45}:h));
+  const orange=ww(3,t0-1800,H(36));
+  ok(plan(f,t0,'drive',36,[orange]).best?.from===H(36)&&plan(f,t0,'walk',36,[orange]).best?.from===H(38),'fixture: driving and walking diverge after the warning (12:00 vs 14:00)');
+  const walk=decisionText(f,t0,S13,[orange],'walk')??'',drive=decisionText(f,t0,S13,[orange],'drive')??'';
+  ok(walk.includes('Walking: best window outside the warning Fri 14:00–16:00'),'map card: the walking answer says it is for walking ('+walk+')');
+  ok(drive.includes('Driving: best window outside the warning Fri 12:00–14:00'),'map card: a saved Drive choice gets the driving window, named ('+drive+')');
+  ok((decisionText(f,t0,S13,[orange])??'').includes('Walking: '),'map card: walking is the default and is still named');
+  const bt=(a:string)=>renderToStaticMarkup(createElement(BestTime,{forecast:f,now:t0,settings:S13,warnings:[orange],activity:a,onActivity(){}} as Parameters<typeof BestTime>[0]));
+  ok(bt('drive').includes('12:00–14:00')&&/aria-pressed="true"[^>]*>(<[^>]+>)*[^<]*Drive/.test(bt('drive')),'Best time: the shared Drive choice is pressed and offers the window the card names');
+  ok(bt('walk').includes('14:00–16:00'),'Best time: the shared Walk choice offers the walking window the card names');
+  for(const a of ['run','bike'] as const){const c=decisionText(f,t0,S13,[orange],a)??'';ok(c.includes((a==='run'?'Running':'Cycling')+': ')&&c.includes(clock(plan(f,t0,a,36,[orange]).best!.from,'24')+'–'),'map card: '+a+' is named and matches Plan ('+c+')');}
+  // Abroad (no LHMT coverage) Today leads with the same line, scored and named the same way.
+  const today=(a:string)=>renderToStaticMarkup(createElement(Today,{place:cities[0],forecast:f,warnings:[],warningsReady:true,settings:S13,now:t0,onAdvice(){},saved:false,toggleSave(){},onRetry(){},covered:false,activity:a} as Parameters<typeof Today>[0]));
+  ok(today('drive').includes('Driving: ')&&!today('drive').includes('Walking: '),'Today abroad: the decision line names the shared activity');
+  setLang('lt');
+  const lt=decisionText(f,t0,S13,[orange],'drive')??'';
+  ok(lt.includes('Vairavimui: geriausias laikas be įspėjimo Pn 12:00–14:00'),'map card (LT): names the activity ('+lt+')');
+  ok((decisionText(f,t0,S13,[orange],'walk')??'').includes('Pasivaikščiojimui: '),'map card (LT): walking named');
+  setLang('en');
+}
 async function deadlineTests(){
   const hang=(signal:AbortSignal)=>new Promise<string>((_,reject)=>signal.addEventListener('abort',()=>reject(new Error('aborted'))));
   let innerAborted=false;

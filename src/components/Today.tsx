@@ -7,7 +7,8 @@ import {capital,genitive,lang,t} from '../i18n';
 import {Icon} from './Icon';
 import {Glyph} from './AdvicePopup';
 import {useState} from 'react';
-import {changes,decision} from '../api/plan';
+import {changes,type Activity} from '../api/plan';
+import {decisionText} from './WeatherMap';
 import {HOME_ZONE,STALE_FEED,zone,zoneOffset} from '../format';
 import {StationStrip} from './InsightPanels';
 import {latest,nearestStation,stationName,type ObservationSet} from '../api/observations';
@@ -28,7 +29,9 @@ function nowcastText(steps:NowcastStep[],now:number,setting:Settings['clock']){
   return {text,ahead:c.steps,run:c.run};
 }
 
-export function Today({place,forecast,nowcast,nowcastFailed=false,nowcastAt,onRetry,warnings,county,warningsReady,warningState,settings,now,onAdvice,saved,toggleSave,stale,observations,warningsAt,warningsFallback,covered=true}:{
+export function Today({activity='walk',place,forecast,nowcast,nowcastFailed=false,nowcastAt,onRetry,warnings,county,warningsReady,warningState,settings,now,onAdvice,saved,toggleSave,stale,observations,warningsAt,warningsFallback,covered=true}:{
+  /** The activity chosen in Plan: the decision line abroad is scored for it and names it. */
+  activity?:Activity;
   /** The shared warning-feed state (as Best time gets it); derived from the other warning props when left out. */
   warningState?:WarningFeedState;
   place:Place;forecast?:Forecast;nowcast?:NowcastStep[];
@@ -66,10 +69,8 @@ export function Today({place,forecast,nowcast,nowcastFailed=false,nowcastAt,onRe
   const trend=forecast?changes(forecast,observations,place):[];
   const trendText=trend.map(n=>t(n.key,{...n.vars,...(n.vars?.day!==undefined?{day:capital(date(n.vars.day as number,{weekday:'long'}))}:{}),...(n.vars?.temp!==undefined?{temp:temp(n.vars.temp as number,settings.temperature)}:{})}));
   // Outside Lithuania the map card shows Vilnius, so the city's one-line answer leads here instead.
-  const d=!covered&&forecast?decision(forecast,now):null;
-  const decisionLine=d?(()=>{const at=(u:number)=>clock(u,settings.clock);const sky=t(d.sky.key,d.sky.vars?.time!==undefined?{time:at(d.sky.vars.time as number)}:undefined);
-    if(d.fromNow)return sky+' · '+t('good to go now, until {time}',{time:at(d.fromNow.to)});
-    return d.best?sky+' · '+t('best time out {when}',{when:(date(d.best.from,{day:'numeric'})===date(now,{day:'numeric'})?'':t('tomorrow')+' ')+at(d.best.from)+'–'+at(d.best.to)}):sky+' · '+t('no good two-hour window');})():null;
+  // The same wording as the map card, scored for the activity chosen in Plan and naming it. No official warnings abroad.
+  const decisionLine=!covered&&forecast?decisionText(forecast,now,settings,[],activity):null;
   const [shared,setShared]=useState('');
   async function share(){
     // The address bar leaves out the default city, and a recipient's own saved place would then win: always name it.
