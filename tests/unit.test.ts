@@ -5,7 +5,7 @@ import {castMode,castVisible,decode,waterTotal,fromToday,isHourNow,todayIndex,we
 import {emptyWarningsText,activeWarnings,areaLabel,normalizeWarningSet,validWarning,validWarningSet,warningFeed,warningFeedNote,warningsForPlace,type Warning} from '../src/api/warnings';
 import {BestTime,firstLoad} from '../src/components/BestTime';
 import {withDeadline} from '../src/hooks/useForecast';
-import {decisionText,WarningList,warningAge,warningBadgeLabel} from '../src/components/WeatherMap';
+import {decisionText,homeOffset,WarningList,warningAge,warningBadgeLabel} from '../src/components/WeatherMap';
 import {roadsLatest,roadsSpan,usableRoads} from '../src/api/roads';
 import {summarizePrecip} from '../src/api/mapSummary';
 import {setLang} from '../src/i18n';
@@ -790,6 +790,40 @@ ok(castMode(true,nowcastClaim(castSteps(now-300,9),now))==='saved'&&castMode(fal
   ok((warningFeedNote('stale',H(9),now,'24')??'').includes('checked 16:00'),'Plan: feed note in the display zone (Tokyo 16:00)');
   setZone('Europe/Vilnius');
 }
+// 15 Dec 07:39 review (P2): the planner's daylight lookup must follow the forecast's own calendar, not the display zone.
+// The Vilnius overview scored 09:00–11:00 with Vilnius selected but 07:00–09:00 with Paris selected, from the same data.
+{
+  const S15={temperature:'C' as const,wind:'km/h' as const,clock:'24' as const,theme:'auto' as const};
+  const m0=Date.UTC(2026,11,14,22)/1000; // Vilnius midnight 15 Dec
+  const f:Forecast={...mk(Array.from({length:48},(_,i)=>mkHour(m0+i*3600))),
+    days:[0,1,2].map(i=>({time:m0+i*86400,min:2,max:9,pop:5,code:2,sunrise:m0+i*86400+9*3600,sunset:m0+i*86400+16*3600,uv:1}))};
+  const t0=m0+6*3600+10*60; // 06:10 Vilnius
+  const run=(zone:string)=>{setZone(zone);const r=plan(f,t0,'walk');return {best:r.best?.from,dark:r.hours.map(h=>h.dark).join(''),text:decisionText(f,t0,S15,[],'walk')??''};};
+  const home=run('Europe/Vilnius');
+  ok(home.best===m0+9*3600,'overview: best walk 09:00 with Vilnius selected ('+(home.best&&clock(home.best,'24','Europe/Vilnius'))+')');
+  for(const z of ['Europe/Paris','Asia/Kathmandu','America/New_York','Pacific/Auckland']){
+    const r=run(z);
+    ok(r.best===home.best&&r.dark===home.dark&&r.text===home.text,'overview: '+z+' selected leaves the Vilnius score, darkness and slot unchanged ('+r.text+')');
+  }
+  ok(home.text.includes('good to go now, until 08:00'),'map card: the same text in every case ('+home.text+')');
+  // DST: Vilnius springs forward on 29 Mar 2026 (a 23-hour day). Darkness follows each row's own midnight-to-midnight.
+  const d0=Date.UTC(2026,2,28,22)/1000,d1=Date.UTC(2026,2,29,21)/1000; // midnights 29 and 30 Mar (EET → EEST)
+  const gb=mk(Array.from({length:40},(_,i)=>mkHour(d0+i*3600)));
+  const g:Forecast={...gb,current:{...gb.current,time:d0},days:[
+    {time:d0,min:2,max:9,pop:5,code:2,sunrise:d0+7*3600,sunset:d0+19*3600,uv:1},
+    {time:d1,min:2,max:9,pop:5,code:2,sunrise:d1+7*3600,sunset:d1+20*3600,uv:1}]};
+  const flags=(zone:string)=>{setZone(zone);return plan(g,d0+1800,'walk').hours.map(h=>h.dark).join('');};
+  const vil=flags('Europe/Vilnius');
+  ok(['America/New_York','Asia/Kathmandu','Europe/London'].every(z=>flags(z)===vil),'DST day: darkness identical whatever place is selected');
+  setZone('Europe/Vilnius');
+  const ph=plan(g,d0+1800,'walk').hours;
+  const at=(u:number)=>ph.find(h=>h.time===u)?.dark;
+  ok(at(d1-3600)===true&&at(d1+6*3600)===true&&at(d1+8*3600)===false,'DST day: 23:00 and 06:00 next day dark, 08:00 light (30 Mar row)');
+}
+// The overview card names its clock beside its answer, whatever place sets the display zone (15 Dec 07:39 review, P2).
+setZone('Asia/Kathmandu');
+ok(homeOffset(now)==='UTC+2'&&homeOffset(Date.UTC(2026,6,1,12)/1000)==='UTC+3','overview: Lithuanian time labelled UTC+2 in winter, UTC+3 in summer, with Kathmandu selected');
+setZone('Europe/Vilnius');
 async function deadlineTests(){
   const hang=(signal:AbortSignal)=>new Promise<string>((_,reject)=>signal.addEventListener('abort',()=>reject(new Error('aborted'))));
   let innerAborted=false;
