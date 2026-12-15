@@ -762,6 +762,34 @@ ok(castMode(true,nowcastClaim(castSteps(now-300,9),now))==='saved'&&castMode(fal
   ok((decisionText(f,t0,S13,[orange],'walk')??'').includes('Pasivaikščiojimui: '),'map card (LT): walking named');
   setLang('en');
 }
+// 15 Dec run: Today's line abroad shares the map card's wording (#43) but must read in the place's own clock, like Plan
+// and the hourly table beside it; the map card stays in Lithuanian time even while a place abroad sets the display zone.
+{
+  const S14={temperature:'C' as const,wind:'km/h' as const,clock:'24' as const,theme:'auto' as const};
+  const H=(h:number)=>day0+h*3600;
+  // Estimates stop at 16:00 Vilnius = 15:00 Paris.
+  const f=mk(Array.from({length:40},(_,i)=>mkHour(H(i),i>=16?{unknown:true}:{})));
+  setZone('Europe/Paris');
+  const local=decisionText(f,now,S14,[],'walk','Europe/Paris')??'';
+  ok(local.startsWith('Dry until 15:00')&&local.includes('until 15:00'),'Today abroad: the decision line reads in the place\'s clock ('+local+')');
+  const map=decisionText(f,now,S14,[],'walk')??'';
+  ok(map.startsWith('Dry until 16:00'),'map card: stays in Lithuanian time while Paris is selected ('+map+')');
+  const today=renderToStaticMarkup(createElement(Today,{place:{...cities[0],id:'paris',name:'Paris',lat:48.85,lon:2.35,tz:'Europe/Paris',country:'FR'},forecast:f,warnings:[],warningsReady:true,settings:S14,now,onAdvice(){},saved:false,toggleSave(){},onRetry(){},covered:false} as Parameters<typeof Today>[0]));
+  ok(today.includes('Dry until 15:00')&&!today.includes('Dry until 16:00'),'Today abroad: renders Paris time, not Vilnius time');
+  setLang('lt');
+  ok((decisionText(f,now,S14,[],'walk','Europe/Paris')??'').startsWith('Iki 15:00 be kritulių'),'Today abroad (LT): Iki 15:00 be kritulių');
+  setLang('en');
+  // A place in Tokyo sets the display zone to UTC+9; the map card's warning and feed note keep Lithuanian time.
+  setZone('Asia/Tokyo');
+  const g=mk(Array.from({length:60},(_,i)=>mkHour(H(i))));
+  const orange={id:'o',level:3,type:1,onset:H(8),expires:H(14),areas:['LT001'],en:{event:'wind'}} as unknown as Warning;
+  const card=decisionText(g,now,S14,[orange])??'';
+  ok(card.endsWith('orange warning in force until 14:00'),'map card: warning time in Lithuanian time while Tokyo is selected ('+card+')');
+  const note=warningFeedNote('stale',H(9),now,'24','Europe/Vilnius')??'';
+  ok(note.includes('checked 09:00'),'map card: feed note in Lithuanian time while Tokyo is selected ('+note+')');
+  ok((warningFeedNote('stale',H(9),now,'24')??'').includes('checked 16:00'),'Plan: feed note in the display zone (Tokyo 16:00)');
+  setZone('Europe/Vilnius');
+}
 async function deadlineTests(){
   const hang=(signal:AbortSignal)=>new Promise<string>((_,reject)=>signal.addEventListener('abort',()=>reject(new Error('aborted'))));
   let innerAborted=false;

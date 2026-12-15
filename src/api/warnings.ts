@@ -62,9 +62,10 @@ export async function fetchWarnings(signal:AbortSignal):Promise<WarningSet>{
   return response.headers.get('X-Skyline-Fallback')==='last-good'?{...data,fallback:true}:data;
 }
 
-const dayKey=(unix:number)=>date(unix,{weekday:'short',day:'numeric'});
-/** A time, with its weekday when it is not on `now`'s day (in the display zone). */
-export const atDay=(unix:number,now:number,setting:Settings['clock'])=>(dayKey(unix)===dayKey(now)?'':capital(date(unix,{weekday:'short'}))+' ')+clock(unix,setting);
+const dayKey=(unix:number,tz?:string)=>date(unix,{weekday:'short',day:'numeric'},tz);
+/** A time, with its weekday when it is not on `now`'s day, in the display zone or in `tz` when given (the Lithuania map
+ *  keeps Lithuanian time while a place abroad is selected). */
+export const atDay=(unix:number,now:number,setting:Settings['clock'],tz?:string)=>(dayKey(unix,tz)===dayKey(now,tz)?'':capital(date(unix,{weekday:'short'},tz))+' ')+clock(unix,setting,tz);
 /** "In force until 18:00" or "From Sat 05:00 to 11:00": a warning's recorded validity, the same wording everywhere. */
 export function validity(w:Pick<Warning,'onset'|'expires'>,now:number,setting:Settings['clock']){
   const at=(unix:number)=>atDay(unix,now,setting);
@@ -148,10 +149,10 @@ export function emptyWarningsText(state:WarningFeedState,at:number|undefined,now
   return null;
 }
 /** The one status line shared by Best time and the map card, or null when the warnings are current. */
-export function warningFeedNote(state:WarningFeedState,at:number|undefined,now:number,setting:Settings['clock']){
+export function warningFeedNote(state:WarningFeedState,at:number|undefined,now:number,setting:Settings['clock'],tz?:string){
   if(state==='unknown')return t('Checking official warnings…');
   if(state==='unavailable')return t('Forecast-only score · official warnings unavailable');
-  if(state==='stale'&&at!==undefined)return t('Official warnings checked {time} · may be out of date',{time:atDay(at,now,setting)});
-  if(state==='unrefreshed'&&at!==undefined)return t('Official warnings checked {time} · couldn’t refresh',{time:atDay(at,now,setting)});
+  if(state==='stale'&&at!==undefined)return t('Official warnings checked {time} · may be out of date',{time:atDay(at,now,setting,tz)});
+  if(state==='unrefreshed'&&at!==undefined)return t('Official warnings checked {time} · couldn’t refresh',{time:atDay(at,now,setting,tz)});
   return null;
 }

@@ -306,14 +306,19 @@ export const activityLabel:Record<Activity,string>={walk:'Walking|plan',run:'Run
 
 /** The map card's one-line answer, e.g. "Rain likely from 18:00 · Walking: best time out 13:00–15:00". The time is scored
  *  for the activity chosen in Plan and names it, so a saved Drive choice is never shown a walking time unlabelled. */
-export function decisionText(forecast:Forecast,now:number,settings:Settings,warnings:Warning[]=[],activity:Activity='walk'){
+/** `tz` is the clock the line is read in: Lithuanian time on the map card (the default, as for the rest of the map), the
+ *  place's own zone in Today's line abroad, so it agrees with Plan and the hourly table beside it (Paris: "until 12:00",
+ *  never Vilnius' 13:00). */
+export function decisionText(forecast:Forecast,now:number,settings:Settings,warnings:Warning[]=[],activity:Activity='walk',tz:string=HOME_ZONE){
   const d=decision(forecast,now,warnings,activity);if(!d)return null;
-  const at=(u:number)=>clock(u,settings.clock);
-  const day=(u:number)=>date(u,{day:'numeric'})===date(now,{day:'numeric'})?'':t('tomorrow')+' ';
+  const at=(u:number)=>clockIn(u,settings.clock,tz);
+  const dayOf=(u:number)=>dateIn(u,{weekday:'short',day:'numeric'},tz);
+  const day=(u:number)=>dateIn(u,{day:'numeric'},tz)===dateIn(now,{day:'numeric'},tz)?'':t('tomorrow')+' ';
+  const stamp=(u:number)=>(dayOf(u)===dayOf(now)?'':capital(dateIn(u,{weekday:'short'},tz))+' ')+at(u);
   const lead=t(d.sky.key,d.sky.vars?.time!==undefined?{time:at(d.sky.vars.time as number)}:undefined)+' · '+t(activityLabel[activity])+': ';
   // An official warning over the next 24 hours caps the answer (as in Recommendations) and is named after it.
   const w=d.warning,level=w&&t(levelName[w.level]).toLocaleLowerCase(locale());
-  const official=w?' · '+(w.onset<=now?t('{level} warning in force until {time}',{level:level!,time:atDay(w.expires,now,settings.clock)}):t('{level} warning from {time}',{level:level!,time:atDay(w.onset,now,settings.clock)})):'';
+  const official=w?' · '+(w.onset<=now?t('{level} warning in force until {time}',{level:level!,time:atDay(w.expires,now,settings.clock,tz)}):t('{level} warning from {time}',{level:level!,time:atDay(w.onset,now,settings.clock,tz)})):'';
   if(d.fromNow)return lead+t('good to go now, until {time}',{time:at(d.fromNow.to)})+official;
   // Every window is blocked, but Plan offers the time before the warning: preview the same slot, named after the warning
   // that ends it. A later, more severe warning is still named after it; the one that ends the slot is not repeated.
@@ -330,7 +335,7 @@ export function decisionText(forecast:Forecast,now:number,settings:Settings,warn
   // Blocked for 24 hours, but Plan's 36 hours hold a window after the warning: name it, dated the same way as the warning
   // named after it ("Fri 09:00–11:00 · orange warning in force until Fri 09:00"), so the two times read together. It is
   // Plan's best window, which can start later than the first one allowed, so it is called the best, never the first.
-  if(d.after)return lead+t('best window outside the warning {when}',{when:stamp(d.after.from,now,settings.clock)+'–'+at(d.after.to)})+official;
+  if(d.after)return lead+t('best window outside the warning {when}',{when:stamp(d.after.from)+'–'+at(d.after.to)})+official;
   return (d.best?lead+t('best time out {when}',{when:day(d.best.from)+at(d.best.from)+'–'+at(d.best.to)}):lead+t(d.blocked?'no two-hour window outside the warning':'no good two-hour window'))+official;
 }
 
@@ -474,7 +479,7 @@ export function WeatherMap({country,observations,sea,forecast,settings,selected,
   const placeWarnings=useMemo(()=>warningsForPlace(warnings,countyAt(selected.lat,selected.lon),nowSec),[warnings,selected,nowSec]);
   // The answer follows official warnings, so say beside it when they are missing or old.
   const feedState=warningFeed(warnings,warningsFailed,nowSec);
-  const feedNote=warningFeedNote(feedState,warnings?.fetched,nowSec,settings.clock);
+  const feedNote=warningFeedNote(feedState,warnings?.fetched,nowSec,settings.clock,HOME_ZONE);
   // The badge counts warnings across Lithuania, so it opens that same list (not the selected place's Today card).
   const [warnOpen,setWarnOpen]=useState(false);
   const warnBadge=useRef<HTMLButtonElement>(null);
